@@ -21,7 +21,7 @@ account taxed in Germany; any broker works if you can write your trades as a CSV
    - If macOS says it cannot verify the developer: open **System Settings → Privacy & Security**, scroll
      down and click **Open Anyway** (on older macOS: right-click the file → **Open**). Only the first time.
 4. The first start installs what it needs (about 2 minutes). Then your browser opens
-   **http://localhost:8000** with an example portfolio.
+   **http://localhost:8000** — empty until you add your trades.
 
 Keep the Terminal window open while you use it; close it to stop. Next time, double-click again — or run
 `.venv/bin/python -m monitor service install` once and bookmark **http://localhost:47800** (starts and stops by itself).
@@ -34,7 +34,7 @@ Keep the Terminal window open while you use it; close it to stop. Next time, dou
 3. Double-click **`start-windows.bat`** in the extracted folder.
    - If Windows says it protected your PC: click **More info → Run anyway**. Only the first time.
 4. The first start installs what it needs (about 2 minutes). Then your browser opens
-   **http://localhost:8000** with an example portfolio.
+   **http://localhost:8000** — empty until you add your trades.
 
 Keep the black window open while you use it; close it to stop. Next time, double-click again.
 
@@ -45,7 +45,7 @@ Keep the black window open while you use it; close it to stop. Next time, double
 
 ## Your trades
 
-The first start shows an invented example portfolio. Press **6** (TRADES) and **START FRESH** to clear it, then:
+The first start is empty — no trades, nobody's data. Press **6** (TRADES), then:
 
 - **add** a trade in the form — ticker (type a name: your holdings and every Trade Republic stock are suggested;
   pick a euro listing such as `SAP.DE`), buy / sell / bonus, shares, and **either** the price per share **or**

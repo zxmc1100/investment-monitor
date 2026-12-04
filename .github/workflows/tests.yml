@@ -48,7 +48,7 @@ jobs:
 
   launcher:
     # What a user does: the start file on a fresh checkout with the runner's own Python — creates .venv,
-    # installs requirements.txt (network), copies the example portfolio, serves. Passes on an HTTP 200.
+    # installs requirements.txt (network), makes an empty input/portfolio.csv, serves. Passes on an HTTP 200.
     name: start file · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

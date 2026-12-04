@@ -10,7 +10,8 @@ import pytest
 from monitor.portfolio.ledger import CSVError, load_interest, parse_portfolio
 
 EX = Path(__file__).resolve().parent.parent.parent / "examples"
-CSV, INTEREST = EX / "portfolio.example.csv", EX / "interest.example.csv"
+FX = EX.parent / "tests" / "fixtures"     # the invented portfolio: a fixture, never shipped as data
+CSV, INTEREST = FX / "portfolio_example.csv", FX / "interest_example.csv"
 HEAD = "Date,Ticker,Action,Shares,Price,PricePerShare"
 
 

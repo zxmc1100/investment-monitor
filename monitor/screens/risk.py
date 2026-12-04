@@ -6,7 +6,7 @@ import pandas as pd
 
 from monitor.portfolio import riskmodel, snapshot
 from monitor.screens.base import Ctx, Screen
-from monitor.screens.common import PRIV, PUB, epoch, kpi, num, thin_index, two_priced
+from monitor.screens.common import PRIV, PUB, RANGES, epoch, kpi, num, thin_index, two_priced
 
 DEPS = ("monitor.screens.risk", "monitor.screens.common", "monitor.screens.base",
         "monitor.portfolio.riskmodel", "monitor.portfolio.optimizer", "monitor.portfolio.snapshot",
@@ -115,7 +115,7 @@ def _stress(rows, value) -> dict:
 
 def _drawdown(roi: pd.Series) -> dict:
     base = {"id": "drawdown", "n": 5, "title": "DRAWDOWN", "type": "chart", "span": 12, "vis": PUB,
-            "yfmt": "pct+", "ranges": ["6M", "YTD", "1Y", "ALL"], "x": [], "series": []}
+            "yfmt": "pct+", "ranges": RANGES, "x": [], "series": []}
     if roi is None or roi.empty:
         return base
     lvl = 1 + roi / 100

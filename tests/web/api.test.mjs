@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detailText, keepOffline, why } from "../../web/app/api.js";
+import { detailText, keepOffline, reloadIfOutdated, why } from "../../web/app/api.js";
 
 test("a failed request reads the server's one-line message, else the status", () => {
   assert.equal(detailText({ detail: { error: "UNKNOWN SCREEN NOPE", id: "NOPE" } }, 404), "UNKNOWN SCREEN NOPE");
@@ -40,4 +40,20 @@ test("on BOOK <NAME> every trade call names the book; elsewhere none (yours)", a
     await trades();
   } finally { globalThis.fetch = prev; useBook(null); }
   assert.deepEqual(seen, ["api/trades?book=ANNA", "api/trades/undo?book=ANNA", "api/trades"]);
+});
+
+test("an iPad's page reloads once the server names other code, once per version; never on the Mac", () => {
+  const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
+  const loc = () => ({ n: 0, reload() { this.n += 1; } });
+  const s = store(), l = loc();
+  assert.equal(reloadIfOutdated("v1", "v1", true, s, l), false);                  // current code
+  assert.equal(reloadIfOutdated(undefined, "v1", true, s, l), false);             // no answer (static, offline)
+  assert.equal(reloadIfOutdated("v2", "v1", true, s, l), true);
+  assert.equal(reloadIfOutdated("v2", "v1", true, s, l), false);                  // a kept copy again: no loop
+  assert.equal(reloadIfOutdated("v2", null, true, store(), l), true);             // a copy from before the stamp
+  assert.equal(l.n, 2);
+  assert.equal(reloadIfOutdated("v2", "v1", false, store(), l), false);           // the Mac: reloads by hand
+  const broken = { getItem: () => { throw new Error("private"); }, setItem: () => {} };
+  assert.equal(reloadIfOutdated("v2", "v1", true, broken, l), false);             // no storage: no guard, no reload
+  assert.equal(l.n, 2);
 });

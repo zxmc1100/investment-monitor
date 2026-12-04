@@ -46,10 +46,15 @@ SCREENS = [
     {"id": "SOON", "title": "Later", "fkey": 9, "status": "soon", "param": False},
     {"id": "ALRT", "title": "Alerts", "fkey": 7, "status": "live", "param": False},
 ]
-# two lines left on a chart: ROI % paths, gaps on each side (chart.js spreadLine / alphaLine)
+# two lines left on a chart: ROI % paths, gaps on each side (chart.js spreadLine)
+# a price chart's trade markers (common.price_chart `trade`): a first buy, a sale, a full exit (chart.js tradeTip)
+TRADE_BUY = {"side": "BUY", "shares": 5.0, "amount": 512.5, "pps": 102.5, "held": [0.0, 5.0], "avg": [None, 102.5]}
+TRADE_SELL = {"side": "SELL", "shares": 1.234567, "amount": 150.4, "pps": 121.83, "held": [12.5, 11.265433],
+              "avg": [95.4321, 97.1234], "gain": 28.11}
+TRADE_EXIT = {"side": "SELL", "shares": 3.0, "amount": 300.0, "pps": 100.0, "held": [3.0, 0.0], "avg": [120.0, None],
+              "gain": -60.0}
 GAP_B = {"name": "SPX", "y": [None, 0.0, 1.2, -0.8, 0.5, 2.1, 1.7, 3.3, 2.9, 4.4, 3.8, 5.6, 6.1, None, 5.2, 7.0]}
 GAP_A = {"name": "YOU", "y": [0.0, 0.3, 1.5, -0.2, 0.9, 2.0, 2.4, 3.1, None, 4.9, 4.1, 6.3, 6.0, 7.7, 6.6, 8.1]}
-FLAT = {"name": "FLAT", "y": [0.0] * 16}
 CTX = {
     "screens": SCREENS,
     "params": {"SEC": ["ACME.DE", "GLOBEX.F"], "LAB": ["EDGE1"]},
@@ -209,6 +214,9 @@ def _range_cases():
     base = {"y": 0}
     out = {
         "start 1M": (("ranges", "rangeStart", X, "1M"), lambda: R.range_start(X, "1M")),
+        "start 1D": (("ranges", "rangeStart", X, "1D"), lambda: R.range_start(X, "1D")),
+        "start 1W": (("ranges", "rangeStart", X, "1W"), lambda: R.range_start(X, "1W")),
+        "start 3M": (("ranges", "rangeStart", X, "3M"), lambda: R.range_start(X, "3M")),
         "start YTD": (("ranges", "rangeStart", X, "YTD"), lambda: R.range_start(X, "YTD")),
         "default": (
             ("ranges", "defaultRange", {"range": "YTD", "ranges": ["1M", "YTD"]}),
@@ -263,6 +271,9 @@ def _range_cases():
                 5,
             ),
         ),
+        "roi crumb": (("ranges", "windowRoi", [{"name": "r", "y": [10.004, 10.004, 10.004], "inv": [100, 100, 100], "cash": [110, 110, 110]}], [1, 1, 1]), lambda: R.window_roi([{"name": "r", "y": [10.004, 10.004, 10.004], "inv": [100, 100, 100], "cash": [110, 110, 110]}], [1, 1, 1])),
+        "mwr crumb": (("ranges", "windowMwr", [{"name": "r", "y": [10.004, 10.004, 10.004], "inv": [100, 100, 100], "cash": [110, 110, 110]}], [1, 1, 1], [0, 1, 2], 0), lambda: R.window_mwr([{"name": "r", "y": [10.004, 10.004, 10.004], "inv": [100, 100, 100], "cash": [110, 110, 110]}], [1, 1, 1], [0, 1, 2], 0)),
+        "expand row": (("ranges", "expandAt", [{"name": "r", "at": 1, "y": [0, 5, 9], "twr": [1, 1.05, 1.09], "money": [[1, 100, 0], [3, 150, 20]]}], 5), lambda: R.expand_at([{"name": "r", "at": 1, "y": [0, 5, 9], "twr": [1, 1.05, 1.09], "money": [[1, 100, 0], [3, 150, 20]]}], 5)),
         "cut": (("ranges", "cutHorizon", X, [S2], 3, 2), lambda: R.cut_horizon(X, [S2], 3, 2)),
         "rest": (("ranges", "legendRest", 10, 4, 1), lambda: R.legend_rest(10, 4, 1)),
         "rest0": (("ranges", "legendRest", 10, None), lambda: R.legend_rest(10, None)),
@@ -462,9 +473,20 @@ def _misc_cases():
             ),
         ),
         "spread": (("chart", "spreadLine", GAP_A, GAP_B), lambda: P.spread_line(GAP_A, GAP_B)),
-        "alpha": (("chart", "alphaLine", GAP_A, GAP_B), lambda: P.alpha_line(GAP_A, GAP_B)),
-        "alpha short": (("chart", "alphaLine", S1, S1), lambda: P.alpha_line(S1, S1)),
-        "alpha flat": (("chart", "alphaLine", GAP_A, FLAT), lambda: P.alpha_line(GAP_A, FLAT)),
+        "trade buy": (("chart", "tradeTip", TRADE_BUY), lambda: P.trade_tip(TRADE_BUY)),
+        "trade sell": (("chart", "tradeTip", TRADE_SELL), lambda: P.trade_tip(TRADE_SELL)),
+        "trade exit": (("chart", "tradeTip", TRADE_EXIT), lambda: P.trade_tip(TRADE_EXIT)),
+        "trade since": (("chart", "tradeTip", TRADE_SELL, 133.4), lambda: P.trade_tip(TRADE_SELL, 133.4)),
+        "source days": (
+            ("chart", "chartSource", {"follows": "t", "series_by_key": {"k": {"xd": [20000, 1, 3], "series": []}}}, "k"),
+            lambda: P.chart_source({"follows": "t", "series_by_key": {"k": {"xd": [20000, 1, 3], "series": []}}}, "k"),
+        ),
+        "source no row": (
+            ("chart", "chartSource", {"follows": "t", "x": [1, 2], "series": [{"name": "s"}], "series_by_key": {}}, "k"),
+            lambda: P.chart_source({"follows": "t", "x": [1, 2], "series": [{"name": "s"}], "series_by_key": {}}, "k"),
+        ),
+        "source own days": (("chart", "chartSource", {"xd": [20000, 2], "series": []}, None),
+                            lambda: P.chart_source({"xd": [20000, 2], "series": []}, None)),
         "source": (
             (
                 "chart",

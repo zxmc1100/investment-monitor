@@ -77,9 +77,27 @@ export function keepOffline(nav = globalThis.navigator, loc = globalThis.locatio
   return true;
 }
 
+// The page code's version as the server stamped it into index.html (app.py web_version); null on a copy from before.
+export const webVersion = globalThis.document?.querySelector('meta[name="im-web"]')?.content ?? null;
+export let remote = false;                           // the service worker runs here (an iPad): set by subscribe
+
+// An iPad's page runs the code it loaded: days old in a home-screen app, or sw.js's kept copies when the Mac took
+// longer than its 4 s to start. Once the server names other code (ensure's web): reload, once per version, so a
+// kept copy served again never loops. True when it reloads.
+export function reloadIfOutdated(web, page = webVersion, on = remote,
+  store = globalThis.sessionStorage, loc = globalThis.location) {
+  if (!on || !web || web === page) return false;
+  try {
+    if (store.getItem("monitor.reloaded") === web) return false;
+    store.setItem("monitor.reloaded", web);
+  } catch { return false; }                          // no storage: no guard against a loop, so no reload
+  loc.reload();
+  return true;
+}
+
 export function subscribe(onEvent) {
   if (isStatic) return () => {};
-  keepOffline();
+  remote = keepOffline();
   const es = new EventSource("api/stream");
   es.addEventListener("screen", (e) => onEvent("screen", JSON.parse(e.data)));
   es.addEventListener("job", (e) => onEvent("job", JSON.parse(e.data)));

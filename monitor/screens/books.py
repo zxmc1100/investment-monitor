@@ -22,7 +22,7 @@ from monitor.portfolio.snapshot import BENCH_FX
 from monitor.portfolio.trades import book_error, has_trades
 from monitor.screens import port
 from monitor.screens.base import Ctx, Screen
-from monitor.screens.common import PRIV, epoch, num, thin_index
+from monitor.screens.common import PRIV, RANGES, epoch, num, thin_index
 
 DEPS = (*port.DEPS, "monitor.screens.books", "monitor.portfolio.books", "monitor.portfolio.trades")
 # the other books' colours: bold lines (role book) in tones no benchmark has (port.BENCH_COLOR); YOU is white
@@ -183,7 +183,7 @@ def _bench_index(bench: pd.DataFrame, quotes: dict, idx: pd.DatetimeIndex, today
 
 def _chart(lines: dict[str, dict], bench: pd.DataFrame, quotes: dict, today: date) -> dict:
     out = {"id": "roi", "n": 3, "title": "ROI vs SHARED BENCHMARKS", "type": "chart", "span": 12, "vis": PRIV,
-           "yfmt": "pct+", "legend": "rank", "ranges": ["1M", "6M", "YTD", "1Y", "ALL"], "range": "YTD",
+           "yfmt": "pct+", "legend": "rank", "ranges": RANGES, "range": "YTD",
            "x": [], "series": []}
     if not lines:
         return out

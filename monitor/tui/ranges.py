@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 DAY = 86400
 INF = math.inf
 HORIZON_MONTHS = {"6M": 6, "1Y": 12, "3Y": 36}
+BACK = {"1W": 7, "1M": 31, "3M": 92, "6M": 183, "1Y": 366}  # days back of each named range (ranges.js BACK)
 
 
 def _has(v) -> bool:
@@ -21,15 +22,11 @@ def range_start(xs: list, r) -> float:
     if not xs:
         return -INF
     last = xs[-1]
-    if r == "1M":
-        return last - 31 * DAY
-    if r == "6M":
-        return last - 183 * DAY
-    if r == "1Y":
-        return last - 366 * DAY
+    if r == "1D":
+        return last
     if r == "YTD":
         return datetime(datetime.fromtimestamp(last, timezone.utc).year, 1, 1, tzinfo=timezone.utc).timestamp()
-    return -INF
+    return last - BACK[r] * DAY if r in BACK else -INF
 
 
 def range_end(r) -> float:
@@ -105,7 +102,7 @@ def window_roi(series: list, inv: list, inception: bool = False) -> list:
 
         def one(k, y):
             den = (y0 / 100) * i0 - c0 + iv[k] if ok and _has(y) and _has(iv[k]) else 0
-            return (((1 + y / 100) * iv[k] - c0) / den - 1) * 100 if den > 0 else None
+            return (((1 + y / 100) * iv[k] - c0) / den - 1) * 100 if den > CRUMB * (iv[k] or 0) else None
 
         out.append({**s, "y": [one(k, y) for k, y in enumerate(s["y"])]})
     return out
@@ -151,7 +148,7 @@ def window_mwr(series: list, inv: list, xs: list, start: float, inception: bool 
                 continue
             span = xs[k] - p0
             work = v0 + ((xs[k] * s1 - s2) / span if span > 0 else s1)
-            ys.append(((y / 100) * iv[k] - p) / work * 100 if work > 0 else None)
+            ys.append(((y / 100) * iv[k] - p) / work * 100 if work > CRUMB * (iv[k] or 0) else None)
         out.append({**s, "y": ys})
     return out
 
@@ -197,23 +194,41 @@ def rebase(series: list) -> list:
     return out
 
 
+# money at work under this share of the money put in is none (ranges.js CRUMB): a closed line after its exit, its ROI sent
+# to 0.01 pp, leaves a crumb where it holds nothing — a window there has no return, as POSITIONS says
+CRUMB = 1e-4
+
+
 def expand_at(series: list, n: int) -> list:
-    """A series sent from x index `at` (a future's lines and bands) padded with nulls to the chart's n points."""
+    """ranges.js expandAt: a series sent from x index `at` (a future's lines and bands, PORT's row lines) padded with
+    nulls to the chart's n points — y, a band's lo / hi, a `twr`; a line's own money sent as its changes (`money`:
+    [index, in, out]) as the dense `inv` / `cash` window_roi and window_mwr read, None before its first."""
 
     def pad(a, at):
         return ([None] * at + list(a) + [None] * max(0, n - at - len(a)))[:n] if a else a
 
+    def steps(money, k):
+        out, j, v = [], 0, None
+        for i in range(n):
+            while j < len(money) and money[j][0] <= i:
+                v, j = money[j][k], j + 1
+            out.append(v)
+        return out
+
     out = []
     for s in series or []:
+        t = s
         if isinstance(s.get("at"), int) and not isinstance(s.get("at"), bool):
             t = {**s}
             if s.get("y"):
                 t["y"] = pad(s["y"], s["at"])
             if s.get("lo"):
                 t["lo"], t["hi"] = pad(s["lo"], s["at"]), pad(s["hi"], s["at"])
-            out.append(t)
-        else:
-            out.append(s)
+            if s.get("twr"):
+                t["twr"] = pad(s["twr"], s["at"])
+        if s.get("money"):
+            t = {**t, "inv": steps(s["money"], 1), "cash": steps(s["money"], 2)}
+        out.append(t)
     return out
 
 

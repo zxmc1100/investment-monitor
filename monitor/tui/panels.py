@@ -5,6 +5,7 @@ fills what it is given. `ui` is the App: it holds what the browser keeps in S (c
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from itertools import accumulate
 
 from monitor.tui.cmd import sort_rows
 from monitor.tui.fmt import fmt, fmt_date, js_str
@@ -771,20 +772,47 @@ def safe_lines(p: dict, w: int, ui) -> list | None:
 
 # ── chart ────────────────────────────────────────────────────────────────────────────────────────
 def chart_source(p: dict, key):
-    """What a chart draws: its own x/series, or — following a table — the cursor row's block."""
+    """What a chart draws: its own x/series, or — following a table — the cursor row's block. An x sent as whole days
+    (`xd`, common.day_steps) comes back as epoch seconds (render/chart.js)."""
     if not p.get("follows"):
-        return p
+        return _with_x(p)
     blk = (p.get("series_by_key") or {}).get(key)
-    if not blk:
+    if blk is None and p.get("series"):
+        blk = {}  # a row without a block: the shared lines alone (PORT's ROI chart; the public view drops every row's)
+    if blk is None:
         return None
-    if blk.get("x"):
-        return blk
+    if blk.get("x") or blk.get("xd"):
+        return _with_x(blk)
     hide = set(blk.get("hide") or [])
     return {
         "x": p.get("x"),
         "series": [*(blk.get("series") or []), *(s for s in p.get("series") or [] if s.get("name") not in hide)],
         "note": blk.get("note"),
     }
+
+
+def _with_x(o: dict) -> dict:
+    return {**o, "x": [d * 86400 for d in accumulate(o["xd"])]} if o.get("xd") else o
+
+
+LEVEL = "#ffa028"  # a price chart's average cost, dashed (chart.js LEVEL)
+
+
+def trade_tip(t: dict, now=None) -> list:
+    """render/chart.js tradeTip: a trade marker's tip — the trade, then the shares held and average cost before → after
+    (the cost's move in %), a sale's gain over the cost it sold — and, with the line's last price `now`, its move since."""
+    avg = t["avg"]
+    move = f" ({fmt((avg[1] / avg[0] - 1) * 100, 'pct+')[0]})" if avg[0] is not None and avg[1] is not None and avg[0] else ""
+    gain = t.get("gain")
+    cost = t["amount"] - gain if gain is not None else 0
+    return [
+        f"{t['side']} {fmt(t['shares'], 'num:4')[0]} @ {fmt(t['pps'], 'num:2')[0]} = {fmt(t['amount'], 'eur')[0]}",
+        f"HELD {fmt(t['held'][0], 'num:4')[0]} → {fmt(t['held'][1], 'num:4')[0]}",
+        f"AVG COST {fmt(avg[0], 'num:2')[0]} → {fmt(avg[1], 'num:2')[0]}{move}",
+        *([f"GAIN {fmt(gain, 'eur+')[0]}" + (f" ({fmt(gain / cost * 100, 'pct+')[0]})" if cost > 0 else "")]
+          if gain is not None else []),
+        *([f"SINCE {fmt((now / t['pps'] - 1) * 100, 'pct+')[0]} · NOW {fmt(now, 'num:2')[0]}"] if now is not None and t["pps"] else []),
+    ]
 
 
 def spread_line(a: dict, b: dict) -> dict:
@@ -794,49 +822,14 @@ def spread_line(a: dict, b: dict) -> dict:
     return {"name": f"{a['name']}−{b['name']}", "y": gap}  # no spaces: fits the legend
 
 
-def alpha_line(a: dict, b: dict) -> dict | None:
-    """render/chart.js alphaLine: the first line's alpha over the second, Σ (rₐ − β·r_b) in points from the first point
-    both have, β the window's; None under 10 steps or a flat second line. Plain loops, never sum(): JS adds left to
-    right, Python's sum() compensates — the floats would part."""
-    ya, yb = a.get("y") or [], b.get("y") or []
-    steps, first, prev = [], None, None
-    for i, v in enumerate(ya):
-        w = yb[i] if i < len(yb) else None
-        if v is None or w is None:
-            continue
-        if prev is None:
-            first = i
-        else:
-            steps.append((i, (100 + v) / (100 + ya[prev]) - 1, (100 + w) / (100 + yb[prev]) - 1))
-        prev = i
-    if len(steps) < 10:
-        return None
-    ta = tb = 0.0
-    for _i, ra, rb in steps:
-        ta += ra
-        tb += rb
-    ma, mb = ta / len(steps), tb / len(steps)
-    cov = vb = 0.0
-    for _i, ra, rb in steps:
-        vb += (rb - mb) * (rb - mb)
-        cov += (ra - ma) * (rb - mb)
-    if not vb > 0:
-        return None
-    beta = cov / vb
-    y: list = [None] * len(ya)
-    y[first] = 0
-    total = 0.0
-    for i, ra, rb in steps:
-        total += (ra - beta * rb) * 100
-        y[i] = total
-    return {"name": f"ALPHA β{beta:.2f}", "beta": beta, "y": y}
-
-
 def chart_model(p: dict, ui) -> dict | None:
     """render/chart.js's data stage: horizon, range, view. Kept until the payload, the row or a chip changes."""
     pid, key = p["id"], ui.follow_key(p)
-    bench = [s.get("name") for s in (chart_source(p, key) or {}).get("series") or [] if s.get("role") == "bench"]
-    off = frozenset(ui.hidden_lines(pid, bench)) if p.get("legend") == "rank" else frozenset()
+    drawn = (chart_source(p, key) or {}).get("series") or []
+    bench = [s.get("name") for s in drawn if s.get("role") == "bench"]
+    hid = ui.hidden_lines(pid, bench) if p.get("legend") == "rank" else set()
+    # a line with a `toggle` (PORT's row line, whichever row) hides under that one name: hidden as the cursor moves
+    off = frozenset(hid | {s.get("name") for s in drawn if s.get("toggle") in hid})
     memo = ("model", pid, ui.gen, key, repr(ui.ranges.get(pid)), ui.modes.get(pid), ui.horizons.get(pid), off)
     if memo in ui.memo:
         return ui.memo[memo]
@@ -852,7 +845,10 @@ def _chart_model(p: dict, ui, key, off: frozenset) -> dict | None:
     horizon = None
     if p.get("horizons"):
         horizon = ui.horizons.get(pid) if ui.horizons.get(pid) in p["horizons"] else p.get("horizon")
-    src = {**raw, "series": expand_at(raw["series"], len(raw["x"]))}
+    # a price with an average cost (`pnl_base`: SEC's PRICE): that cost as a dashed level
+    base = raw.get("pnl_base")
+    level = [{"name": "AVG COST", "kind": "line", "color": LEVEL, "dash": True, "nolegend": True, "y": [base] * len(raw["x"])}]
+    src = {**raw, "series": expand_at([*raw["series"], *(level if base else [])], len(raw["x"]))}
     if horizon:
         src = {
             **src,
@@ -893,14 +889,13 @@ def _chart_model(p: dict, ui, key, off: frozenset) -> dict | None:
         legend = sorted(
             lines, key=lambda s: -(value_at(s["y"], rest) if value_at(s["y"], rest) is not None else float("-inf"))
         )
-    # two lines left: the first's lead over the second (and on a % chart its alpha) in a pane below (chart.js)
+    # two lines left: the first's lead over the second in a pane below (chart.js; no alpha: RISK's is the one)
     shown = [s for s in lines if s.get("name") not in off]
     gfmt = GAP_FMT.get(p.get("yfmt"), "num+")
     spread = spread_line(*shown) if legend and len(shown) == 2 else None
-    alpha = alpha_line(*shown) if spread and gfmt == "pp+" else None
     return {
         "off": off,
-        "gaps": [g for g in (spread, alpha) if g],
+        "gaps": [spread] if spread else [],
         "gfmt": gfmt,
         "x": x,
         "series": series,
@@ -909,6 +904,8 @@ def _chart_model(p: dict, ui, key, off: frozenset) -> dict | None:
         "today": today - sliced["start"] if today is not None else None,
         "legend": legend,
         "lines": lines,
+        "base": base,
+        "now": next((last_value(s["y"]) for s in src["series"] if s.get("role") == "primary"), None),  # a trade's tip
         "range": rng,
         "dragged": dragged,
         "default": dflt,
@@ -1011,41 +1008,45 @@ def draw_chart(v: Canvas, p: dict, ui) -> None:
         for i, g in enumerate(m["gaps"]):  # the gap pane's lines, a row apart
             r = len(rows) + 2 + i
             if r < h:
-                lv.put(0, r, pad(g["name"], legend_w - vw - 1), style(LEAD["alpha"] if i else LEAD["line"]))
+                lv.put(0, r, pad(g["name"], legend_w - vw - 1), style(LEAD["line"]))
                 text, cls = fmt(value_at(g["y"], at), m["gfmt"])
                 lv.put(legend_w - vw - 1, r, pad(text, vw, True), style(cls_fg(cls)))
     elif idx is not None and m["lines"]:  # no legend to read it from: the point under the cursor, in the plot
-        y, base = value_at(m["lines"][0]["y"], idx), p.get("pnl_base")  # with a base: its P&L % too (chart.js pointTip)
+        y, base = value_at(m["lines"][0]["y"], idx), m["base"]  # with a base: its P&L % too (chart.js pointTip)
         pct = f"{fmt((y / base - 1) * 100, 'pct+')[0]} " if base and y is not None else ""
         text = f" {fmt_date(iso_at(m['x'][idx]))} {fmt(y, p.get('yfmt'))[0]} {pct}"
-        plot.put(max(raster.left, w - tw(text)), 0, text, style(AMBER, "#1a1200"))
+        # on a trade's marker (a price chart): the trade, and what it did to the holding, on the rows below
+        trades = [s["trade"] for s in m["series"] if s.get("trade") and idx < len(s["y"]) and s["y"][idx] is not None]
+        for r, line in enumerate([text, *(f" {t_} " for t in trades for t_ in trade_tip(t, m["now"]))]):
+            if r < raster.ph:
+                plot.put(max(raster.left, w - tw(line)), r, line, style(AMBER, "#1a1200"))
 
 
 def _rasters(p: dict, m: dict, w: int, h: int, low_h: int) -> tuple:
     """The lines' raster (a hidden one drawn as nothing, so every other keeps its colour) and, with `low_h`, the gap
-    pane's under it: the lead green above zero and red below, over an area of the same colours, the alpha amber on
-    top, zero dashed — the time labels under it alone, both plots starting at the same column (render/chart.js)."""
+    pane's under it: the lead green above zero and red below, over an area of the same colours, zero
+    dashed — the time labels under it alone, both plots starting at the same column (render/chart.js)."""
     drawn = [
         {**s, "y": []}
         if s.get("name") in m["off"] and s.get("kind") not in ("markers", "band") and not s.get("nolegend")
         else s
         for s in m["series"]
     ]
-    # each shown line's last value tagged on the right (≤ 5 lines: more would crowd), the gap pane's two as well
+    # each shown line's last value tagged on the right (crowded ones nudged apart), the gap pane's as well
     shown = [s for s in m["lines"] if s.get("name") not in m["off"]]
     tags = (
         [(last_value(s["y"]), color_of(s, m["series"].index(s)), fmt(last_value(s["y"]), p.get("yfmt"))[0]) for s in shown]
-        if m["legend"] and len(shown) <= 5
+        if m["legend"]
         else []
     )
-    gap, alpha = (m["gaps"] + [None, None])[:2]
+    gap = m["gaps"][0] if m["gaps"] else None
     low_tags = [
-        (v, LEAD["alpha"] if g is alpha else LEAD["dn"] if v is not None and v < 0 else LEAD["up"], fmt(v, m["gfmt"])[0])
-        for g in (gap, alpha)
+        (v, LEAD["dn"] if v < 0 else LEAD["up"], fmt(v, m["gfmt"])[0])
+        for g in (gap,)
         if g and (v := last_value(g["y"])) is not None
     ] if low_h and tags else []
     right = max((len(t[2]) + 3 for t in tags + low_tags if t[0] is not None), default=0)
-    args = (m["x"], drawn, w, h, p.get("yfmt"), p.get("vlines"), p.get("vlabels"), p.get("pnl_base"))
+    args = (m["x"], drawn, w, h, p.get("yfmt"), p.get("vlines"), p.get("vlabels"), m["base"])
     raster = chart_raster(*args, dates=not low_h, tags=tags, right_min=right)
     if not low_h or raster is None:
         return raster, None
@@ -1058,7 +1059,6 @@ def _rasters(p: dict, m: dict, w: int, h: int, low_h: int) -> tuple:
         {"kind": "line", "y": [0] * len(gap["y"]), "color": MARK, "dash": True},
         {"kind": "line", "y": side(lambda v: v >= 0), "color": LEAD["up"]},
         {"kind": "line", "y": side(lambda v: v <= 0), "color": LEAD["dn"]},
-        *([{"kind": "line", "y": alpha["y"], "color": LEAD["alpha"], "role": "primary"}] if alpha else []),
     ]
     low = chart_raster(m["x"], low_series, w, low_h, m["gfmt"], left_min=raster.left, tags=low_tags, right_min=right)
     if low and low.left > raster.left:  # the wider labels set both
@@ -1228,7 +1228,7 @@ def draw_panel(v: Canvas, p: dict, lines: list | None, ui, windowed: bool = Fals
         ui.hit(v.ox, v.oy, v.ox + v.w, v.oy + 1, ("head", pid))
         x = v.put(0, 0, clip(left, v.w), style(BG, bg, True))
         pick = ui.pick_of(p) if p.get("picks") else None
-        for i, k in enumerate(p.get("picks") or []):  # a table's period chips (POSITIONS: DAY 1W 1M YTD)
+        for i, k in enumerate(p.get("picks") or []):  # a table's period chips (POSITIONS: 1D 1W … ALL)
             chip = f" {k} "
             if x + (2 if i == 0 else 0) + tw(chip) > v.w - 2:
                 break

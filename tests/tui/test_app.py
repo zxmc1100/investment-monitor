@@ -393,6 +393,18 @@ def focus_roi(app):
         press(app, "tab")
 
 
+def test_one_period_links_positions_and_the_chart(app):
+    """app.js linkPeriod: a period picked on POSITIONS moves the ROI chart, and back; one POSITIONS lacks: its own."""
+    pos = app.panel("positions")
+    pos["picks"], pos["pick"] = ["1D", "1M", "YTD"], "YTD"
+    app.set_pick("positions", "1M")
+    assert app.ranges["roi"] == "1M"
+    app.set_range("roi", "YTD")
+    assert app.pick_of(pos) == "YTD"
+    app.set_range("roi", "ALL")
+    assert app.pick_of(pos) == "YTD" and app.ranges["roi"] == "ALL"
+
+
 def test_range_and_view_keys(app):
     press(app, "]")
     assert app.ranges["roi"] == "ALL"
@@ -1095,10 +1107,10 @@ def test_on_a_book_every_trade_call_names_it(app, api):
 
 def test_a_legend_line_hides_and_two_left_show_their_gap_in_a_pane_below(app):
     """render/chart.js: j k pick a legend line on a focused chart, x hides it (again: shown); with two lines left, the
-    first's lead and its alpha come in a pane under the lines, read in the legend."""
+    first's lead comes in a pane under the lines, read in the legend — no alpha: RISK's is the one."""
     focus_roi(app)
     gaps = [g["name"] for g in app.plots["roi"]["model"]["gaps"]]
-    assert gaps[0] == "YOU−SPX" and gaps[1].startswith("ALPHA β")
+    assert gaps == ["YOU−SPX"]
     assert "YOU−SPX" in screen(app) and "pp" in screen(app)       # its legend rows, its pane's axis in points
     press(app, "j")
     first = app.legend_at["roi"]
@@ -1107,6 +1119,27 @@ def test_a_legend_line_hides_and_two_left_show_their_gap_in_a_pane_below(app):
     assert app.plots["roi"]["model"]["gaps"] == [] and "YOU−SPX" not in screen(app)   # one line: no gap pane
     press(app, "x")
     assert app.hidden_lines("roi", ["SPX"]) == set() and "YOU−SPX" in screen(app)
+
+
+def test_the_cursor_rows_line_hides_once_for_every_row(app):
+    """PORT's ROI chart follows POSITIONS: the cursor row's own line, first, its legend switch under one name (`toggle`:
+    ROW) — x on it hides it, and it stays hidden as the cursor moves to another row (chart.js does the same)."""
+    roi = app.panel("roi")
+    row = lambda t: {"series": [{"name": t, "role": "row", "toggle": "ROW", "color": "#ff4081", "kind": "line", "at": 300,
+                                 "y": [1.0] * 100, "twr": [1.0] * 100, "money": [[300, 50.0, 0.0]]}]}
+    roi.update(follows="positions", series_by_key={t: row(t) for t in ("ACME.DE", "GLOBEX.F", "INITECH.DE")})
+    app.gen += 1
+    focus_roi(app)
+    first = app.follow_key(roi)
+    assert first in roi["series_by_key"] and any(s["name"] == first for s in app.plots["roi"]["model"]["lines"])
+    while app.legend_at.get("roi") != first:
+        press(app, "j")
+    press(app, "x")
+    assert app.hidden_lines("roi") == {"ROW"} and first in app.plots["roi"]["model"]["off"]
+    app.tables["positions"]["cursor"] = next(t for t in roi["series_by_key"] if t != first)
+    app.gen += 1
+    app.draw()
+    assert app.follow_key(roi) != first and app.follow_key(roi) in app.plots["roi"]["model"]["off"]   # still hidden
 
 
 def test_a_click_on_a_legend_name_hides_its_line(app):

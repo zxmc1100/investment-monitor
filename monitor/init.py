@@ -1,6 +1,6 @@
-"""`python -m monitor init` — a first input/ from examples/: portfolio.csv, interest.csv and
-settings.toml, each copied only where it is missing (an existing file, even a dangling symlink,
-is never touched). Prints what it did and what to do next."""
+"""`python -m monitor init` — a first input/: an empty portfolio.csv (its header alone — no trades: a download starts
+blank, you add yours in the terminal) and settings.toml from examples/settings.example.toml, each made only where it
+is missing (an existing file, even a dangling symlink, is never touched). Prints what it did and what to do next."""
 from __future__ import annotations
 
 import argparse
@@ -11,8 +11,8 @@ from pathlib import Path
 from monitor import config
 
 EXAMPLES_DIR = config.EXAMPLES_DIR
-FILES = (("portfolio.example.csv", "portfolio.csv"), ("interest.example.csv", "interest.csv"),
-         ("settings.example.toml", "settings.toml"))
+HEADER = "Date,Ticker,Action,Shares,Price,PricePerShare"      # portfolio.trades.HEADER: a book with no trades
+FILES = (("portfolio.csv", None), ("settings.toml", "settings.example.toml"))    # (made, copied from — None: empty)
 
 
 class InitError(Exception):
@@ -33,19 +33,22 @@ def init(input_dir: Path | None = None, examples_dir: Path | None = None) -> lis
     except OSError as e:
         raise InitError(f"cannot create {input_dir}: {e.strerror or e}") from None
     lines = []
-    for src, dest in FILES:
+    for dest, src in FILES:
         target, shown = input_dir / dest, f"{input_dir.name}/{dest}"
         if target.exists() or target.is_symlink():
             lines.append(f"kept {shown} (already there — never overwritten)")
             continue
         try:
-            shutil.copyfile(examples_dir / src, target)
+            if src:
+                shutil.copyfile(examples_dir / src, target)
+            else:
+                target.write_text(HEADER + "\n", encoding="utf-8")
         except OSError as e:
-            raise InitError(f"cannot copy {examples_dir.name}/{src} to {shown}: {e.strerror or e}") from None
-        lines.append(f"created {shown} from {examples_dir.name}/{src}")
+            raise InitError(f"cannot create {shown}: {e.strerror or e}") from None
+        lines.append(f"created {shown}" + (f" from {examples_dir.name}/{src}" if src else " (empty: no trades yet)"))
     lines.append("next: start the terminal (start-mac.command / start-windows.bat / ./start.sh) and press 6 "
-                 "(TRADES): START FRESH clears the example, then add your trades — one by one, pasted, or your "
-                 f"broker's CSV (the file format: {examples_dir.name}/README.md)")
+                 "(TRADES): add your trades — one by one, pasted, or your broker's CSV "
+                 f"(the file format: {examples_dir.name}/README.md)")
     return lines
 
 

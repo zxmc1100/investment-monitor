@@ -1,18 +1,19 @@
 // Chart range slicing and legend ranking. Pure. x values are unix seconds. A range is a name ("1M" …
 // "ALL") or a period dragged on the chart: {from, to, prev} (prev: the named range it came from).
 const DAY = 86400;
+// money at work under this share of the money put in is none: a closed line after its exit (PORT's row lines, ROI sent to
+// 0.01 pp) leaves a crumb where it holds nothing — a window there has no return, as POSITIONS says (tui ranges.CRUMB)
+const CRUMB = 1e-4;
+// days back of each named range (the same periods as PORT's POSITIONS chips: screens.common.RANGES, port.PERIODS)
+const BACK = { "1W": 7, "1M": 31, "3M": 92, "6M": 183, "1Y": 366 };
 
 export function rangeStart(xs, range) {
   if (range && typeof range === "object") return range.from;
   if (!xs?.length) return -Infinity;
   const last = xs[xs.length - 1];
-  switch (range) {
-    case "1M": return last - 31 * DAY;
-    case "6M": return last - 183 * DAY;
-    case "1Y": return last - 366 * DAY;
-    case "YTD": return Date.UTC(new Date(last * 1000).getUTCFullYear(), 0, 1) / 1000;
-    default: return -Infinity;
-  }
+  if (range === "1D") return last;                        // the last point (anchored: from the one before, a day's move)
+  if (range === "YTD") return Date.UTC(new Date(last * 1000).getUTCFullYear(), 0, 1) / 1000;
+  return Object.hasOwn(BACK, range) ? last - BACK[range] * DAY : -Infinity;
 }
 
 export const rangeEnd = (range) => (range && typeof range === "object" ? range.to : Infinity);
@@ -73,7 +74,7 @@ export function windowRoi(series, inv, inception = false) {
     const ok = has(y0) && has(i0);
     return { ...s, y: s.y.map((y, k) => {
       const den = ok && has(y) && has(iv[k]) ? (y0 / 100) * i0 - c0 + iv[k] : 0;
-      return den > 0 ? (((1 + y / 100) * iv[k] - c0) / den - 1) * 100 : null;
+      return den > CRUMB * iv[k] ? (((1 + y / 100) * iv[k] - c0) / den - 1) * 100 : null;
     }) };
   });
 }
@@ -110,7 +111,7 @@ export function windowMwr(series, inv, xs, from, inception = false) {
       if (!has(y)) return null;
       const span = xs[k] - p0;
       const work = v0 + (span > 0 ? (xs[k] * s1 - s2) / span : s1);
-      return work > 0 ? (((y / 100) * iv[k] - p) / work) * 100 : null;
+      return work > CRUMB * iv[k] ? (((y / 100) * iv[k] - p) / work) * 100 : null;
     }) };
   });
 }
@@ -161,13 +162,28 @@ export function rebase(series) {
   });
 }
 
-// A series sent from x index `at` (OPT's future lines and bands: only their own points travel) padded with nulls to
-// the chart's `n` points; one without `at` as it is.
+// A series sent from x index `at` (OPT's future lines and bands, PORT's row lines: only their own points travel) padded
+// with nulls to the chart's `n` points — y, a band's lo / hi, a `twr`; one without `at` as it is. A line's own money sent
+// as its changes (`money`: [index, in, out] — PORT's row lines) becomes the dense `inv` / `cash` windowRoi and windowMwr
+// read, null before its first.
 export function expandAt(series, n) {
   const pad = (a, at) => (a ? [...Array(at).fill(null), ...a, ...Array(Math.max(0, n - at - a.length)).fill(null)].slice(0, n) : a);
-  return (series ?? []).map((s) => (Number.isInteger(s.at)
-    ? { ...s, ...(s.y ? { y: pad(s.y, s.at) } : {}), ...(s.lo ? { lo: pad(s.lo, s.at), hi: pad(s.hi, s.at) } : {}) }
-    : s));
+  const steps = (money, k) => {
+    const out = Array(n).fill(null);
+    let j = 0, v = null;
+    for (let i = 0; i < n; i++) {
+      while (j < money.length && money[j][0] <= i) v = money[j++][k];
+      out[i] = v;
+    }
+    return out;
+  };
+  return (series ?? []).map((s) => {
+    const t = Number.isInteger(s.at)
+      ? { ...s, ...(s.y ? { y: pad(s.y, s.at) } : {}), ...(s.lo ? { lo: pad(s.lo, s.at), hi: pad(s.hi, s.at) } : {}),
+          ...(s.twr ? { twr: pad(s.twr, s.at) } : {}) }
+      : s;
+    return s.money ? { ...t, inv: steps(s.money, 1), cash: steps(s.money, 2) } : t;
+  });
 }
 
 // The future of a chart that has one (OPT's AHEAD, today its first point): `todayIdx` the last past point; a horizon keeps that

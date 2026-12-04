@@ -37,11 +37,11 @@ function keyRows() {
     ["drag on a chart", "zoom into that period · double-click zooms back out"],
     ["click a legend line", "hide that line on the chart (a benchmark you don't follow) · click it again to show it — "
       + "remembered in this browser; two lines left: a pane below them holds the first's lead (green above zero, "
-      + "red below) and its alpha (amber: the lead beyond β × the second's moves — it climbs a year by RISK's ALPHA)"],
+      + "red below)"],
     ["⌥R · ⌥M · ⌥T (Alt+)", "the ROI chart over the period shown or dragged — ROI: return on investment, the gain "
       + "over every euro in it (default) · MWR: money-weighted (Modified Dietz), each euro for the time it was in · "
       + "TWR: time-weighted, buys and sales moving no line — who performed best"],
-    ["⌥P (Alt+P)", "POSITIONS' period: DAY · 1W · 1M · YTD — which % and € pair it shows (or its title's chips)"],
+    ["⌥P (Alt+P)", "POSITIONS' period: 1D · 1W · 1M · 3M · 6M · YTD · 1Y · ALL — which % and € pair it shows (or its title's chips)"],
     ["F1 or ?", "this help"],
     ["Esc", "leave a form field · clear bar · close overlay · restore panel · back from a security · held: leave full screen"],
   ];
@@ -177,6 +177,7 @@ async function poke() {
   if (!S.id || api.isStatic) return;
   try {
     const r = await api.ensure(S.id, S.param);
+    if (api.reloadIfOutdated(r?.web)) return;
     if (r) { S.live = r.live; r.jobs.forEach((j) => S.running.add(j.tier)); renderStatus(); }
   } catch { /* the event stream reports OFFLINE */ }
 }
@@ -203,7 +204,7 @@ function onEvent(type, ev) {
     const was = S.conn;
     S.conn = ev.ok;
     if (ev.ok && !was && S.id) load();             // server came back (code reload): re-sync
-    if (ev.ok && !was) { syncAlerts(); syncBuilds(); }
+    if (ev.ok && !was) { syncAlerts(); syncBuilds(); poke(); }    // poke: an iPad's page learns if its code is old
     renderStatus();
     return;
   }
@@ -235,6 +236,17 @@ function onEvent(type, ev) {
 }
 
 // ── rendering ────────────────────────────────────────────────────────────────
+// One period on a screen: a period chosen on one chooser (POSITIONS' chips, a chart's ranges) moves every other one
+// that offers it — they share one list (screens.common.RANGES). A dragged period (an object) stays its chart's own.
+function linkPeriod(from, name) {
+  if (typeof name !== "string") return;
+  for (const q of S.payload?.panels ?? []) {
+    if (q.id === from) continue;
+    if (q.ranges?.includes(name) && S.ranges[q.id] !== name) ui(q.id).setRange(q.id, name);
+    else if (q.picks?.includes(name) && ui(q.id).pickOf(q) !== name) ui(q.id).setPick(q.id, name);
+  }
+}
+
 function ui(pid) {
   return {
     tableState: (p) => (S.tables[p.id] ??= { sort: p.sort ?? [p.key, "asc"], cursor: null, showClosed: false }),
@@ -249,16 +261,18 @@ function ui(pid) {
     },
     toggleClosed(id) { const t = S.tables[id]; t.showClosed = !t.showClosed; rerender(id); },
     followKey: (p) => (p.follows ? S.tables[p.follows]?.cursor ?? null : null),
-    pickOf: (p) => S.tables[p.id]?.pick ?? p.pick,
+    // a pick the panel no longer offers (PORT's book lost PRICE) gives way to its default
+    pickOf: (p) => (p.picks?.includes(S.tables[p.id]?.pick) ? S.tables[p.id].pick : p.pick),
     setPick(id, k) {
       const p = S.payload?.panels.find((q) => q.id === id), t = ui(id).tableState(p);
       if (p.cols) t.sort = [pickSort(p.cols, t.sort[0], t.pick ?? p.pick, k), t.sort[1]];   // a table's columns
       t.pick = k;
       if (p.views) S.payload.panels[S.payload.panels.indexOf(p)] = viewOf(p, k);    // another view: a plain panel again
       rerender(id);
+      linkPeriod(id, k);
     },
     chartRange: (id) => S.ranges[id],
-    setRange(id, r) { S.ranges[id] = r; rerender(id); },
+    setRange(id, r) { S.ranges[id] = r; rerender(id); linkPeriod(id, r); },
     chartMode: (id) => S.mode[id],
     setMode(id, m) { S.mode[id] = m; rerender(id); },
     chartHorizon: (id) => S.horizon[id],

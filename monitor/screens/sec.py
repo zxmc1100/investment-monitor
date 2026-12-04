@@ -8,15 +8,16 @@ price-only RISK, in its listing currency — no MY POSITION, no TRADES; its BETA
 S&P 500 in that currency (spx_line)."""
 from __future__ import annotations
 
+from datetime import date
+
 import numpy as np
 import pandas as pd
 
 from monitor.alerts import watchlist
 from monitor.data.buffer import cached_price_history, cached_quotes
 from monitor.portfolio import analytics, riskmodel, snapshot
-from monitor.portfolio.ledger import ADDS
 from monitor.screens.base import Ctx, Screen
-from monitor.screens.common import PRIV, bar_on_or_after, epoch, kpi, num, thin_index
+from monitor.screens.common import PRICE_KEY, PRIV, RANGES, kpi, num, price_chart
 from monitor.screens.identity import identify
 from monitor.universe import lookup
 
@@ -80,11 +81,12 @@ def compute(tier: str, ctx: Ctx, param: str) -> dict:
                "stale": param in stale or param in snapshot.old_bars({param: quotes.get(param)})}
         if traded:
             q = snapshot.quote_tier(book, force=False, buffer_dir=ctx.buffer_dir)
+            txns = [t for t in book["transactions"] if t["ticker"] == param]
+            divs = [d for d in q["dividends"] if d["ticker"] == param]
             out.update(positions=q["positions"], acct=q["acct"], realized=book["realized"].get(param),
-                       dividends=sum(d["eur"] for d in q["dividends"] if d["ticker"] == param),
-                       bonus=sum(t["price"] for t in book["transactions"]
-                                 if t["ticker"] == param and t["action"] == "bonus"),
-                       txns=[t for t in book["transactions"] if t["ticker"] == param])
+                       dividends=sum(d["eur"] for d in divs),
+                       bonus=sum(t["price"] for t in txns if t["action"] == "bonus"), txns=txns,
+                       mwr=_mwr(txns, divs, sum(p["position_value"] for p in q["positions"] if p["ticker"] == param)))
         return out
     if tier == "daily":
         model = None
@@ -99,6 +101,17 @@ def compute(tier: str, ctx: Ctx, param: str) -> dict:
         return {"hist": _history(param, ctx, adjusted=False), "hist_tr": _history(param, ctx, adjusted=True),
                 "model": model, "spx": spx[line] if line in spx.columns else None}
     raise ValueError(f"SEC has no {tier!r} tier")
+
+
+def _mwr(txns: list[dict], divs: list[dict], value: float) -> dict:
+    """The line's own money-weighted return: PORT's XIRR (snapshot.accounting) on its flows alone — buys out, sales and
+    dividends in, the shares still held at today's value — and the years it ran: first trade to today, or to its last
+    flow once closed (a closed line's IRR compounded to today would grow on money long gone)."""
+    dates = [date.fromisoformat(f["date"]) for f in (*txns, *divs)]
+    if not dates:
+        return {"mwr": None, "years": 0.0}
+    r = snapshot.accounting(txns, {"realized_pnl": 0.0, "current_value": value}, dividends=divs)["mwr"]
+    return {"mwr": r, "years": ((date.today() if value else max(dates)) - min(dates)).days / 365}
 
 
 def _ret(s: pd.Series, days: int) -> float | None:
@@ -157,9 +170,15 @@ def _mine(q, pos, param) -> dict:
     # bonus shares sit in the cost basis but cost nothing: their value is gain, as in total P&L
     total_pnl = (pos["unrealized_pnl"] if pos else 0.0) + realized + div + q.get("bonus", 0.0)
     contrib = total_pnl / gross * 100 if gross else None
+    # the line's money-weighted return (_mwr), annual over a year or more; under one, over the period — GIPS never
+    # annualizes a return of less than a year (a 10 % month would read 214 % a year)
+    m = q.get("mwr") or {}
+    r, years = m.get("mwr"), m.get("years", 0.0)
+    ret = (kpi("XIRR /YR", r * 100 if r is not None else None, "pct+") if years >= 1
+           else kpi("MWR", ((1 + r) ** years - 1) * 100 if r is not None else None, "pct+"))
     if pos is None:
         items = [kpi("REALIZED", realized, "eur+"), kpi("DIVIDENDS (NET)", div, "eur+"),
-                 kpi("CONTRIB pp", contrib, "pct+:2")]
+                 kpi("CONTRIB pp", contrib, "pct+:2"), ret]
     else:
         value_all = sum(p["position_value"] for p in q["positions"])
         items = [kpi("SHRS", pos["shares"], "num:4"), kpi("AVG", pos["avg_cost"], "num:2"),
@@ -167,33 +186,13 @@ def _mine(q, pos, param) -> dict:
                  kpi("P&L %", pos["unrealized_pct"], "pct+"),
                  kpi("WEIGHT", pos["position_value"] / value_all * 100 if value_all else None, "pct"),
                  kpi("REALIZED", realized, "eur+"), kpi("DIVIDENDS (NET)", div, "eur+"),
-                 kpi("CONTRIB pp", contrib, "pct+:2")]
+                 kpi("CONTRIB pp", contrib, "pct+:2"), ret]
     return {"id": "mine", "n": 2, "title": "MY POSITION", "type": "kpi", "span": 6, "vis": PRIV, "items": items}
 
 
 def _price(hist, txns, avg=None) -> dict:
-    base = {"id": "price", "n": 3, "title": "PRICE", "type": "chart", "span": 8, "vis": PRIV,
-            "ranges": ["1M", "6M", "YTD", "1Y", "ALL"], "yfmt": "num", "x": [], "series": []}
-    if len(hist) < 2:
-        return base
-    bars = {t["date"]: bar_on_or_after(hist.index, t["date"]) for t in txns}
-    must = pd.DatetimeIndex([b for b in bars.values() if b is not None])
-    idx = thin_index(hist.index).union(must)
-    y = [num(round(float(v), 4)) for v in hist.reindex(idx)]
-    buy, sell = [None] * len(idx), [None] * len(idx)
-    for t in txns:
-        b = bars[t["date"]]
-        if b is None or pd.Timestamp(t["date"]) < hist.index[0]:   # before the 5y history: no marker
-            continue
-        i = idx.get_loc(b)
-        (buy if t["action"] in ADDS else sell)[i] = y[i]          # a bonus is a BUY marker
-    return {**base, "x": epoch(idx), **({"pnl_base": num(round(avg, 4))} if avg else {}), "series": [
-        {"name": "PRICE", "role": "primary", "kind": "line", "y": y},
-        # the average cost of the shares held, level across: the gap to the price is the P&L per share
-        *([{"name": "AVG COST", "kind": "line", "color": "#ffa028", "dash": True, "y": [num(round(avg, 4))] * len(y)}]
-          if avg else []),
-        {"name": "BUY", "role": "buy", "kind": "markers", "y": buy},
-        {"name": "SELL", "role": "sell", "kind": "markers", "y": sell}]}
+    return {"id": "price", "n": 3, "title": "PRICE", "type": "chart", "span": 8, "vis": PRIV, "ranges": RANGES,
+            "yfmt": "num", "context": {"text": PRICE_KEY, "vis": PRIV}, **price_chart(hist, txns, avg)}
 
 
 def _risk(d, pos, param) -> dict:

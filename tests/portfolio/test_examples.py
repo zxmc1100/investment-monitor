@@ -1,5 +1,5 @@
-"""examples/: a small, clearly invented portfolio in the exact format the ledger
-reads, an interest file, and a settings file documenting every key — all parsed by the real code,
+"""A small, clearly invented portfolio in the exact format the ledger reads and an interest file (test fixtures —
+a download starts empty), and examples/settings.example.toml documenting every key — all parsed by the real code,
 no network (PORT builds from it over the yfinance fakes)."""
 import json
 import re
@@ -17,7 +17,8 @@ from monitor.screens.base import Ctx
 from tests import fakes_yf
 
 EX = Path(__file__).resolve().parent.parent.parent / "examples"
-CSV, INTEREST, SETTINGS = EX / "portfolio.example.csv", EX / "interest.example.csv", EX / "settings.example.toml"
+FX = EX.parent / "tests" / "fixtures"     # the invented portfolio: a fixture, never shipped as data
+CSV, INTEREST, SETTINGS = FX / "portfolio_example.csv", FX / "interest_example.csv", EX / "settings.example.toml"
 
 
 def test_example_portfolio_parses_through_the_real_ledger():

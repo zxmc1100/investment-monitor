@@ -17,7 +17,7 @@ SCATTER = {"cloud": "#5a3a10", "frontier": "#ffa028", "now": "#ffffff", "target"
            "asset": "#8a8a8a", "move": "#ffbf00"}
 AXIS_FMT = {"eur": "eur:0", "eur+": "eur+:0", "pct": "pct:0", "pct+": "pct+:0", "pp+": "pp+:0"}
 GAP_FMT = {"eur": "eur+", "eur+": "eur+", "pct": "pp+", "pct+": "pp+"}  # render/chart.js: a gap between two lines
-LEAD = {"up": "#00e676", "dn": "#ff3d3d", "line": "#d0d0d0", "alpha": "#ffa028"}  # the gap pane's colours (chart.js)
+LEAD = {"up": "#00e676", "dn": "#ff3d3d", "line": "#d0d0d0"}  # the gap pane's colours (chart.js)
 GRID = "#242424"
 MARK = "#5a5a5a"
 _BITS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
@@ -193,8 +193,8 @@ def chart_raster(
                 for row in range(max(0, round(t0 + (t1 - t0) * f) // 4), min(ph, round(b0 + (b1 - b0) * f) // 4 + 1)):
                     bgs[row][col] = fill
     lines = [(i, s) for i, s in enumerate(series) if s.get("kind") not in ("band", "markers")]
-    # the ones that matter (YOU, a book) are drawn last: a cell has one colour
-    lines.sort(key=lambda t: t[1].get("role") in ("primary", "book"))
+    # the ones that matter (YOU, a book, PORT's row line) are drawn last: a cell has one colour
+    lines.sort(key=lambda t: t[1].get("role") in ("primary", "book", "row"))
     for i, s in lines:
         c, prev = color_of(s, i), None
         for k, y in enumerate(s.get("y") or []):

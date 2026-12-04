@@ -1,5 +1,7 @@
 """SEC payload: params, open vs closed positions, contribution, empty history, strict JSON."""
 import json
+from datetime import date
+from itertools import accumulate
 from pathlib import Path
 
 import numpy as np
@@ -7,10 +9,10 @@ import pandas as pd
 import pytest
 import time_machine
 
-from monitor.portfolio import snapshot
+from monitor.portfolio import analytics, snapshot
 from monitor.screens import sec
 from monitor.screens.base import Ctx
-from monitor.screens.common import bar_on_or_after
+from monitor.screens.common import bar_on_or_after, day_steps, epoch, price_chart
 from tests import fakes_yf
 
 FIX = Path(__file__).resolve().parent.parent / "fixtures" / "portfolio_small.csv"
@@ -59,8 +61,22 @@ def test_open_position_panels_and_contribution(ctx):
 def test_closed_position_shows_realized_only(ctx):
     p = build(ctx, "CCC.F")
     assert p["context"]["text"].startswith("CLOSED POSITION")
-    assert set(kv(p, "mine")) == {"REALIZED", "DIVIDENDS (NET)", "CONTRIB pp"}
+    assert set(kv(p, "mine")) == {"REALIZED", "DIVIDENDS (NET)", "CONTRIB pp", "MWR"}
     assert kv(p, "mine")["REALIZED"] == pytest.approx(80.0)
+    assert kv(p, "mine")["MWR"] == pytest.approx(10.0)          # 800 in, 880 back 217 days later: over the period
+
+
+def test_position_return_is_its_own_xirr_annual_only_after_a_year(ctx):
+    """MY POSITION's money-weighted return: PORT's XIRR on the line's own flows — per year once it ran a year (GIPS),
+    over the period before that."""
+    book = snapshot.load_book(FIX)
+    q = snapshot.quote_tier(book, buffer_dir=ctx.buffer_dir)
+    held = {x["ticker"]: x["position_value"] for x in q["positions"]}
+    want = analytics.xirr([(date(2025, 1, 6), -1000.0), (date(2025, 3, 2), -550.0), (date(2026, 6, 30), held["AAA.F"])])
+    assert kv(build(ctx, "AAA.F"), "mine")["XIRR /YR"] == pytest.approx(want * 100)
+    r = analytics.xirr([(date(2026, 3, 2), -640.0), (date(2026, 6, 30), held["DDD.F"])])     # four months held
+    assert kv(build(ctx, "DDD.F"), "mine")["MWR"] == pytest.approx(((1 + r) ** (120 / 365) - 1) * 100)
+    assert kv(build(ctx, "DDD.F"), "mine")["MWR"] == pytest.approx((held["DDD.F"] / 640 - 1) * 100)   # one buy: its gain
 
 
 def test_dividends_count_in_position_and_contribution(tmp_path, monkeypatch):
@@ -88,10 +104,39 @@ def test_price_chart_marks_trades(ctx):
 
 def test_price_chart_levels_the_average_cost(ctx):
     p = build(ctx, "AAA.F")
-    avg = next(s for s in panel(p, "price")["series"] if s["name"] == "AVG COST")
-    assert avg["y"] == [pytest.approx(kv(p, "mine")["AVG"])] * len(avg["y"]) and avg["dash"]
-    assert len(avg["y"]) == len(panel(p, "price")["x"])
+    assert "AVG COST" not in {s["name"] for s in panel(p, "price")["series"]}     # drawn from pnl_base by the client
     assert panel(p, "price")["pnl_base"] == pytest.approx(kv(p, "mine")["AVG"])   # the right axis: P&L % from it
+
+
+def test_price_chart_every_session_and_every_trades_bar():
+    """common.price_chart: every session, and every trade's bar — its marker sent alone (`at`)."""
+    idx = pd.bdate_range("2021-12-01", "2026-12-01")
+    hist = pd.Series(np.arange(len(idx), dtype=float) + 50, index=idx)
+    trades = [{"date": "2022-03-02", "ticker": "AAA.F", "action": "buy", "shares": 2.0, "price": 101.0, "pps": 50.5},
+              {"date": "2022-03-05", "ticker": "AAA.F", "action": "sell", "shares": 1.0, "price": 60.0, "pps": 60.0}]
+    ch = price_chart(hist, trades, 60.0)
+    ch = {**ch, "x": xs(ch)}                                                    # sent as day steps (day_steps)
+    assert ch["x"] == epoch(idx) and ch["pnl_base"] == 60.0
+    marks = [s for s in ch["series"] if s["kind"] == "markers"]
+    assert [(s["name"], ch["x"][s["at"]], s["y"]) for s in marks] == [             # a Saturday's sell: Monday's bar
+        ("BUY", epoch([pd.Timestamp("2022-03-02")])[0], [ch["series"][0]["y"][marks[0]["at"]]]),
+        ("SELL", epoch([pd.Timestamp("2022-03-07")])[0], [ch["series"][0]["y"][marks[1]["at"]]])]
+    # each marker's trade, for the tip: the holding before → after it (FIFO), a sale's gain
+    assert marks[0]["trade"] == {"side": "BUY", "shares": 2.0, "amount": 101.0, "pps": 50.5, "held": [0.0, 2.0],
+                                 "avg": [None, 50.5]}
+    assert marks[1]["trade"] == {"side": "SELL", "shares": 1.0, "amount": 60.0, "pps": 60.0, "held": [2.0, 1.0],
+                                 "avg": [50.5, 50.5], "gain": 9.5}
+
+
+def xs(ch):
+    return [d * 86400 for d in accumulate(ch["xd"])]
+
+
+def test_x_travels_as_day_steps_unless_off_a_day():
+    days = epoch(pd.to_datetime(["2026-06-26", "2026-06-29", "2026-06-30"]))
+    assert day_steps(days) == {"xd": [days[0] // 86400, 3, 1]} and xs(day_steps(days)) == days
+    assert day_steps([days[0] + 3600, days[1]]) == {"x": [days[0] + 3600, days[1]]}     # an intraday stamp: epochs
+    assert day_steps([]) == {"xd": []}
 
 
 def test_sec_with_empty_history_degrades(ctx, monkeypatch):
@@ -119,8 +164,8 @@ def test_52w_position_stays_in_range_when_live_price_exceeds_daily_high():
 
 def test_trade_before_history_start_gets_no_marker():
     hist = pd.Series([10.0, 11.0, 12.0], index=pd.to_datetime(["2026-06-26", "2026-06-29", "2026-06-30"]))
-    txns = [{"date": "2020-01-02", "action": "buy", "shares": 1, "pps": 5, "price": 5},
-            {"date": "2026-06-29", "action": "buy", "shares": 1, "pps": 11, "price": 11}]
+    txns = [{"date": "2020-01-02", "ticker": "AAA.F", "action": "buy", "shares": 1, "pps": 5, "price": 5},
+            {"date": "2026-06-29", "ticker": "AAA.F", "action": "buy", "shares": 1, "pps": 11, "price": 11}]
     buys = [y for s in sec._price(hist, txns)["series"] if s["name"] == "BUY" for y in s["y"] if y is not None]
     assert buys == [11.0]
 
@@ -143,10 +188,10 @@ def test_markers_and_quote_use_real_closes_risk_uses_total_return(ctx, monkeypat
     adj = real * np.linspace(0.80, 1.0, len(real))      # dividend-adjusted: older prices sit lower
     monkeypatch.setattr(sec, "_history", lambda t, c, adjusted=True: adj if adjusted else real)
     p = build(ctx, "AAA.F")
-    buy = next(s for s in panel(p, "price")["series"] if s["name"] == "BUY")
+    buys = [s["y"][0] for s in panel(p, "price")["series"] if s["name"] == "BUY"]     # a marker per trade
     txns = [t for t in snapshot.load_book(FIX)["transactions"] if t["ticker"] == "AAA.F"]
     want = [round(float(real[bar_on_or_after(real.index, t["date"])]), 4) for t in txns]
-    assert sorted(y for y in buy["y"] if y is not None) == pytest.approx(sorted(want))
+    assert sorted(buys) == pytest.approx(sorted(want))
     past = real[real.index <= real.index[-1] - pd.Timedelta(days=365)]
     assert kv(p, "quote")["1Y"] == pytest.approx((real.iloc[-1] / past.iloc[-1] - 1) * 100)
     yr = adj[adj.index >= adj.index[-1] - pd.Timedelta(days=365)]
@@ -170,11 +215,10 @@ def test_risk_shows_ports_figures_for_the_line_and_your_euros(ctx):
 
 def test_price_chart_marks_a_bonus_as_a_buy():
     hist = pd.Series([10.0, 11.0, 12.0], index=pd.to_datetime(["2026-06-26", "2026-06-29", "2026-06-30"]))
-    txns = [{"date": "2026-06-26", "action": "buy", "shares": 1, "pps": 10, "price": 10},
-            {"date": "2026-06-29", "action": "bonus", "shares": 0.1, "pps": 11, "price": 1.1}]
-    ser = {s["name"]: s["y"] for s in sec._price(hist, txns)["series"]}
-    assert [y for y in ser["BUY"] if y is not None] == [10.0, 11.0]
-    assert all(y is None for y in ser["SELL"])
+    txns = [{"date": "2026-06-26", "ticker": "AAA.F", "action": "buy", "shares": 1, "pps": 10, "price": 10},
+            {"date": "2026-06-29", "ticker": "AAA.F", "action": "bonus", "shares": 0.1, "pps": 11, "price": 1.1}]
+    marks = [(s["name"], s["y"]) for s in sec._price(hist, txns)["series"] if s["kind"] == "markers"]
+    assert marks == [("BUY", [10.0]), ("BUY", [11.0])]
 
 
 def test_contribution_counts_the_bonus_value_as_gain(tmp_path, monkeypatch):

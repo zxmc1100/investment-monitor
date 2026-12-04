@@ -1,6 +1,7 @@
 """PORT payload: structure, reconciliation, strict JSON, public redaction, staleness."""
 import json
 import re
+from itertools import accumulate
 from pathlib import Path
 
 import pytest
@@ -29,7 +30,7 @@ def build(tmp_path, csv=FIX):
 
 
 # the book's views (one panel beside POSITIONS, chips choosing): the panel each was before
-VIEWS = {"posval": "VALUE", "accounting": "ACCOUNTING", "allocation": "ALLOCATION", "activity": "ACTIVITY",
+VIEWS = {"accounting": "ACCOUNTING", "allocation": "ALLOCATION", "activity": "ACTIVITY",
          "dividends": "DIVIDENDS"}
 
 
@@ -50,7 +51,7 @@ def test_panel_order_and_numbering(frozen, tmp_path):
 
 
 def test_compact_the_book_beside_positions_and_the_roi_chart_across_the_bottom(frozen, tmp_path):
-    """SUMMARY | RISK · POSITIONS | the book (VALUE · ACCOUNTING · ALLOCATION · ACTIVITY · DIVIDENDS, one at a time,
+    """SUMMARY | RISK · POSITIONS | the book (ACCOUNTING · ALLOCATION · ACTIVITY · DIVIDENDS, one at a time,
     `fit`: POSITIONS sets the row, a long view scrolls) · the ROI chart across the bottom with all the height left."""
     from monitor.tui.panels import place
     p = build(tmp_path)
@@ -58,10 +59,10 @@ def test_compact_the_book_beside_positions_and_the_roi_chart_across_the_bottom(f
     assert at == {"summary": (0, 0, 6), "risk": (0, 6, 6), "positions": (1, 0, 7), "book": (1, 7, 5),
                   "roi": (2, 0, 12)}
     book = next(q for q in p["panels"] if q["id"] == "book")
-    assert book["picks"] == ["VALUE", "ACCOUNTING", "ALLOCATION", "ACTIVITY", "DIVIDENDS"] and book["pick"] == "VALUE"
+    assert book["picks"] == ["ACCOUNTING", "ALLOCATION", "ACTIVITY", "DIVIDENDS"] and book["pick"] == "ACCOUNTING"
     assert set(book) == {"id", "n", "span", "vis", "picks", "pick", "views"}
     assert all((v["id"], v["n"], v["span"], v["fit"]) == ("book", 4, 5, True) for v in book["views"].values())
-    assert panel(p, "posval")["follows"] == "positions" and panel(p, "posval")["title"] == "{key}"
+    assert panel(p, "roi")["follows"] == "positions"                   # the cursor row's own line: on the ROI chart
 
 
 def test_value_weights_and_roi_reconcile(frozen, tmp_path):
@@ -87,15 +88,19 @@ def test_period_chips_reconcile_to_the_roi_charts_window_roi(monkeypatch, tmp_pa
     with time_machine.travel(now, tick=False):
         p = build(tmp_path)
     pos, roi = panel(p, "positions"), panel(p, "roi")
-    assert pos["picks"] == ["DAY", "1W", "1M", "YTD"] and pos["pick"] == "DAY"
+    assert pos["picks"] == ["1D", "1W", "1M", "3M", "6M", "YTD", "1Y", "ALL"] and pos["pick"] == roi["range"] == "YTD"
     assert {c["pick"] for c in pos["cols"] if "pick" in c} == set(pos["picks"])
     x, inv = roi["x"], roi["inv"]
     you = roi["series"][0]
     for name, k, days in port.PERIODS:
-        start = x[-1] - days * 86400 if days else datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()   # rangeStart
-        i, j = max(n for n, t in enumerate(x) if t < start), len(x) - 1
-        y0, yk, c0 = you["y"][i] / 100, you["y"][j] / 100, you["cash"][i] or 0
-        window = ((1 + yk) * inv[j] - c0) / (y0 * inv[i] - c0 + inv[j]) - 1
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp() if days is None else x[-1] - days * 86400
+        before, j = [n for n, t in enumerate(x) if t < start and days != 0], len(x) - 1     # rangeStart; ALL: none
+        if before:
+            i = before[-1]
+            y0, yk, c0 = you["y"][i] / 100, you["y"][j] / 100, you["cash"][i] or 0
+            window = ((1 + yk) * inv[j] - c0) / (y0 * inv[i] - c0 + inv[j]) - 1
+        else:                                       # nothing before the period: the ROI itself
+            window = you["y"][j] / 100
         assert pos["total"][k] == pytest.approx(window * 100, abs=0.05), name
         assert pos["total"][k + "e"] == pytest.approx(sum(r[k + "e"] or 0 for r in pos["rows"]), abs=0.01), name
     pub = panel(public_view(p), "positions")
@@ -187,8 +192,8 @@ def test_public_view_leaks_nothing_private(frozen, tmp_path):
     assert "4242.4242" not in s and "5237.07" not in s
     assert [q["id"] for q in pub["panels"]] == ["summary", "risk", "positions", "book", "roi"]
     assert list(next(q for q in pub["panels"] if q["id"] == "book")["views"]) == ["ALLOCATION"]   # the public view
-    assert [c["k"] for c in panel(pub, "positions")["cols"]] == ["tkr", "name", "day", "w1", "m1", "ytd", "wt", "pnlp",
-                                                                "p1y"]
+    assert [c["k"] for c in panel(pub, "positions")["cols"]] == ["tkr", "name", "day", "w1", "m1", "m3", "m6", "ytd",
+                                                                "y1", "all", "wt", "pnlp", "p1y"]
     assert [i["k"] for i in panel(pub, "summary")["items"]] == ["DAY", "TOTAL", "XIRR /YR", "YTD", "YTD TWR"]
     assert not any("eur" in i for q in pub["panels"] for i in q.get("items", []))      # a pair's € half stays home
     private = set()
@@ -241,23 +246,38 @@ def _epoch_of(d):
     return int(pd.Timestamp(d).timestamp())
 
 
-def test_posval_markers_follow_exits_and_rebuys(frozen, tmp_path):
+def test_roi_chart_draws_the_cursor_rows_own_line_as_positions_reads_it(frozen, tmp_path):
+    """The ROI chart follows POSITIONS: the cursor row's line beside YOU and the benchmarks — its ROI on its own money,
+    so every period, drawn as the client draws it (ranges: expand_at, slice_from, window_roi), ends on the row's
+    period column; one legend switch (`toggle`) for whichever row. An exit and a rebuy, a closed line too."""
+    from monitor.tui.ranges import expand_at, range_start, slice_from, window_roi
     csv = tmp_path / "rebuy.csv"
     csv.write_text("Date,Ticker,Action,Shares,Price,PricePerShare\n"
                    "2025-01-06,AAA.F,buy,10,1000.00,100.00\n"
                    "2025-01-06,BBB.F,buy,10,500.00,50.00\n"
                    "2025-04-01,AAA.F,sell,10,1200.00,120.00\n"
-                   "2025-09-01,AAA.F,buy,10,1000.00,100.00\n", encoding="utf-8")
-    sv = panel(build(tmp_path, csv), "posval")["series_by_key"]["AAA.F"]
-    x = sv["x"]
-    ser = {s["name"]: s["y"] for s in sv["series"]}
-    buys = [x[i] for i, v in enumerate(ser["BUY"]) if v is not None]
-    sells = [x[i] for i, v in enumerate(ser["SELL"]) if v is not None]
-    assert buys == [_epoch_of("2025-01-06"), _epoch_of("2025-09-01")]
-    assert len(sells) == 1 and sells[0] <= _epoch_of("2025-04-01")
-    gap = [ser["AAA.F"][i] for i, t in enumerate(x)
-           if _epoch_of("2025-04-02") <= t <= _epoch_of("2025-08-29")]
-    assert gap and all(v is None for v in gap)
+                   "2025-09-01,AAA.F,buy,10,1000.00,100.00\n"
+                   "2026-02-02,CCC.F,buy,40,800.00,20.00\n"
+                   "2026-05-04,CCC.F,sell,40,880.00,22.00\n", encoding="utf-8")
+    p = build(tmp_path, csv)
+    roi, pos = panel(p, "roi"), panel(p, "positions")
+    rows = {r["tkr"]: r for r in pos["rows"]}                          # closed lines too (_closed)
+    assert set(roi["series_by_key"]) == {"AAA.F", "BBB.F", "CCC.F"}
+    x = roi["x"]
+    for t, blk in roi["series_by_key"].items():
+        (s,) = blk["series"]
+        assert (s["name"], s["role"], s["toggle"]) == (t, "row", "ROW") and "vis" not in s     # private
+        line = expand_at([s], len(x))
+        for name, k, _ in port.PERIODS:
+            if k not in rows.get(t, {}):
+                continue
+            start = range_start(x, name)
+            cut = slice_from(x, line, start, float("inf"), name != "ALL")
+            got = window_roi(cut["series"], roi["inv"][cut["start"]:], name == "ALL")[0]["y"][-1]
+            want = rows[t][k]
+            assert (got is None and want is None) or got == pytest.approx(want, abs=0.01), (t, name)
+    pub = panel(public_view(p), "roi")
+    assert "series_by_key" not in pub and "follows" not in pub and [s["name"] for s in pub["series"]][0] == "YOU"
 
 
 def test_port_payload_stays_under_300kb(frozen, tmp_path):
@@ -374,15 +394,6 @@ def test_interest_never_moves_roi_or_total_pnl(frozen, tmp_path):
     paid = build(tmp_path, _with(tmp_path, interest=[("2026-01-01", "50.00")]))
     for k, key in (("TOTAL", "v"), ("TOTAL", "eur"), ("XIRR /YR", "v"), ("YTD", "v"), ("YTD TWR", "v")):
         assert kpi(paid, "summary", k, key) == pytest.approx(kpi(base, "summary", k, key)), k
-
-
-def test_posval_draws_a_bonus_as_a_buy(frozen, tmp_path):
-    csv = _with(tmp_path, "2026-04-01,AAA.F,bonus,0.1,12.00,120.00")
-    sv = panel(build(tmp_path, csv), "posval")["series_by_key"]["AAA.F"]
-    ser = {s["name"]: s["y"] for s in sv["series"]}
-    buys = [sv["x"][i] for i, y in enumerate(ser["BUY"]) if y is not None]
-    assert _epoch_of("2026-04-01") in buys
-    assert all(y is None for y in ser["SELL"])
 
 
 def test_summary_has_both_ytds_and_a_year_table(frozen, tmp_path):

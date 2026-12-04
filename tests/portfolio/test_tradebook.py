@@ -15,7 +15,7 @@ from monitor.portfolio import trades as T
 from monitor.portfolio.ledger import parse_portfolio
 from monitor.portfolio.tradebook import Blocked, Conflict, Invalid, Missing, TradeBook
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "portfolio.example.csv"
+EXAMPLE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "portfolio_example.csv"    # invented trades: a test fixture only
 TODAY = date(2026, 10, 4)
 HEAD = "Date,Ticker,Action,Shares,Price,PricePerShare"
 
@@ -31,7 +31,7 @@ def book(tmp_path):
     def quote(t):
         asked.append(t)
         return quotes.get(t)
-    b = TradeBook(csv, example=EXAMPLE, quote=quote, today=lambda: TODAY,
+    b = TradeBook(csv, quote=quote, today=lambda: TODAY,
                   isin=lambda code: {"DE0007030009": "RHM.DE"}.get(code))
     b.asked = asked
     return b
@@ -39,7 +39,7 @@ def book(tmp_path):
 
 def test_read_lists_the_rows_with_ids_and_the_files_version(book):
     s = book.read()
-    assert s["exists"] and s["example"] and s["error"] is None
+    assert s["exists"] and s["error"] is None
     assert [r["ticker"] for r in s["rows"]][:3] == ["IWDA.AS", "SAP.DE", "ALV.DE"]
     assert [r["id"] for r in s["rows"]] == T.ids(parse_portfolio(EXAMPLE)["transactions"])
     assert s["etag"] == T.etag(EXAMPLE.read_bytes())
@@ -57,7 +57,7 @@ def test_add_slots_the_trade_in_by_date_backs_up_and_writes_canonically(book):
     assert b"\r\n" not in book.csv.read_bytes()
     assert sorted(p.name for p in (book.csv.parent / "backups").glob("*.csv")) == ["portfolio-original.csv"]
     assert (book.csv.parent / "backups" / "portfolio-original.csv").read_bytes() == EXAMPLE.read_bytes()   # pinned, once
-    assert res["etag"] == book.read()["etag"] and not book.read()["example"]
+    assert res["etag"] == book.read()["etag"]
 
 
 def test_a_write_on_an_old_version_is_refused(book):
@@ -148,14 +148,14 @@ def test_start_fresh_leaves_the_header_and_a_backup(book):
     res = book.reset(book.read()["etag"])
     assert book.csv.read_text(encoding="utf-8") == HEAD + "\n" and res["removed"] == 15
     s = book.read()
-    assert s["rows"] == [] and not s["example"] and s["error"] is None
+    assert s["rows"] == [] and s["error"] is None
     assert sorted(p.name for p in (book.csv.parent / "backups").glob("*.csv")) == ["portfolio-original.csv"]   # one copy
     assert book.undo(s["etag"]) and book.csv.read_bytes() == EXAMPLE.read_bytes()
 
 def test_no_file_yet_reads_empty_and_the_first_trade_creates_it(tmp_path):
-    b = TradeBook(tmp_path / "input" / "portfolio.csv", example=EXAMPLE, today=lambda: TODAY)
+    b = TradeBook(tmp_path / "input" / "portfolio.csv", today=lambda: TODAY)
     s = b.read()
-    assert (s["exists"], s["rows"], s["etag"], s["example"]) == (False, [], "absent", False)
+    assert (s["exists"], s["rows"], s["etag"]) == (False, [], "absent")
     b.add("absent", {"ticker": "SAP.DE", "action": "buy", "shares": 1, "pps": 240})
     assert b.csv.read_text(encoding="utf-8") == f"{HEAD}\n2026-10-04,SAP.DE,buy,1,240.00,240.00\n"
     assert [p.name for p in (b.csv.parent / "backups").iterdir()] == ["undo.json"]   # nothing was there to keep
@@ -228,7 +228,7 @@ def _book(tmp_path, text, name="portfolio.csv"):
     csv = tmp_path / "in" / name
     csv.parent.mkdir(parents=True, exist_ok=True)
     csv.write_bytes(text.encode("utf-8") if isinstance(text, str) else text)
-    return TradeBook(csv, example=EXAMPLE, today=lambda: TODAY)
+    return TradeBook(csv, today=lambda: TODAY)
 
 
 def test_your_extra_columns_survive_every_rewrite(tmp_path):
@@ -488,7 +488,7 @@ def test_undo_puts_back_the_file_as_it_was_and_is_undone_itself(tmp_path):
 
 
 def test_undo_of_the_very_first_write_removes_the_file_again(tmp_path):
-    b = TradeBook(tmp_path / "in" / "portfolio.csv", example=EXAMPLE, today=lambda: TODAY)
+    b = TradeBook(tmp_path / "in" / "portfolio.csv", today=lambda: TODAY)
     r = b.add("absent", {"ticker": "SAP.DE", "action": "buy", "shares": 1, "pps": 240})
     b.undo(r["etag"])
     assert not b.csv.exists() and b.read()["etag"] == "absent"

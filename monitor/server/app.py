@@ -3,6 +3,7 @@ Bound to 127.0.0.1 by monitor.server.run; reached from another device only throu
 remote_host, its https name — an iPad's).
 Every refusal is {"detail": {"error": <one short uppercase line, as the terminal shows it>, ...data}}."""
 import asyncio
+import hashlib
 import logging
 import os
 from contextlib import asynccontextmanager, suppress
@@ -13,7 +14,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from monitor import config
@@ -118,8 +119,7 @@ def terminal_book(engine: Engine, csv: Path | None = None) -> TradeBook:
     """The terminal's TradeBook over the engine's input/portfolio.csv (or `csv`, another book's): Yahoo for new
     tickers; an ISIN (a broker export's) by lookup.resolve_isin — settings [isins], then the held line of the same
     name, …"""
-    mine = csv is None
-    csv, memo = Path(engine.ctx.portfolio_csv if mine else csv), {}
+    csv, memo = Path(engine.ctx.portfolio_csv if csv is None else csv), {}
 
     def held() -> dict[str, str]:
         """{ticker: name} of every line in your file — names as the terminal already knows them, no network; read
@@ -138,8 +138,7 @@ def terminal_book(engine: Engine, csv: Path | None = None) -> TradeBook:
     def isin(code: str, name: str = "", alias: str = "") -> str | None:
         return lookup.resolve_isin(code, name, held(), alias=alias, overrides=config.SETTINGS["isins"],
                                    buffer_dir=engine.ctx.buffer_dir)
-    return TradeBook(csv, example=config.EXAMPLES_DIR / "portfolio.example.csv" if mine else None,
-                     quote=lambda t: quote_check(t, engine.ctx.buffer_dir), isin=isin)
+    return TradeBook(csv, quote=lambda t: quote_check(t, engine.ctx.buffer_dir), isin=isin)
 
 
 class _Revalidated(StaticFiles):
@@ -162,6 +161,15 @@ class _Touch:
         if scope["type"] == "http":
             self.watch.touch()
         await self.app(scope, receive, send)
+
+
+def web_version(web_dir: Path) -> str:
+    """The page code's version: changes with any file under web/. An iPad's page compares it (api.js remote)."""
+    h = hashlib.sha1()
+    for f in sorted(p for p in web_dir.rglob("*") if p.is_file()):
+        st = f.stat()
+        h.update(f"{f.relative_to(web_dir)}:{st.st_mtime_ns}:{st.st_size};".encode())
+    return h.hexdigest()[:12]
 
 
 def _idle_minutes() -> float | None:
@@ -272,7 +280,7 @@ def create_app(engine: Engine | None = None, *, web_dir: Path = config.WEB_DIR,
     def ensure(sid: str, param: str | None = None):
         scr, p = resolve(sid, param)
         jobs = engine.ensure_fresh(scr.id, p)
-        return {"jobs": [j.as_dict() for j in jobs], "live": engine.live(scr.id, p)}
+        return {"jobs": [j.as_dict() for j in jobs], "live": engine.live(scr.id, p), "web": web_version(web_dir)}
 
     @app.post("/api/refresh/{sid}")
     @app.post("/api/refresh/{sid}/{param}")
@@ -491,9 +499,9 @@ def create_app(engine: Engine | None = None, *, web_dir: Path = config.WEB_DIR,
 
     @app.get("/")
     def index():
-        return FileResponse(web_dir / "index.html", media_type="text/html",
-                            headers={"Cache-Control": "no-store",
-                                     "Content-Security-Policy": frame_ancestors(config.SETTINGS["cashflow_url"],
-                                                                                config.SETTINGS["cashflow_remote_url"])})
+        page = (web_dir / "index.html").read_text(encoding="utf-8").replace(
+            '<meta name="im-mode"', f'<meta name="im-web" content="{web_version(web_dir)}">\n<meta name="im-mode"', 1)
+        csp = frame_ancestors(config.SETTINGS["cashflow_url"], config.SETTINGS["cashflow_remote_url"])
+        return HTMLResponse(page, headers={"Cache-Control": "no-store", "Content-Security-Policy": csp})
 
     return app

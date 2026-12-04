@@ -1,19 +1,18 @@
 # Examples
 
-An invented portfolio — not anyone's real trades — so a fresh download has something to show. The first
-start (`start-mac.command`, `start-windows.bat` or `./start.sh`) copies these files into `input/`, as does
-`python -m monitor init` — only where a file is missing; it never overwrites. `input/` is gitignored: your
-own files never leave your machine.
+A download starts empty — no trades, nobody's data. The first start (`start-mac.command`,
+`start-windows.bat` or `./start.sh`) makes `input/`, as does `python -m monitor init` — only where a file is
+missing; it never overwrites. `input/` is gitignored: your own files never leave your machine.
 
-| File | Copied to | What it is |
+| File | In `input/` | What it is |
 |---|---|---|
-| `portfolio.example.csv` | `input/portfolio.csv` | your trades — the only file you need |
-| `interest.example.csv` | `input/interest.csv` | interest paid on cash (optional) |
-| `settings.example.toml` | `input/settings.toml` | fee, dividend tax, overrides (optional, every key documented) |
+| — | `portfolio.csv`, made empty (its header alone) | your trades — the only file you need |
+| `settings.example.toml` | `settings.toml`, copied | fee, dividend tax, overrides (optional, every key documented) |
+| — | `interest.csv`, if you make it | interest paid on cash (optional, format below) |
 
 ## Your data
 
-In the terminal, press **6** (TRADES): **START FRESH** clears the example, then add trades in the form, paste
+In the terminal, press **6** (TRADES): add trades in the form, paste
 many, or import your broker's CSV — TRADES writes `input/portfolio.csv` for you, always in the form below, and
 first copies the previous file to `input/backups/` (the newest 20 are kept). You can still edit it by hand.
 

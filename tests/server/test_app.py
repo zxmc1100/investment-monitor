@@ -51,6 +51,17 @@ def test_the_page_code_is_revalidated_every_load(env):
     assert c.get("/").headers["cache-control"] == "no-store"
 
 
+def test_the_page_names_its_code_and_ensure_names_the_current(env, web):
+    """An iPad home-screen app ran days-old layout: it never reloads, and a cold start past sw.js's 4 s gave the
+    kept copies. The page carries the web code's version; ensure (every poke) answers the current one."""
+    c, _, _ = env
+    page = lambda: c.get("/").text.split('name="im-web" content="')[1].split('"')[0]
+    v = page()
+    assert c.post("/api/ensure/FAKE").json()["web"] == v and "INDEX" in c.get("/").text
+    (web / "app" / "app.js").write_text("export const x = 1;", encoding="utf-8")
+    assert page() != v and c.post("/api/ensure/FAKE").json()["web"] == page()
+
+
 def test_foreign_host_header_is_rejected(env):
     assert env[0].get("/api/screens", headers={"Host": "attacker.example:8000"}).status_code == 400
 

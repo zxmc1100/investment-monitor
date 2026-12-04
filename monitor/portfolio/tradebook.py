@@ -76,12 +76,12 @@ class TradeBook:
     """`quote(ticker) -> {price[, ccy]} | None`: one quote for a ticker new to your file (warns, never blocks);
     `isin(code) -> ticker | None` resolves ISINs in a paste; `today()` dates a trade without one."""
 
-    def __init__(self, csv: Path, *, example: Path | None = None, keep: int = KEEP,
+    def __init__(self, csv: Path, *, keep: int = KEEP,
                  quote: Callable[[str], dict | None] | None = None,
                  isin: Callable[[str], str | None] | None = None,
                  today: Callable[[], date] = date.today):
         self.csv = Path(csv)
-        self.example, self.keep, self.quote, self.isin, self.today = example, keep, quote, isin, today
+        self.keep, self.quote, self.isin, self.today = keep, quote, isin, today
         self.backups = self.csv.parent / "backups"
         self.journal = self.backups / "undo.json"
         self._lock = threading.Lock()
@@ -109,15 +109,13 @@ class TradeBook:
 
     def read(self) -> dict:
         """{"etag", "rows": [{id, date, ticker, action, shares, price, pps, extra}] in file order, "error" | None,
-        "lines": its data rows (counted even when it cannot be read), "exists", "example": the file is still
-        examples/portfolio.example.csv, "undo": {what, at, ready} | None — ready: the file is still as that write
-        left it}."""
+        "lines": its data rows (counted even when it cannot be read), "exists", "undo": {what, at, ready} | None —
+        ready: the file is still as that write left it}."""
         f = self._load()
-        example = f["data"] is not None and self.example is not None and T.same_trades(self.csv, self.example)
         rec = self._last()
         undo = {"what": rec["what"], "at": rec["at"], "ready": rec["after"] == T.etag(f["data"])} if rec else None
         return {"etag": T.etag(f["data"]), "rows": [{"id": i, **r} for i, r in zip(T.ids(f["rows"]), f["rows"])],
-                "error": f["error"], "lines": f["lines"], "exists": f["data"] is not None, "example": example,
+                "error": f["error"], "lines": f["lines"], "exists": f["data"] is not None,
                 "undo": undo}
 
     # ── the backups and the undo record ────────────────────────────────────────────────────────

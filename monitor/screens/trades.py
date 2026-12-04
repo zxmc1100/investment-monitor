@@ -1,6 +1,6 @@
 """TRADES — enter and manage your trades inside the terminal: ADD one (a form), PASTE / IMPORT many (a box and a
 CSV file picker, previewed row by row), and TRANSACTIONS — every trade, newest first: Enter edits, Del deletes.
-While input/portfolio.csv is still the example a banner offers START FRESH. Private: never exported.
+Private: never exported.
 
 BOOK <NAME> is the same screen on another book's file (monitor.portfolio.books: input/books/<NAME>/portfolio.csv);
 its first trade creates the book. The clients send the open book with every write (/api/trades?book=<NAME>).
@@ -11,7 +11,6 @@ writing; a write recomputes this screen at once and every portfolio screen after
 """
 from __future__ import annotations
 
-from monitor import config
 from monitor.portfolio import books
 from monitor.portfolio.tradebook import TradeBook
 from monitor.screens.base import Ctx, Screen
@@ -21,7 +20,6 @@ from monitor.screens.identity import identify
 DEPS = ("monitor.screens.trades", "monitor.screens.base", "monitor.screens.common", "monitor.screens.identity",
         "monitor.portfolio.tradebook", "monitor.portfolio.trades", "monitor.portfolio.ledger", "monitor.config",
         "monitor.portfolio.books")
-EXAMPLE = config.EXAMPLES_DIR / "portfolio.example.csv"
 
 HELP = [
     {"h": "ADD", "vis": PRIV, "body": "Ticker (type a name or a ticker: your holdings and the Trade Republic "
@@ -85,11 +83,10 @@ COLS = [
 
 def compute(tier: str, ctx: Ctx, book: str | None = None) -> dict:
     """The file as TradeBook reads it, plus a display name per ticker — offline (max_asks=0). `book` (BOOK <NAME>):
-    that book's file — BOOK YOU is yours, the only one that can be the example."""
+    that book's file — BOOK YOU is yours."""
     if tier != "quote":
         raise ValueError(f"TRADES has no {tier!r} tier")
-    mine = book in (None, books.YOU)
-    state = TradeBook(books.csv_of(ctx.portfolio_csv, book or books.YOU), example=EXAMPLE if mine else None).read()
+    state = TradeBook(books.csv_of(ctx.portfolio_csv, book or books.YOU)).read()
     who = identify({r["ticker"] for r in state["rows"]}, buffer_dir=ctx.buffer_dir, need=("name",), max_asks=0)
     return {**state, "names": {t: w["name"] for t, w in who.items()}}
 
@@ -114,11 +111,6 @@ def assemble(parts: dict, meta: dict, name: str | None = None) -> dict:
                     "tone": "dn", "vis": PRIV, "text": q["error"],
                     **({"run": "UNDO", "button": "UNDO"} if back else {}),
                     "context": {"text": "FIX IT IN THE FILE, OR UNDO" if back else "FIX IT IN THE FILE"}})
-    elif q["example"]:
-        top.append({"id": "fresh", "n": 4, "title": "EXAMPLE PORTFOLIO", "type": "banner", "span": 12,
-                    "vis": PRIV, "text": "EXAMPLE PORTFOLIO — START FRESH clears it", "run": "START FRESH",
-                    "button": "START FRESH",
-                    "context": {"text": "INVENTED TRADES FROM examples/ · A BACKUP IS KEPT"}})
     n = len(rows)
     where = "input" if name in (None, books.YOU) else f"input/books/{name}"
     return {"screen": "TRADES" if name is None else "BOOK", "title": "Trades" if name is None else f"Book {name}",

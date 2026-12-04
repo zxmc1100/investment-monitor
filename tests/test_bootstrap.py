@@ -117,7 +117,7 @@ def test_serve_gets_every_argument():
 def test_init_output_is_shown_only_when_it_created_something():
     kept = "kept input/portfolio.csv (already there — never overwritten)\nnext: …\n"
     assert B.init_report(kept) is None
-    made = "created input/portfolio.csv from examples/portfolio.example.csv\nnext: …\n"
+    made = "created input/portfolio.csv (empty: no trades yet)\nnext: …\n"
     assert B.init_report(made) == made.strip()
 
 

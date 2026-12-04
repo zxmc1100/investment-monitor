@@ -666,13 +666,15 @@ def compute_quant_metrics(
     }
 
 
-def xirr(flows: list[tuple], bracket=(-0.9999, 10.0)) -> float | None:
+def xirr(flows: list[tuple], bracket=(-0.9999, 1e4)) -> float | None:
     """
     Money-weighted (internal) rate of return, annualised, from dated cash flows.
 
     flows: list of (datetime.date, amount). Convention: money OUT of pocket is
     negative (buys), money IN is positive (sells + today's portfolio value).
     Solves Sum cf_i / (1+r)^(days_i/365) = 0 for r. None if no sign change.
+    The bracket reaches 1e4 (1,000,000 %/yr): a short holding's annual rate runs far past 1,000 % (+161 % in four
+    months is ~1,750 %/yr) and SEC reads its return over the period from it.
     """
     from scipy.optimize import brentq
     if len(flows) < 2:

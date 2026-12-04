@@ -10,7 +10,7 @@ from monitor.portfolio import trades as T
 from monitor.portfolio.ledger import parse_portfolio, parse_portfolio_text
 
 TODAY = date(2026, 10, 4)
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "portfolio.example.csv"
+EXAMPLE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "portfolio_example.csv"    # invented trades: a test fixture only
 HEAD = "Date,Ticker,Action,Shares,Price,PricePerShare"
 
 
@@ -169,18 +169,18 @@ def test_duplicates_are_found_not_refused():
     assert T.duplicate(book, row("2025-01-03", "SAP.DE", "buy", 4, 961)) is None
 
 
-def test_the_example_and_an_empty_book_are_recognised(tmp_path):
+def test_an_empty_book_is_recognised(tmp_path):
     p = tmp_path / "portfolio.csv"
     p.write_bytes(EXAMPLE.read_bytes().replace(b"\n", b"\r\n"))
-    assert T.same_trades(p, EXAMPLE) and T.has_trades(p)
-    p.write_text(HEAD + "\n", encoding="utf-8")
-    assert not T.same_trades(p, EXAMPLE) and not T.has_trades(p)
+    assert T.has_trades(p)
+    p.write_text(HEAD + "\n", encoding="utf-8")                        # as init makes it, and START FRESH leaves it
+    assert not T.has_trades(p)
     p.write_text(HEAD.replace(",", ";") + "\n;;;;;\n\n", encoding="utf-8")   # Excel's blank rows
     assert not T.has_trades(p)
     p.write_text("", encoding="utf-8")
     assert not T.has_trades(p) and not T.has_trades(tmp_path / "missing.csv")
     p.write_text(HEAD + "\nbroken\n", encoding="utf-8")
-    assert T.has_trades(p) and not T.same_trades(p, EXAMPLE)         # unreadable: the screens say why
+    assert T.has_trades(p)                                           # unreadable: the screens say why
 
 
 # ── paste / import: one parser ────────────────────────────────────────────────────────────────────

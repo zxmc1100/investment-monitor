@@ -36,8 +36,8 @@ from monitor.portfolio import books
 TIERS = ("quote", "daily", "heavy")
 # What a screen built from your trades shows while there are none yet — where a registry without TRADES
 # (no_trades) says to put them.
-NO_PORTFOLIO = ("NO PORTFOLIO YET — put your trades in input/portfolio.csv, or restart the terminal for the example "
-                "(python -m monitor init)")
+NO_PORTFOLIO = ("NO PORTFOLIO YET — put your trades in input/portfolio.csv (python -m monitor init makes an empty one), "
+                "or add them in the terminal")
 
 
 def _to_trades(screens: Mapping[str, "Screen"]) -> str | None:

@@ -7,10 +7,11 @@ const PALETTE = ["#ffa028", "#4fc3f7", "#e040fb", "#00e676", "#ffeb3b", "#ff7043
 const ROLE = { primary: "#ffffff", buy: "#00e676", sell: "#ff3d3d" };
 const AXIS_FMT = { eur: "eur:0", "eur+": "eur+:0", pct: "pct:0", "pct+": "pct+:0" };
 const GAP_FMT = { eur: "eur+", "eur+": "eur+", pct: "pp+", "pct+": "pp+" };   // a gap between two lines: signed, % in points
-const LEAD = { up: "#00e676", dn: "#ff3d3d", line: "#d0d0d0", alpha: "#ffa028" };      // the gap pane's colours
-const TAG_W = 56, TAGS_MAX = 5;
+const LEAD = { up: "#00e676", dn: "#ff3d3d", line: "#d0d0d0" };
+const LEVEL = "#ffa028";                    // a price chart's average cost, dashed (tui panels.LEVEL)      // the gap pane's colours
+const TAG_W = 56;     // the last-value tags' gutter on the right
 // an axis read in whole units (AXIS_FMT's :0, the gap pane's) steps in whole units: a 2.5 step read +23 +20 +18 rounded
-const WHOLE = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000];     // the last-value tags' gutter on the right; more lines than this: none, too crowded
+const WHOLE = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000];
 
 const color = (s, i) => s.color ?? ROLE[s.role] ?? PALETTE[i % PALETTE.length];
 const axis = () => ({ stroke: "#8a8a8a", grid: { stroke: "#1c1c1c", width: 1 }, ticks: { stroke: "#2b2b2b", width: 1 },
@@ -19,14 +20,22 @@ const axis = () => ({ stroke: "#8a8a8a", grid: { stroke: "#1c1c1c", width: 1 }, 
 // What a chart draws: its own x/series, or — following a table — the cursor row's block. A block
 // without its own x shares the panel's x and adds the panel's series after its own (the cursor row's
 // curve, then the comparisons every row shares), less those it `hide`s (a row that is one of them); its
-// `note` says what the row lacks (NO CURVE FOR …, shown in the header). Pure.
+// `note` says what the row lacks (NO CURVE FOR …, shown in the header); a row without a block, the shared lines alone
+// (PORT's ROI chart on a row it has no line for, and in the public view, which drops every row's). An x sent as whole days (`xd`, common.day_steps:
+// the first since the epoch, then each point's days after the one before) comes back as epoch seconds. Pure.
 export function chartSource(p, key) {
-  if (!p.follows) return p;
-  const blk = (p.series_by_key ?? {})[key];
+  if (!p.follows) return withX(p);
+  const blk = (p.series_by_key ?? {})[key] ?? (p.series?.length ? {} : null);
   if (!blk) return null;
-  if (blk.x) return blk;
+  if (blk.x || blk.xd) return withX(blk);
   const hide = new Set(blk.hide ?? []);
   return { x: p.x, series: [...(blk.series ?? []), ...(p.series ?? []).filter((s) => !hide.has(s.name))], note: blk.note ?? null };
+}
+
+function withX(o) {
+  if (!o.xd) return o;
+  let d = 0;
+  return { ...o, x: o.xd.map((s) => (d += s) * 86400) };
 }
 
 // Dashed vertical marks with a label (e.g. where a backtest's validation and test windows begin).
@@ -58,7 +67,7 @@ export function plotData(x, series, colorOf) {
       return;
     }
     data.push(s.y);
-    specs.push({ label: s.name, stroke: c, width: s.role === "primary" || s.role === "book" ? 1.8 : 1, spanGaps: false,
+    specs.push({ label: s.name, stroke: c, width: ["primary", "book", "row"].includes(s.role) ? 1.8 : 1, spanGaps: false,
       ...(s.dash ? { dash: [4, 4] } : {}),
       ...(s.kind === "markers"
         ? { paths: () => null, points: { show: true, size: 6, fill: c, stroke: c } }
@@ -76,37 +85,38 @@ export function pointTip(lines, x, i, yfmt, base) {
     pct: base ? fmt((v / base - 1) * 100, "pct+") : null };
 }
 
+// A trade marker's tip (common.price_chart's `trade`): what was done and at what, then what it did to the holding —
+// shares held and average cost before → after (the cost's move in %), a sale's gain over the cost it sold — and, with
+// the line's last price `now`, how the price moved since the trade. Pure (tui panels.trade_tip).
+export function tradeTip(t, now = null) {
+  const has = (v) => v !== null && v !== undefined;
+  const move = has(t.avg[0]) && has(t.avg[1]) && t.avg[0] ? ` (${fmt((t.avg[1] / t.avg[0] - 1) * 100, "pct+").text})` : "";
+  const cost = has(t.gain) ? t.amount - t.gain : 0;
+  return [
+    `${t.side} ${fmt(t.shares, "num:4").text} @ ${fmt(t.pps, "num:2").text} = ${fmt(t.amount, "eur").text}`,
+    `HELD ${fmt(t.held[0], "num:4").text} → ${fmt(t.held[1], "num:4").text}`,
+    `AVG COST ${fmt(t.avg[0], "num:2").text} → ${fmt(t.avg[1], "num:2").text}${move}`,
+    ...(has(t.gain) ? [`GAIN ${fmt(t.gain, "eur+").text}${cost > 0 ? ` (${fmt((t.gain / cost) * 100, "pct+").text})` : ""}`] : []),
+    ...(has(now) && t.pps ? [`SINCE ${fmt((now / t.pps - 1) * 100, "pct+").text} · NOW ${fmt(now, "num:2").text}`] : []),
+  ];
+}
+
+// The index of the trade marker (`at`: their points' indices) nearest the pointer at pixel `left`, within `reach`
+// pixels (`toPos(i)`: index → pixel); null: none that near. Pure.
+export function nearestMark(at, toPos, left, reach) {
+  let best = null, gap = reach;
+  for (const i of at) {
+    const d = i < 0 ? Infinity : Math.abs(toPos(i) - left);
+    if (d <= gap) { gap = d; best = i; }
+  }
+  return best;
+}
+
 // Two lines left on a chart with a legend: the first's lead over the second, day by day, in the chart's unit (points
 // of ROI) — drawn in a pane of its own below the two. Pure (tui panels.spread_line).
 export function spreadLine(a, b) {
   const gap = (v, w) => (v === null || v === undefined || w === null || w === undefined ? null : v - w);
   return { name: `${a.name}−${b.name}`, y: a.y.map((v, i) => gap(v, b.y[i])) };    // no spaces: fits the legend
-}
-
-// The first line's alpha over the second, summed step by step from the first point both have: Σ (rₐ − β·r_b) in
-// points, r a step of a line's level (1 + y/100: a % line), β the window's (cov / var of the steps). It climbs, a
-// year, by the annualized alpha PORT's RISK reads (analytics.compute_quant_metrics, on ALL the same daily steps);
-// null under 10 steps or a flat second line. Pure (tui panels.alpha_line).
-export function alphaLine(a, b) {
-  const has = (v) => v !== null && v !== undefined;
-  const steps = [];
-  let first = null, prev = null;
-  a.y.forEach((v, i) => {
-    if (!has(v) || !has(b.y[i])) return;
-    if (prev === null) first = i;
-    else steps.push([i, (100 + v) / (100 + a.y[prev]) - 1, (100 + b.y[i]) / (100 + b.y[prev]) - 1]);
-    prev = i;
-  });
-  if (steps.length < 10) return null;
-  const ma = steps.reduce((t, st) => t + st[1], 0) / steps.length, mb = steps.reduce((t, st) => t + st[2], 0) / steps.length;
-  const vb = steps.reduce((t, st) => t + (st[2] - mb) * (st[2] - mb), 0);
-  if (!(vb > 0)) return null;
-  const beta = steps.reduce((t, st) => t + (st[1] - ma) * (st[2] - mb), 0) / vb;
-  const y = a.y.map(() => null);
-  let sum = 0;
-  y[first] = 0;
-  for (const [i, ra, rb] of steps) y[i] = sum += (ra - beta * rb) * 100;
-  return { name: `ALPHA β${beta.toFixed(2)}`, beta, y };
 }
 
 // The line whose point at index i lies nearest the pointer's height `top` (pixels; `toPos(v)` maps a value there) —
@@ -128,7 +138,11 @@ export function chart(body, p, ui) {
   // A chart with a future (OPT's AHEAD): its future lines and bands padded to the x (ranges.expandAt), then
   // cut to the horizon chip — before any range or drag, so today's index still holds.
   const horizon = p.horizons ? (p.horizons.includes(ui.chartHorizon(p.id)) ? ui.chartHorizon(p.id) : p.horizon) : null;
-  const padded = { ...raw, series: expandAt(raw.series, raw.x.length) };
+  // a price with an average cost (`pnl_base`: SEC's PRICE) draws that cost
+  // as a dashed level; the right axis and the tip read P&L % against it
+  const base = raw.pnl_base ?? null;
+  const level = base ? [{ name: "AVG COST", kind: "line", color: LEVEL, dash: true, nolegend: true, y: raw.x.map(() => base) }] : [];
+  const padded = { ...raw, series: expandAt([...raw.series, ...level], raw.x.length) };
   const src = horizon ? { ...padded, ...cutHorizon(padded.x, padded.series, p.today_idx, HORIZON_MONTHS[horizon]) } : padded;
   // A period dragged on the chart is a range of its own ({from, to, prev}) until a named range or a
   // double-click; a following chart drops it when its row changes (another curve, other dates).
@@ -166,15 +180,17 @@ export function chart(body, p, ui) {
   // A legend line clicked is hidden from the plot (ui.toggleLine; dimmed here, still read): a crowded chart thinned.
   // a benchmark hidden on one chart is hidden on every one (PORT, BOOKS: ui.hiddenLines); any other line on its own
   const off = legend.length ? ui.hiddenLines(p.id, lines.filter((s) => s.role === "bench").map((s) => s.name)) : new Set();
-  // Two lines left: the first's lead over the second (and on a % chart its alpha) in a pane of their own below — the
+  // a line with a `toggle` (PORT's row line: whichever row is drawn) hides under that one name — it stays hidden as the cursor moves
+  for (const s of lines) if (s.toggle && off.has(s.toggle)) off.add(s.name);
+  // Two lines left: the first's lead over the second in a pane of their own below — the
   // lines above, the difference below, one cursor and one time axis across both, as Bloomberg's COMP draws it.
   const shown = lines.filter((s) => !off.has(s.name));
   const spread = legend.length && shown.length === 2 ? spreadLine(shown[0], shown[1]) : null;
-  const alpha = spread && GAP_FMT[p.yfmt] === "pp+" ? alphaLine(shown[0], shown[1]) : null;
-  const gaps = [spread, alpha].filter(Boolean), gfmt = GAP_FMT[p.yfmt] ?? "num+";
-  const gapRows = gaps.map((g, i) => `<tr class="gap"><td style="color:${i ? LEAD.alpha : LEAD.line}">${esc(g.name)}</td><td class="r" data-g="${i}"></td></tr>`);
+  // (no alpha here: RISK's ALPHA, annualized, is the one alpha — a window's summed one read as a second)
+  const gaps = [spread].filter(Boolean), gfmt = GAP_FMT[p.yfmt] ?? "num+";
+  const gapRows = gaps.map((g, i) => `<tr class="gap"><td style="color:${LEAD.line}">${esc(g.name)}</td><td class="r" data-g="${i}"></td></tr>`);
   const legendHtml = legend.length ? `<table class="legend"><colgroup><col><col class="v"></colgroup><tr class="asof"><td colspan="2"></td></tr>${[...legend.filter((s) => !off.has(s.name)), ...legend.filter((s) => off.has(s.name))].map((s) =>
-    `<tr${off.has(s.name) ? ' class="off"' : ""} data-name="${esc(s.name)}"${s.role === "bench" ? " data-bench" : ""} title="click: ${off.has(s.name) ? "show" : "hide"} this line"><td style="color:${color(s, series.indexOf(s))}">${esc(s.name)}</td><td class="r" data-s="${series.indexOf(s)}"></td></tr>`
+    `<tr${off.has(s.name) ? ' class="off"' : ""} data-name="${esc(s.toggle ?? s.name)}"${s.role === "bench" ? " data-bench" : ""} title="click: ${off.has(s.name) ? "show" : "hide"} this line"><td style="color:${color(s, series.indexOf(s))}">${esc(s.name)}</td><td class="r" data-s="${series.indexOf(s)}"></td></tr>`
   ).join("")}${gapRows.length ? `<tr class="sep"><td colspan="2"></td></tr>${gapRows.join("")}` : ""}</table>` : "";
   body.innerHTML = `${ranges}<div class="plotwrap"><div class="plot"></div>${legendHtml}</div>`;
   const lg = body.querySelector(".legend");
@@ -215,7 +231,7 @@ export function chart(body, p, ui) {
   const yfmt = AXIS_FMT[p.yfmt] ?? "num:0";
   const sync = below ? { key: `chart:${p.id}`, setSeries: false, scales: ["x", null] } : undefined;
   // Bloomberg's last-value tags: each shown line's last value in a box of its colour, in a gutter on the right
-  const tagged = legend.length && shown.length <= TAGS_MAX
+  const tagged = legend.length
     ? shown.map((s) => ({ v: lastValue(s.y), color: color(s, series.indexOf(s)), text: fmt(lastValue(s.y), p.yfmt).text }))
     : [];
   const gutter = tagged.length ? [{ side: 1, size: TAG_W, stroke: "transparent", grid: { show: false },
@@ -225,17 +241,29 @@ export function chart(body, p, ui) {
   // on the shown line nearest the pointer, named in its colour
   const tip = Object.assign(document.createElement("div"), { className: "tip", hidden: true });
   let onTop = !below;                     // the tip reads the pane under the pointer: the gap pane's are in the legend
+  // a trade's marker within reach of the pointer takes the tip (a finger's reach on a touch screen: an iPad's tap
+  // could never land on the exact day of a dot)
+  const now = lastValue(padded.series.find((s) => s.role === "primary")?.y ?? []);   // a trade's tip: the price since
+  const marked = series.filter((s) => s.trade).map((s) => [s, s.y.findIndex((v) => v !== null && v !== undefined)]);
+  const reach = globalThis.matchMedia?.("(pointer: coarse)").matches ? 24 : 8;
+  const snapped = (u) => nearestMark(marked.map(([, i]) => i), (i) => u.valToPos(x[i], "x"), u.cursor.left, reach) ?? u.cursor.idx;
   const showTip = (u) => {
-    const line = !legend.length ? lines[0] : nearestLine(shown, u.cursor.idx, u.cursor.top, (v) => u.valToPos(v, "y"));
-    const t = u.cursor.left >= 0 && line && onTop ? pointTip([line], x, u.cursor.idx, p.yfmt, p.pnl_base) : null;
+    const idx = u.cursor.left >= 0 ? snapped(u) : u.cursor.idx;
+    const line = !legend.length ? lines[0] : nearestLine(shown, idx, u.cursor.top, (v) => u.valToPos(v, "y"));
+    const t = u.cursor.left >= 0 && line && onTop ? pointTip([line], x, idx, p.yfmt, base) : null;
     tip.hidden = !t;
     if (!t) return;
-    const left = u.valToPos(x[u.cursor.idx], "x"), top = u.valToPos(t.v, "y"), c = color(line, series.indexOf(line));
-    tip.className = `tip${left > u.over.clientWidth / 2 ? " l" : ""}${top < 40 ? " b" : ""}`;
+    const left = u.valToPos(x[idx], "x"), top = u.valToPos(t.v, "y"), c = color(line, series.indexOf(line));
     Object.assign(tip.style, { left: `${left}px`, top: `${top}px` });
     tip.style.setProperty("--c", legend.length ? c : "");
-    tip.innerHTML = `<div>${legend.length ? `<span style="color:${c}">${esc(line.name)}</span> ` : ""}<span class="dim">${
-      esc(t.date)}</span> ${esc(t.value.text)}${t.pct ? ` <span class="${t.pct.cls}">${esc(t.pct.text)}</span>` : ""}</div>`;
+    // on a trade's marker (a price chart): the trade, and what it did to the holding — one box, a line each
+    const trades = marked.filter(([, i]) => i === idx).map(([s]) => s);
+    tip.innerHTML = `<div><div>${legend.length ? `<span style="color:${c}">${esc(line.name)}</span> ` : ""}<span class="dim">${
+      esc(t.date)}</span> ${esc(t.value.text)}${t.pct ? ` <span class="${t.pct.cls}">${esc(t.pct.text)}</span>` : ""}</div>${
+      trades.map((s) => tradeTip(s.trade, now).map((l, k) => `<div${k ? ' class="dim"' : ` style="color:${color(s, series.indexOf(s))}"`}>${
+        esc(l)}</div>`).join("")).join("")}</div>`;
+    // below the point when the box would not fit above it
+    tip.className = `tip${left > u.over.clientWidth / 2 ? " l" : ""}${top < tip.firstElementChild.offsetHeight + 12 ? " b" : ""}`;
   };
   const plot = new uPlot({
     ...size(),
@@ -249,9 +277,9 @@ export function chart(body, p, ui) {
     axes: [{ ...axis(), ...(below ? { size: 6, values: (u, ticks) => ticks.map(() => "") }
       : { values: (u, ticks, _i, _space, incr) => timeTicks(ticks, incr) }) },
       { ...axis(), size: 58, ...(AXIS_FMT[p.yfmt] ? { incrs: WHOLE } : {}), values: (u, ticks) => ticks.map((t) => fmt(t, yfmt).text) }, ...gutter,
-      // SEC's price: the same scale on the right as P&L % against the average cost (p.pnl_base)
-      ...(p.pnl_base ? [{ ...axis(), scale: "y", side: 1, size: 52, grid: { show: false },
-        values: (u, ticks) => ticks.map((t) => fmt((t / p.pnl_base - 1) * 100, "pct+:0").text) }] : [])],
+      // a price's: the same scale on the right as P&L % against the average cost (base)
+      ...(base ? [{ ...axis(), scale: "y", side: 1, size: 52, grid: { show: false },
+        values: (u, ticks) => ticks.map((t) => fmt((t / base - 1) * 100, "pct+:0").text) }] : [])],
     series: specs,
     bands,
   }, data, top);
@@ -274,11 +302,11 @@ export function chart(body, p, ui) {
   ui.onDispose(() => { ro.disconnect(); plot.destroy(); low?.destroy(); });
 }
 
-// The gap pane: the lead one line, green above zero and red below, over an area of the same colours; the alpha amber;
-// zero dashed; a caption naming both top left, a rule above, the last values tagged on the right as above. Its own
+// The gap pane: the lead one line, green above zero and red below, over an area of the same colours;
+// zero dashed; a caption naming it top left, a rule above, the last values tagged on the right as above. Its own
 // scale (always holding zero, finer ticks) on the left like the pane above, so the two line up; the time axis. One
 // cursor with the pane above (`sync`); a drag zooms both.
-function gapPane(el, x, [gap, alpha], gfmt, size, { sync, paint, zoom, gutter }) {
+function gapPane(el, x, [gap], gfmt, size, { sync, paint, zoom, gutter }) {
   const px = devicePixelRatio || 1;
   const signed = (a) => (u) => {        // a gradient switching colour where the scale crosses zero
     const { top, height } = u.bbox, f = Math.min(1, Math.max(0, (u.valToPos(0, "y", true) - top) / (height || 1)));
@@ -300,12 +328,9 @@ function gapPane(el, x, [gap, alpha], gfmt, size, { sync, paint, zoom, gutter })
     };
     label((cx, cy) => { ctx.fillStyle = LEAD.up; ctx.fillRect(cx, cy, 4 * px, 8 * px); ctx.fillStyle = LEAD.dn; ctx.fillRect(cx + 4 * px, cy, 4 * px, 8 * px); },
       gap.name, LEAD.line);
-    if (alpha) label((cx, cy) => { ctx.fillStyle = LEAD.alpha; ctx.fillRect(cx, cy + 3 * px, 10 * px, 2 * px); }, alpha.name, LEAD.alpha);
     ctx.restore();
-    if (gutter.length) drawTags(u, [gap, alpha].filter(Boolean).map((g, i) => {
-      const v = lastValue(g.y);
-      return { v, color: i ? LEAD.alpha : v < 0 ? LEAD.dn : LEAD.up, text: fmt(v, gfmt).text };
-    }));
+    const v = lastValue(gap.y);
+    if (gutter.length) drawTags(u, [{ v, color: v < 0 ? LEAD.dn : LEAD.up, text: fmt(v, gfmt).text }]);
   };
   const hold0 = (u, lo, hi) => {
     const a = Math.min(lo ?? 0, 0), b = Math.max(hi ?? 0, 0), pad = (b - a) * 0.12 || 1;
@@ -320,9 +345,8 @@ function gapPane(el, x, [gap, alpha], gfmt, size, { sync, paint, zoom, gutter })
     axes: [{ ...axis(), values: (u, ticks, _i, _space, incr) => timeTicks(ticks, incr) },
       { ...axis(), size: 58, space: 14, incrs: WHOLE,
         values: (u, ticks) => ticks.map((t) => fmt(t, `${gfmt}:0`).text) }, ...gutter],
-    series: [{}, { stroke: signed(""), fill: signed("33"), fillTo: 0, width: 1.2, points: { show: false }, spanGaps: false },
-      ...(alpha ? [{ stroke: LEAD.alpha, width: 1.6, points: { show: false }, spanGaps: false }] : [])],
-  }, [x, gap.y, ...(alpha ? [alpha.y] : [])], el);
+    series: [{}, { stroke: signed(""), fill: signed("33"), fillTo: 0, width: 1.2, points: { show: false }, spanGaps: false }],
+  }, [x, gap.y], el);
 }
 
 // Last-value tags in the right gutter: a box of the line's colour at its last value, dark text, nudged apart where

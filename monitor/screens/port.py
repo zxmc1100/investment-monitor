@@ -13,22 +13,21 @@ import pandas as pd
 from monitor import config
 from monitor.data.buffer import cached_pay_dates
 from monitor.portfolio import snapshot
-from monitor.portfolio.analytics import bench_live, daily_flows, live_step, year_returns
+from monitor.portfolio.analytics import bench_live, daily_flows, live_step, twr_index, year_returns
 from monitor.portfolio.dividends import T2_HOMES
-from monitor.portfolio.ledger import ADDS
 from monitor.portfolio.meta import exposure_breakdown, region_totals
 from monitor.screens.base import Ctx, Screen
-from monitor.screens.common import PRIV, PUB, epoch as _epoch, kpi as _kpi, num as _num, session_day, thin_index as _thin_index
+from monitor.screens.common import PRIV, PUB, RANGES, epoch as _epoch, kpi as _kpi, num as _num, session_day, thin_index as _thin_index
 from monitor.screens.identity import identify
 
 MAX_POINTS = 1000          # chart thinning cap
-POSVAL_POINTS = 500        # per-ticker position-value chart cap (payload size)
 SPARK_POINTS = 52          # ~weekly over one year
 PAY_ASKS = 3               # US lines whose dividend pay dates are asked per quote run (~2 s each, weekly)
 BENCH = (("S&P 500", "SPX"), ("Nasdaq 100", "NDX"), ("MSCI World", "MSCI W"),
          ("FTSE All-World", "FTSE AW"), ("Euro Stoxx 50", "STOXX50"), ("Emerging Markets", "EM"),
          ("Gold", "GOLD"), ("Bitcoin", "BTC"), ("Fixed Income", "BONDS"))
 # each benchmark's colour on every chart (PORT, BOOKS): the slot it always had on PORT, after YOU (chart.js PALETTE)
+ROW_COLOR = "#ff4081"      # the POSITIONS cursor row's own line on the ROI chart (_rows): none of the benchmarks'
 BENCH_COLOR = {"SPX": "#4fc3f7", "NDX": "#e040fb", "MSCI W": "#00e676", "FTSE AW": "#ffeb3b", "STOXX50": "#ff7043",
                "EM": "#9575cd", "GOLD": "#26a69a", "BTC": "#bdbdbd", "BONDS": "#ffa028"}
 DEPS = ("monitor.config", "monitor.screens.port", "monitor.screens.common", "monitor.screens.base", "monitor.portfolio.snapshot",
@@ -54,17 +53,19 @@ HELP = [
      "growth, the time-weighted return and the gain."},
     {"h": "DAY", "vis": PUB, "body": "Last price vs previous close per position; the portfolio "
      "figure is the sum of shares x change over yesterday's value. Before the open it shows the "
-     "last session. The chips on POSITIONS' title (or ⌥P · Alt+P; p in the terminal client) show 1W, 1M or YTD "
-     "instead: each line's gain since the close before the period — its value now less its value then, plus its "
+     "last session. The chips on POSITIONS' title (or ⌥P · Alt+P; p in the terminal client) show 1W, 1M, 3M, 6M, "
+     "YTD, 1Y or ALL instead: each line's gain since the close before the period — its value now less its value then, plus its "
      "sales and dividends since, less its buys since — over its value then plus those buys. TOTAL is the ROI "
-     "chart's ROI over the same period (1M = 31 days)."},
+     "chart's ROI over the same period (1M = 31 days); ALL, since the first trade, is its ROI."},
     {"h": "ROI vs SAME CASH ELSEWHERE", "vis": PUB, "body": "Every euro spent on a buy is "
      "virtually invested in each benchmark on the same day (USD benchmarks at that day's EUR/USD), "
      "less the same {fee} EUR order fee you paid (savings-plan buys are free). Your line counts "
      "dividends as cash received after tax; benchmarks are total return before tax (dividends "
      "reinvested). A window — 1M, 6M, YTD, 1Y or a period dragged on the chart — is measured from the close "
      "before it, three ways (chips, or Option/Alt + the initial): ROI, MWR, TWR — see ROI · MWR · TWR. It "
-     "opens on YTD. ALL: since your first trade. Hover the chart to read every line on that date."},
+     "opens on YTD. ALL: since your first trade. Hover the chart to read every line on that date. The POSITIONS "
+     "cursor row is drawn too, in pink: that line's ROI on its own money (its buys in, its sales and dividends out), so a "
+     "window ends where the row's period column does; click its name in the legend to hide it for every row."},
     {"h": "ROI · MWR · TWR (⌥R · ⌥M · ⌥T — Alt on Windows / Linux)", "vis": PRIV, "body": "The ROI chart's three "
      "views of the period shown (or dragged), each line from 0 at the close before it. ROI (default) — return "
      "on investment: the gain since then over the value held then plus every euro bought since; a buy made "
@@ -109,9 +110,11 @@ HELP = [
      "the record; it is not an investment return, so ROI, XIRR and YTD leave it out."},
 ]
 
-# POSITIONS' period chips besides DAY: (chip, row key, days back; None = since 1 Jan) — the ROI chart's ranges
-# (ranges.rangeStart: 1M = 31 days), and a week.
-PERIODS = (("1W", "w1", 7), ("1M", "m1", 31), ("YTD", "ytd", None))
+# POSITIONS' period chips besides 1D: (chip, row key, days back; None = since 1 Jan, 0 = since the first trade) — the
+# ROI chart's ranges, day for day (ranges.rangeStart: 1M = 31 days); with 1D they are RANGES.
+PERIODS = (("1W", "w1", 7), ("1M", "m1", 31), ("3M", "m3", 92), ("6M", "m6", 183), ("YTD", "ytd", None),
+           ("1Y", "y1", 366), ("ALL", "all", 0))
+assert ["1D", *(name for name, _, _ in PERIODS)] == RANGES
 
 POS_COLS = [
     {"k": "tkr", "label": "TKR", "fmt": "tkr", "vis": PUB},
@@ -119,8 +122,8 @@ POS_COLS = [
     {"k": "shrs", "label": "SHRS", "fmt": "num:4", "vis": PRIV, "align": "r", "lo": True},   # lo: gives way first
     {"k": "avg", "label": "AVG", "fmt": "num:2", "vis": PRIV, "align": "r", "lo": True},
     {"k": "last", "label": "LAST", "fmt": "num:2", "vis": PRIV, "align": "r"},
-    {"k": "day", "label": "DAY%", "fmt": "pct+:2", "vis": PUB, "align": "r", "pick": "DAY"},
-    {"k": "daye", "label": "DAY €", "fmt": "eur+", "vis": PRIV, "align": "r", "pick": "DAY"},
+    {"k": "day", "label": "DAY%", "fmt": "pct+:2", "vis": PUB, "align": "r", "pick": "1D"},
+    {"k": "daye", "label": "DAY €", "fmt": "eur+", "vis": PRIV, "align": "r", "pick": "1D"},
     *({"k": k + e, "label": f"{name}{sign}", "fmt": fmt, "vis": vis, "align": "r", "pick": name}
       for name, k, _ in PERIODS
       for e, sign, fmt, vis in (("", "%", "pct+", PUB), ("e", " €", "eur+", PRIV))),
@@ -304,8 +307,8 @@ def _period_moves(q: dict, d: dict, today: date) -> dict[str, dict[str, tuple[fl
     flows += [(pd.Timestamp(x["date"]), x["ticker"], x["eur"], False) for x in q["dividends"]]
     out = {}
     for name, _, days in PERIODS:
-        start = pd.Timestamp(today - timedelta(days=days) if days else date(today.year, 1, 1))
-        before = idx[idx < start]
+        start = pd.Timestamp(date(today.year, 1, 1) if days is None else today - timedelta(days=days))
+        before = idx[idx < start] if days != 0 else idx[:0]      # ALL: no close before it, everything counts
         base_day = before[-1] if len(before) else None
         moves = {}
         for t, s in av.items():
@@ -369,7 +372,7 @@ def _positions(q: dict, d: dict) -> dict:
         total[k], total[k + "e"] = (_num(gain / base * 100), _num(gain)) if base > 0 else (None, None)
     return {"id": "positions", "n": 3, "title": "POSITIONS", "type": "table", "span": 7,
             "vis": PUB, "key": "tkr", "sort": ["wt", "desc"], "drives": "book",
-            "picks": ["DAY", *(name for name, _, _ in PERIODS)], "pick": "DAY",   # chips: which period's % / € pair shows
+            "picks": RANGES, "pick": "YTD",   # linked to the ROI chart's range (app.js linkPeriod): its default   # chips: which period's % / € pair shows
             "context": {"text": f"{len(positions)} OPEN", "vis": PUB},
             "cols": _pos_cols(q), "rows": rows, "total": total}
 
@@ -419,7 +422,7 @@ def _roi(q: dict, d: dict) -> dict:
     roi, bms = d["roi_series"], d["bm_series"]
     out = {"id": "roi", "n": 5, "title": "ROI vs SAME CASH ELSEWHERE", "type": "chart", "span": 12,
            "vis": PUB, "context": {"text": "CASH-FLOW MATCHED", "vis": PUB}, "yfmt": "pct+",
-           "legend": "rank", "ranges": ["1M", "6M", "YTD", "1Y", "ALL"], "range": "YTD", "x": [], "series": []}
+           "legend": "rank", "ranges": RANGES, "range": "YTD", "x": [], "series": []}
     if roi.empty:
         return out
     # `twr`: each line's time-weighted growth of 1 € (money moves taken out of their days), which the
@@ -456,51 +459,44 @@ def _roi(q: dict, d: dict) -> dict:
     flows = daily_flows(q["txns"], q["dividends"], roi.index)
     series[0]["cash"] = [_num(round(v, 2)) for v in (flows["sell"] + flows["dividend"]).cumsum().reindex(idx)]
     out.update(x=_epoch(idx), series=series, inv=[_num(round(v, 2)) for v in flows["buy"].cumsum().reindex(idx)])
+    rows = _rows(q, d, roi.index, idx, today if live else None)
+    if rows:
+        out.update(follows="positions", series_by_key=rows)
     return out
 
 
-def _posval(q: dict, d: dict) -> dict:
-    trades: dict[str, list[dict]] = {}
-    for t in q["txns"]:
-        trades.setdefault(t["ticker"], []).append(t)
-    by_key = {}
-    for t, s in d["asset_values"].items():
-        if t.startswith("__") or not isinstance(s, pd.Series):
+def _rows(q: dict, d: dict, full: pd.DatetimeIndex, idx: pd.DatetimeIndex, today: date | None) -> dict:
+    """{ticker: block}: the ROI chart's line for the POSITIONS cursor row (`follows`), drawn first, beside YOU and the
+    benchmarks — the line's ROI on its own money: its value plus its sales and dividends, over its buys. Its own money
+    in and out travels as its changes (`money`: [index, in, out], ranges.expandAt makes the `inv` / `cash` windowRoi and
+    windowMwr read), its `twr` beside it, so a window reads what POSITIONS' period columns read (_period_moves: the same
+    formula). Today: the position at live quotes (`today`; None on a weekend). From its first buy (`at`); private.
+    `toggle`: one legend switch for whichever row is drawn — hidden, it stays hidden as the cursor moves."""
+    now = {p["ticker"]: p["position_value"] for p in q["positions"]}
+    out = {}
+    for t, v in d["asset_values"].items():
+        if t.startswith("__") or not isinstance(v, pd.Series):
             continue
-        valid = s.dropna()
-        if len(valid) < 2:
+        txns = [x for x in q["txns"] if x["ticker"] == t]
+        divs = [x for x in q["dividends"] if x["ticker"] == t]
+        v = (_at(v, today, now.get(t, 0.0)) if today else v).reindex(full).fillna(0.0)
+        f = daily_flows(txns, divs, full)
+        inv, cash = f["buy"].cumsum(), (f["sell"] + f["dividend"]).cumsum()
+        roi = ((v + cash) / inv.where(inv > 0) - 1) * 100
+        twr = twr_index(v, txns, divs)
+        inv, cash, roi, twr = (s.reindex(idx) for s in (inv, cash, roi, twr))
+        held = [k for k, i in enumerate(inv) if i > 0]
+        if not held:
             continue
-        s = s.loc[valid.index[0]:valid.index[-1]]          # trim edges only; interior gaps stay NaN
-        full = s.index
-        # marker positions on the full-resolution index (weekend trades -> next business day)
-        marks: dict[str, dict[int, float]] = {"buy": {}, "sell": {}}
-        for tr in trades.get(t, []):
-            i = int(full.searchsorted(pd.Timestamp(tr["date"])))
-            if tr["action"] == "sell" and (i >= len(full) or pd.isna(s.iloc[i])):
-                ok = s.iloc[:i].last_valid_index()           # full exit: last held day before it
-                if ok is None:
-                    continue
-                i = int(full.get_loc(ok))
-            i = min(i, len(full) - 1)
-            if pd.isna(s.iloc[i]):
-                continue
-            marks["buy" if tr["action"] in ADDS else "sell"][i] = round(float(s.iloc[i]), 2)   # bonus = BUY
-        keep = _thin_index(full, POSVAL_POINTS)
-        pos = sorted(set(full.get_indexer(keep)) | set(marks["buy"]) | set(marks["sell"]))
-        idx = full[pos]
-        y = [_num(round(float(v), 2)) if pd.notna(v) else None for v in s.iloc[pos]]
-        place = {j: n for n, j in enumerate(pos)}
-        buy, sell = [None] * len(pos), [None] * len(pos)
-        for arr, key in ((buy, "buy"), (sell, "sell")):
-            for i, v in marks[key].items():
-                arr[place[i]] = v
-        by_key[t] = {"x": _epoch(idx), "series": [
-            {"name": t, "role": "primary", "kind": "line", "vis": PRIV, "y": y},
-            {"name": "BUY", "role": "buy", "kind": "markers", "vis": PRIV, "y": buy},
-            {"name": "SELL", "role": "sell", "kind": "markers", "vis": PRIV, "y": sell}]}
-    return {"id": "posval", "n": 5, "title": "{key} · POSITION VALUE", "type": "chart", "span": 5,
-            "vis": PRIV, "follows": "positions", "yfmt": "eur",
-            "context": {"text": "€ · ● BUY ● SELL", "vis": PRIV}, "series_by_key": by_key}
+        at, money = held[0], []
+        for k in range(at, len(idx)):
+            m = [round(float(inv.iloc[k]), 2), round(float(cash.iloc[k]), 2)]
+            if not money or money[-1][1:] != m:
+                money.append([k, *m])
+        out[t] = {"series": [{"name": t, "role": "row", "toggle": "ROW", "color": ROW_COLOR, "kind": "line", "at": at,
+                              "y": [_num(round(x, 2)) for x in roi.iloc[at:]],
+                              "twr": [_num(round(x, 4)) for x in twr.iloc[at:]], "money": money}]}
+    return out
 
 
 def _accounting(a: dict) -> dict:
@@ -622,15 +618,14 @@ def assemble(parts: dict, meta: dict) -> dict:
 
 
 def _book(q: dict, d: dict) -> dict:
-    """4) Beside POSITIONS, one panel for the book's detail — VALUE (the cursor row's position value), ACCOUNTING,
-    ALLOCATION, ACTIVITY, DIVIDENDS — chosen by its title's chips: four panels side by side pushed the ROI chart off
-    the window. Each view a whole panel under this id and number. `fit`: POSITIONS sets the row's height and a long
+    """4) Beside POSITIONS, one panel for the book's detail — ACCOUNTING, ALLOCATION, ACTIVITY, DIVIDENDS — chosen by its
+    title's chips: four panels side by side pushed the ROI chart off the window (the cursor row's own line is on the ROI
+    chart below, _rows; its price with your trades on SEC). Each view a whole panel under this id and number. `fit`: POSITIONS sets the row's height and a long
     view scrolls in it (terminal.css .panel.fit), so the ROI chart below keeps all the height left."""
-    views = {"VALUE": _posval(q, d), "ACCOUNTING": _accounting(q["acct"]), "ALLOCATION": _allocation(q),
-             "ACTIVITY": _activity(q), "DIVIDENDS": _dividends(q)}
-    views = {k: {**v, "id": "book", "n": 4, "span": 5, "fit": True, "title": "{key}" if k == "VALUE" else ""}
-             for k, v in views.items()}
-    return {"id": "book", "n": 4, "span": 5, "vis": PUB, "picks": list(views), "pick": "VALUE", "views": views}
+    views = {"ACCOUNTING": _accounting(q["acct"]), "ALLOCATION": _allocation(q), "ACTIVITY": _activity(q),
+             "DIVIDENDS": _dividends(q)}
+    views = {k: {**v, "id": "book", "n": 4, "span": 5, "fit": True, "title": ""} for k, v in views.items()}
+    return {"id": "book", "n": 4, "span": 5, "vis": PUB, "picks": list(views), "pick": "ACCOUNTING", "views": views}
 
 
 SCREEN = Screen(id="PORT", title="Portfolio Monitor", fkey=1, status="live", public=True,

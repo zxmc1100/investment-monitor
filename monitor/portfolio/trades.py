@@ -1,5 +1,5 @@
 """The trades you enter in the terminal (TRADES) — the arithmetic, the file format and the checks. Pure: no I/O
-beyond reading a file to compare it (same_trades / has_trades); monitor.portfolio.tradebook writes.
+beyond reading a file to check it (has_trades); monitor.portfolio.tradebook writes.
 
 A trade is a row of input/portfolio.csv as monitor.portfolio.ledger reads it: {date (ISO), ticker, action
 (buy | sell | bonus), shares, price, pps}. `price` is the TOTAL in EUR — what left or reached your account,
@@ -276,15 +276,6 @@ def duplicate(rows: list[dict], trade: dict) -> dict | None:
     """The row of `rows` that is the same trade (date, ticker, action, shares, total — not the display price)."""
     k = _key(trade)
     return next((r for r in rows if _key(r) == k), None)
-
-
-def same_trades(a: Path, b: Path) -> bool:
-    """The same trades, however the file was saved (line endings, a BOM, Excel's `;` and decimal comma)."""
-    try:
-        return Path(a).read_bytes() == Path(b).read_bytes() or \
-            parse_portfolio(a)["transactions"] == parse_portfolio(b)["transactions"]
-    except (OSError, ValueError):            # unreadable: not the same (whoever reads it says why)
-        return False
 
 
 _ERRORS: dict[tuple, str | None] = {}

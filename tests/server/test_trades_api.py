@@ -20,7 +20,7 @@ from monitor.server.engine import Engine
 from monitor.server.store import Store
 from tests.server.helpers import Recorder, make_screen
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "portfolio.example.csv"
+EXAMPLE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "portfolio_example.csv"    # invented trades: a test fixture only
 HEAD = "Date,Ticker,Action,Shares,Price,PricePerShare"
 
 
@@ -40,7 +40,7 @@ def env(tmp_path, monkeypatch):
     rec = Recorder()
     eng = Engine({"PORT": port, "TRADES": SCREENS["TRADES"]}, Store(tmp_path / "store"), rec,
                  ctx=Ctx(portfolio_csv=csv, buffer_dir=tmp_path / "buf", equity_log=None))
-    book = TradeBook(csv, example=EXAMPLE, quote=lambda t: {"price": 1.0} if t != "ZZZ.F" else None,
+    book = TradeBook(csv, quote=lambda t: {"price": 1.0} if t != "ZZZ.F" else None,
                      isin=lambda code: None)
     c = TestClient(create_app(eng, web_dir=web, trade_book=book), base_url="http://127.0.0.1")
     return c, eng, csv, calls, rec
@@ -53,7 +53,7 @@ def etag(c):
 def test_get_lists_rows_ids_and_the_etag(env):
     c, _, csv, _, _ = env
     body = c.get("/api/trades").json()
-    assert len(body["rows"]) == 15 and body["example"] is True and body["error"] is None
+    assert len(body["rows"]) == 15 and body["error"] is None
     assert all(len(r["id"]) == 12 for r in body["rows"]) and len(body["etag"]) == 40
 
 
@@ -236,7 +236,7 @@ def test_a_book_is_written_beside_yours_never_into_it(env):
     c, eng, csv, _, _ = env
     mine = csv.read_bytes()
     empty = c.get("/api/trades?book=ANNA").json()
-    assert empty["rows"] == [] and empty["exists"] is False and empty["example"] is False
+    assert empty["rows"] == [] and empty["exists"] is False
     r = c.post("/api/trades?book=anna", json={"etag": empty["etag"], "trade": {
         "ticker": "SAP.DE", "action": "buy", "shares": 2, "pps": 100, "date": "2026-01-02"}})
     assert r.status_code == 200
@@ -267,4 +267,4 @@ def test_the_book_screen_is_trades_on_the_books_file_and_follows_its_writes(env)
     assert any(e["type"] == "screen" and e.get("key") == "BOOK~ANNA" for e in rec.events)   # pushed at the write
     assert "ANNA" in c.get("/api/screens").json()["params"]["BOOK"]
     you = c.get("/api/screen/BOOK/YOU").json()
-    assert len(you["panels"][-1]["rows"]) == 15 and any(q["id"] == "fresh" for q in you["panels"])
+    assert len(you["panels"][-1]["rows"]) == 15                  # BOOK YOU: your own file

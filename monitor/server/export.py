@@ -23,7 +23,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from monitor import config, plugins
-from monitor.portfolio.trades import book_error, has_trades, same_trades
+from monitor.portfolio.trades import book_error, has_trades
 from monitor.server.engine import Engine
 from monitor.server.redact import public_view
 from monitor.server.store import Store
@@ -35,14 +35,11 @@ STATIC_META = '<meta name="im-mode" content="static">'
 
 NOTHING = "NOTHING TO PUBLISH — no input/portfolio.csv"
 EMPTY = "NOTHING TO PUBLISH — input/portfolio.csv has no trades"
-EXAMPLE = ("input/portfolio.csv is still the example portfolio (examples/portfolio.example.csv) — "
-           "put your own trades there before publishing")
 
 
 def refuse_unpublishable(engine: Engine) -> None:
     """RuntimeError(one line) when this export must not run: a settings error (the numbers would use
-    defaults you did not choose), no portfolio, one without trades or one that cannot be read, or the untouched
-    example portfolio."""
+    defaults you did not choose), no portfolio, one without trades or one that cannot be read."""
     config.refresh_settings()
     if config.SETTINGS_ERROR:
         raise RuntimeError(f"{config.SETTINGS_ERROR} — fix it before publishing")
@@ -55,9 +52,6 @@ def refuse_unpublishable(engine: Engine) -> None:
         raise RuntimeError(EMPTY)
     if error := book_error(csv):
         raise RuntimeError(f"{error} — fix it before publishing")
-    example = config.EXAMPLES_DIR / "portfolio.example.csv"
-    if example.exists() and same_trades(csv, example):     # however it was saved; unreadable: the export says why
-        raise RuntimeError(EXAMPLE)
 
 
 def export(out_dir: Path = config.DOCS_DIR, *, engine: Engine | None = None, cached: bool = False,

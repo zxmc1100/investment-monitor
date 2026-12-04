@@ -8,6 +8,10 @@ const XS = Array.from({ length: 400 }, (_, i) => END - (399 - i) * DAY);
 
 test("range starts", () => {
   assert.equal(rangeStart(XS, "1M"), END - 31 * DAY);
+  assert.equal(rangeStart(XS, "1W"), END - 7 * DAY);
+  assert.equal(rangeStart(XS, "3M"), END - 92 * DAY);
+  assert.equal(rangeStart(XS, "1D"), END);                 // the last point: anchored, a day's move
+  assert.equal(sliceFrom(XS, [{ y: XS.map((_, i) => i) }], rangeStart(XS, "1D"), Infinity, true).x.length, 2);
   assert.equal(rangeStart(XS, "YTD"), Date.UTC(2026, 0, 1) / 1000);
   assert.equal(rangeStart(XS, "ALL"), -Infinity);
   assert.equal(rangeStart([], "1M"), -Infinity);
@@ -145,6 +149,19 @@ test("a future series sent from index `at` is padded to the chart's x; one witho
   assert.deepEqual(s[1].y, [null, null, 5, 6, null]);
   assert.deepEqual(s[2].lo, [null, null, null, 1, 2]);
   assert.deepEqual(s[2].hi, [null, null, null, 3, 4]);
+});
+
+test("a closed line after its exit: no money at work, no window return — not its rounded ROI's crumb", () => {
+  const closed = [{ name: "r", y: [10.004, 10.004, 10.004], inv: [100, 100, 100], cash: [110, 110, 110] }];
+  assert.deepEqual(windowRoi(closed, [1, 1, 1])[0].y, [null, null, null]);
+  assert.deepEqual(windowMwr(closed, [1, 1, 1], [0, 1, 2], 0)[0].y.slice(1), [null, null]);
+});
+
+test("a row line sent from its first buy: its twr padded, its money's changes as the dense inv / cash", () => {
+  const [r] = expandAt([{ at: 1, y: [0, 5, 9], twr: [1, 1.05, 1.09], money: [[1, 100, 0], [3, 150, 20]] }], 5);
+  assert.deepEqual(r.twr, [null, 1, 1.05, 1.09, null]);
+  assert.deepEqual(r.inv, [null, 100, 100, 150, 150]);
+  assert.deepEqual(r.cash, [null, 0, 0, 20, 20]);
 });
 
 test("a period slices a band's lo / hi with its x", () => {

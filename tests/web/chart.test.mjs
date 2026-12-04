@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alphaLine, chartSource, nearestLine, plotData, pointTip, spreadLine } from "../../web/app/render/chart.js";
+import { chartSource, nearestLine, nearestMark, plotData, pointTip, spreadLine, tradeTip } from "../../web/app/render/chart.js";
 import { followsLater } from "../../web/app/render/table.js";
 import { rebase } from "../../web/app/ranges.js";
 
@@ -10,7 +10,8 @@ const EQ = { follows: "reg", x: [1, 2, 3], series: [{ name: "BOOK", y: [100, 110
 test("a following block without x shares the panel's x and adds the panel's series after its own", () => {
   assert.deepEqual(chartSource(EQ, 7), { x: [1, 2, 3], series: [{ name: "REC", y: [null, 50, 55] }, { name: "BOOK", y: [100, 110, 121] }], note: null });
   assert.deepEqual(chartSource(EQ, "8"), { x: [5, 6], series: [{ name: "OWN", y: [1, 2] }] });
-  assert.equal(chartSource(EQ, 9), null);
+  assert.deepEqual(chartSource(EQ, 9).series, EQ.series);          // a row without a block: the shared lines alone
+  assert.equal(chartSource({ follows: "t", series_by_key: {} }, 9), null);   // nothing shared: nothing to draw
   const plain = { x: [1, 2], series: [] };
   assert.equal(chartSource(plain, null), plain);
 });
@@ -76,17 +77,24 @@ test("two lines left: the first's lead over the second, a gap where either has n
     { name: "YOU−SPX", y: [0, 3, null, null] });
 });
 
-test("alpha: the first line's steps less β times the second's, summed — β and a constant edge recovered", () => {
-  // b steps up and down; a = 0.8·b + 0.1 % a step, exactly: β 0.80, alpha 0.1 point a step
-  const rb = [0.01, -0.02, 0.015, 0.005, -0.01, 0.02, -0.005, 0.01, -0.015, 0.012, 0.003, -0.008];
-  const level = (r) => r.reduce((l, x) => [...l, l[l.length - 1] * (1 + x)], [1]).map((v) => (v - 1) * 100);
-  const b = { name: "SPX", y: [null, ...level(rb)] };                 // a leading gap: starts where both have a point
-  const a = { name: "YOU", y: [5, ...level(rb.map((x) => 0.8 * x + 0.001))] };
-  const al = alphaLine(a, b);
-  assert.equal(al.name, "ALPHA β0.80");
-  assert.equal(al.y[0], null);
-  assert.equal(al.y[1], 0);
-  assert.ok(Math.abs(al.y[al.y.length - 1] - rb.length * 0.1) < 1e-9);   // 12 steps × 0.1 point
-  assert.equal(alphaLine({ name: "A", y: [1, 2, 3] }, { name: "B", y: [1, 2, 3] }), null);   // under 10 steps
-  assert.equal(alphaLine(a, { name: "FLAT", y: a.y.map(() => 0) }), null);                  // no variance: no β
+
+test("a trade marker within reach takes the tip — the nearest; none that near: the cursor's own point", () => {
+  const toPos = (i) => i * 3;                              // 3 px a day
+  assert.equal(nearestMark([10, 20], toPos, 35, 8), 10);   // 5 px off the first
+  assert.equal(nearestMark([10, 20], toPos, 52, 24), 20);  // a finger's reach: the nearer of two
+  assert.equal(nearestMark([10, 20], toPos, 45, 8), null);
+  assert.equal(nearestMark([-1], toPos, 0, 8), null);      // a marker outside the window shown
+});
+
+test("a trade's tip: the trade, the holding before → after, a sale's gain over the cost it sold", () => {
+  assert.deepEqual(tradeTip({ side: "SELL", shares: 2, amount: 250, pps: 125, held: [6, 4], avg: [100, 110], gain: 50 }), [
+    "SELL 2.0000 @ 125.00 = €250.00", "HELD 6.0000 → 4.0000", "AVG COST 100.00 → 110.00 (+10.0%)", "GAIN +€50.00 (+25.0%)"]);
+  assert.equal(tradeTip({ side: "BUY", shares: 1, amount: 100, pps: 100, held: [0, 1], avg: [null, 100] }, 112).at(-1),
+    "SINCE +12.0% · NOW 112.00");                          // the price since the trade
+});
+
+test("an x sent as whole days comes back as epoch seconds", () => {
+  assert.deepEqual(chartSource({ xd: [20000, 1, 3], series: [] }, null).x, [20000 * 86400, 20001 * 86400, 20004 * 86400]);
+  const plain = { x: [5], series: [] };
+  assert.equal(chartSource(plain, null), plain);          // epochs: the panel itself
 });

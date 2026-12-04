@@ -105,7 +105,7 @@ def key_rows(top: int) -> list:
         ("< > · Shift+← →", "sort by previous / next column"),
         ("s · Shift+↑ ↓", "flip the sort · ascending / descending"),
         ("[ ] · { }", "a chart's range · its horizon (the focused chart, else the first that has them)"),
-        ("p · Alt+P", "POSITIONS' period: DAY · 1W · 1M · YTD — which % and € pair it shows (or its title's chips)"),
+        ("p · Alt+P", "POSITIONS' period: 1D · 1W · 1M · 3M · 6M · YTD · 1Y · ALL — which % and € pair it shows (or its title's chips)"),
         (
             "m · Alt+R M T",
             "the ROI chart's view — ROI: the gain over every euro in it (default) · MWR: money-weighted (Modified "
@@ -1744,7 +1744,8 @@ class App:
         """A legend line hidden from its chart, or shown again; a benchmark on every chart (app.js toggleLine)."""
         legend = (self.plots.get(pid) or {}).get("model", {}).get("legend", [])
         k = "bench" if any(s.get("name") == name and s.get("role") == "bench" for s in legend) else f"{self.id}:{pid}"
-        self.hidden[k] = self.hidden.get(k, set()) ^ {name}
+        as_ = next((s.get("toggle") for s in legend if s.get("name") == name and s.get("toggle")), name)  # PORT's row line
+        self.hidden[k] = self.hidden.get(k, set()) ^ {as_}
         self.legend_at[pid] = name
 
     def legend_names(self, pid: str) -> list:
@@ -1764,6 +1765,20 @@ class App:
     def set_range(self, pid: str, r: str) -> None:
         self.ranges[pid] = r
         self.cross.pop(pid, None)
+        self.link_period(pid, r)
+
+    def link_period(self, src: str, name) -> None:
+        """app.js linkPeriod: a period chosen on one chooser (POSITIONS' chips, a chart's ranges) moves every other on
+        the screen that offers it; a dragged period stays its chart's own."""
+        if not isinstance(name, str):
+            return
+        for q in self.panels():
+            if q["id"] == src:
+                continue
+            if name in (q.get("ranges") or []) and self.ranges.get(q["id"]) != name:
+                self.set_range(q["id"], name)
+            elif name in (q.get("picks") or []) and self.pick_of(q) != name:
+                self.set_pick(q["id"], name)
 
     def range_cycle(self, d: int) -> None:
         p = self.chart_target("ranges")
@@ -1805,7 +1820,9 @@ class App:
             self.cross.pop(pid, None)
 
     def pick_of(self, p: dict):
-        return self.table_state(p).get("pick") or p.get("pick")
+        """The panel's chosen chip; one it no longer offers (PORT's book lost PRICE) gives way to its default."""
+        k = self.table_state(p).get("pick")
+        return k if k in (p.get("picks") or []) else p.get("pick")
 
     def set_pick(self, pid: str, k: str) -> None:
         p = self.panel(pid)
@@ -1813,9 +1830,10 @@ class App:
         st["sort"] = [P.pick_sort(p.get("cols") or [], st["sort"][0], self.pick_of(p), k), st["sort"][1]]
         st["pick"] = k
         self.gen += 1  # another view draws other data under the same id: no kept chart of the old one
+        self.link_period(pid, k)
 
     def pick_cycle(self) -> None:
-        """The focused table's period (POSITIONS: DAY 1W 1M YTD), else the first table's that has periods."""
+        """The focused table's period (POSITIONS: 1D 1W … ALL), else the first table's that has periods."""
         tables = [p for p in self.panels() if p.get("picks")]
         p = next((q for q in tables if q["id"] == self.focus), tables[0] if tables else None)
         if p is None:

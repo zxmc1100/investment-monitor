@@ -20,7 +20,7 @@ def test_gitignore_keeps_your_data_out_and_the_examples_in():
     for path in ("input/portfolio.csv", "input/settings.toml", "local/buffer/x.json", "CLAUDE.md",
                  "docs/superpowers/specs/x.md", "private/monitor_private/plugin.py", "private/data/x.json"):
         assert _ignored(path), path
-    for path in ("examples/portfolio.example.csv", "examples/settings.example.toml", "monitor/plugins.py"):
+    for path in ("examples/settings.example.toml", "tests/fixtures/portfolio_example.csv", "monitor/plugins.py"):
         assert not _ignored(path), path
 
 

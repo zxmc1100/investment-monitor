@@ -1,5 +1,5 @@
-"""`python -m monitor init`: input/ from the examples, only where a file is missing —
-it never overwrites, and says what it did."""
+"""`python -m monitor init`: input/ — an empty portfolio.csv (a download starts blank) and the settings template —
+only where a file is missing; it never overwrites, and says what it did."""
 import shutil
 from pathlib import Path
 
@@ -9,15 +9,17 @@ from monitor import init as I
 from monitor.__main__ import main
 
 EX = Path(__file__).resolve().parent.parent / "examples"
-FILES = {"portfolio.csv": "portfolio.example.csv", "interest.csv": "interest.example.csv",
-         "settings.toml": "settings.example.toml"}
 
 
-def test_creates_input_from_the_examples(tmp_path):
+def test_creates_an_empty_book_and_the_settings_and_no_data(tmp_path):
+    from monitor.portfolio.trades import HEADER, has_trades
     inp = tmp_path / "input"
     lines = I.init(inp, EX)
-    for dest, src in FILES.items():
-        assert (inp / dest).read_text(encoding="utf-8") == (EX / src).read_text(encoding="utf-8")
+    assert (inp / "portfolio.csv").read_text(encoding="utf-8") == HEADER + "\n" and not has_trades(inp / "portfolio.csv")
+    assert (inp / "settings.toml").read_text(encoding="utf-8") == (EX / "settings.example.toml").read_text(encoding="utf-8")
+    assert sorted(p.name for p in inp.iterdir()) == ["portfolio.csv", "settings.toml"]
+    assert not list(EX.glob("*.csv"))                                    # no trades ship: a download is blank
+    for dest in ("portfolio.csv", "settings.toml"):
         assert any(f"created input/{dest}" in line for line in lines), lines
     assert any(line.startswith("next: start the terminal (start-mac.command / start-windows.bat")
                for line in lines), lines
@@ -30,7 +32,7 @@ def test_never_overwrites_and_fills_only_the_gaps(tmp_path):
     lines = I.init(inp, EX)
     assert (inp / "portfolio.csv").read_text(encoding="utf-8") == "my trades\n"
     assert any("kept input/portfolio.csv" in line for line in lines)
-    assert (inp / "interest.csv").exists() and (inp / "settings.toml").exists()
+    assert (inp / "settings.toml").exists()
     (inp / "settings.toml").write_text("order_fee_eur = 2\n", encoding="utf-8")
     again = I.init(inp, EX)
     assert (inp / "settings.toml").read_text(encoding="utf-8") == "order_fee_eur = 2\n"

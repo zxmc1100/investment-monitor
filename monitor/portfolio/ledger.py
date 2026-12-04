@@ -168,11 +168,7 @@ def read_table(text: str, name: str = "portfolio.csv") -> tuple[list[str], list[
 
 
 def _book(name: str, rows: list, comma: bool) -> dict:
-    holdings: dict[str, dict] = {}
-    realized: dict[str, dict] = {}
-    lots: dict[str, deque] = {}            # ticker -> deque of [shares, EUR cost per share]
     transactions = []
-    sales = []
 
     def num(text):
         return _number(text, comma)
@@ -191,7 +187,21 @@ def _book(name: str, rows: list, comma: bool) -> dict:
             "date": date, "ticker": ticker, "action": action,
             "shares": shares, "price": price, "pps": pps,
         })
+    return {**fifo(transactions), "transactions": transactions}
 
+
+def fifo(transactions: list[dict]) -> dict:
+    """The FIFO walk over trades in file order (Trade Republic's cost basis): every line's holding (shares, the average
+    cost of the lots held at each buy's exact Price), realized P&L, the open lots and every sale's gain — and `steps`,
+    one per trade: the line's shares and average cost after it and, a sale, its gain (the price charts' trade tips)."""
+    holdings: dict[str, dict] = {}
+    realized: dict[str, dict] = {}
+    lots: dict[str, deque] = {}            # ticker -> deque of [shares, EUR cost per share]
+    sales = []
+    steps = []
+    for t in transactions:
+        date, ticker, action, shares, price, pps = (t[k] for k in ("date", "ticker", "action", "shares", "price", "pps"))
+        gain = None
         if action in ADDS:
             if ticker not in holdings:
                 holdings[ticker] = {
@@ -226,7 +236,8 @@ def _book(name: str, rows: list, comma: bool) -> dict:
             r["pnl_eur"]     += price - cost_sold
             r["shares_sold"] += shares
             r["proceeds"]    += price
-            sales.append({"date": date, "ticker": ticker, "pnl": price - cost_sold})
+            gain = price - cost_sold
+            sales.append({"date": date, "ticker": ticker, "pnl": gain})
 
             if ticker in holdings:
                 h = holdings[ticker]
@@ -237,14 +248,16 @@ def _book(name: str, rows: list, comma: bool) -> dict:
                     lots.pop(ticker, None)
                 else:
                     h["avg_cost"] = _lot_cost(lots[ticker]) / h["shares"]
+        h = holdings.get(ticker)
+        steps.append({"held": h["shares"] if h else 0.0, "avg": h["avg_cost"] if h else None, "gain": gain})
 
     return {
         "holdings": holdings,
         "realized": realized,
-        "transactions": transactions,
         # the open FIFO lots (oldest first) and every sale's gain — what switching to a portfolio would realize
         "lots": {t: [list(lot) for lot in q] for t, q in lots.items() if q},
         "sales": sales,
+        "steps": steps,
     }
 
 

@@ -18,7 +18,7 @@ from monitor import config
 from monitor.portfolio import riskmodel, snapshot, whatif
 from monitor.portfolio.meta import PORTFOLIO_ETFS
 from monitor.screens.base import Ctx, Screen
-from monitor.screens.common import PRIV, PUB, epoch, kpi, num, thin_index, two_priced
+from monitor.screens.common import PRIV, PUB, RANGES, epoch, kpi, num, thin_index, two_priced
 from monitor.screens.identity import identify
 
 DEPS = ("monitor.screens.opt", "monitor.screens.common", "monitor.screens.base",
@@ -259,7 +259,7 @@ def _followed(w: dict) -> dict:
     question at a time, measured like PORT's ROI chart: any window by the ROI formula (`inv`, each line's `cash`)."""
     base = {"id": "whatif", "n": 5, "title": "WHAT IF → {key}", "type": "chart", "span": 5, "vis": PUB,
             "yfmt": "pct+", "legend": "rank", "follows": "portfolios", "x": [], "series": [], "series_by_key": {},
-            "ranges": ["1M", "6M", "YTD", "1Y", "ALL"], "range": "ALL"}
+            "ranges": RANGES, "range": "ALL"}
     if "error" in w or "past_cash" not in w:          # a what-if kept from before this view: nothing to draw yet
         return {**base, "context": {"text": f"WHAT-IF UNAVAILABLE — {w.get('error', 'RECOMPUTING')}", "vis": PUB}}
     idx = thin_index(w["you"].index)

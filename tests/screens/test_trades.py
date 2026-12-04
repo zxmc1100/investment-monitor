@@ -12,7 +12,7 @@ from monitor.screens import SCREENS
 from monitor.screens import trades as TR
 from monitor.screens.base import Ctx
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "portfolio.example.csv"
+EXAMPLE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "portfolio_example.csv"    # invented trades: a test fixture only
 HEAD = "Date,Ticker,Action,Shares,Price,PricePerShare"
 
 
@@ -44,13 +44,10 @@ def test_the_screen_is_private_key_6_inline_and_needs_no_portfolio():
                                                       "ALRT": 5, "TRADES": 6, "BOOKS": 7, "BOOK": None}
 
 
-def test_the_example_shows_the_start_fresh_banner_the_form_the_paste_box_and_every_trade(ctx):
+def test_the_form_the_paste_box_and_every_trade_with_no_banner(ctx):
     p = build(ctx)
     assert p["screen"] == "TRADES" and p["etag"] and p["error"] is None
-    assert [q["id"] for q in p["panels"]] == ["fresh", "add", "paste", "txns"]
-    fresh = panel(p, "fresh")
-    assert fresh["type"] == "banner" and fresh["text"] == "EXAMPLE PORTFOLIO — START FRESH clears it"
-    assert fresh["run"] == "START FRESH" and fresh["button"] == "START FRESH"
+    assert [q["id"] for q in p["panels"]] == ["add", "paste", "txns"]                 # no example banner: none ships
     add = panel(p, "add")
     assert add["type"] == "form" and add["form"] == "trade"
     assert [f["k"] for f in add["fields"]] == ["ticker", "action", "shares", "pps", "total", "date", "fee"]

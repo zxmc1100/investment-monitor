@@ -19,7 +19,7 @@ DOCS_DIR = REPO_ROOT / "docs"
 WEB_DIR = REPO_ROOT / "web"
 PORTFOLIO_CSV = INPUT_DIR / "portfolio.csv"
 EQUITY_LOG = LOCAL_DIR / "equity_log.csv"
-EXAMPLES_DIR = REPO_ROOT / "examples"    # the invented starter files `python -m monitor init` copies
+EXAMPLES_DIR = REPO_ROOT / "examples"    # the settings template `python -m monitor init` copies, the file format
 _EXPLICIT_SETTINGS = Path(os.environ["MONITOR_SETTINGS"]) if os.environ.get("MONITOR_SETTINGS") else None
 SETTINGS_FILE = _EXPLICIT_SETTINGS or INPUT_DIR / "settings.toml"
 

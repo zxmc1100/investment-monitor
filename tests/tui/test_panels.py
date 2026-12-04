@@ -333,6 +333,20 @@ def test_a_future_alone_rests_its_legend_at_the_horizons_end(app):
     assert len(m["x"]) == 7 and m["rest"] == 6 and m["legend"][0]["name"] == "ALT"
 
 
+def test_a_price_follows_its_rows_average_cost_as_a_dashed_level(app):
+    """A price chart following a table (as SEC's PRICE would for a row): the row's own `pnl_base` drawn as a dashed AVG COST level (chart.js does the same),
+    read in the tip and on the right axis as P&L %."""
+    p = {"id": "pv", "type": "chart", "follows": "positions", "yfmt": "num", "series_by_key": {k: {
+         "x": [1_700_000_000 + i * 86_400 for i in range(5)], "pnl_base": 101.5,
+         "series": [{"name": "PRICE", "role": "primary", "kind": "line", "y": [100.0, 102, 101, 103, 104]}]}
+         for k in ("ACME.DE", "GLOBEX.F")}}
+    app.table_state(app.panel("positions"))["cursor"] = "ACME.DE"
+    m = P.chart_model(p, app)
+    lvl = next(s for s in m["series"] if s["name"] == "AVG COST")
+    assert m["base"] == 101.5 and lvl["dash"] and lvl["nolegend"] and lvl["y"] == [101.5] * 5
+    assert [s["name"] for s in m["lines"]] == ["PRICE"]                     # the tip reads the price
+
+
 def test_a_scatter_names_its_axes():
     """The frontier's axis names: x on its own row under the ticks, y in the plot's top-left corner."""
     s = [{"name": "F", "kind": "line", "role": "frontier", "x": [10.0, 30.0], "y": [8.0, 16.0]}]

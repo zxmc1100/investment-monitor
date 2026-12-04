@@ -9,8 +9,8 @@ so it imports nothing outside the standard library and parses on old Pythons (to
 3. requirements.txt installed into it when a requirement is missing there, or when the file changed since
    the last install made here (its hash is kept in .venv/.monitor-requirements). A venv that already has
    everything and no hash (a developer's own) is used as it is — nothing is installed or written into it.
-4. `<venv python> -m monitor init` — input/ from examples/ wherever a file is missing (shown only when it
-   created something).
+4. `<venv python> -m monitor init` — input/ (an empty portfolio.csv, settings from examples/) wherever a file is
+   missing (shown only when it created something).
 5. `<venv python> -m monitor serve [your args]` (it opens the browser) replaces this process, with
    PYTHONUTF8=1. On Windows it runs as a child this process waits for (os.exec* misbehaves in a console)."""
 import hashlib

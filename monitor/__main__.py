@@ -3,7 +3,7 @@ plus a local add-on's commands (monitor.plugins). `--help` lists them."""
 import sys
 
 HEAD = "python -m monitor <command> [args]      (e.g. python -m monitor init)"
-CORE = {"init": "create input/ from examples/ (portfolio, interest, settings; never overwrites)",
+CORE = {"init": "create input/: an empty portfolio.csv, settings.toml from examples/ (never overwrites)",
         "serve": "terminal server on http://localhost:8000 (auto-reload)",
         "export": "public static snapshot → docs/",
         "tui": "the terminal in your terminal, with vim keys (starts the server if none runs)",

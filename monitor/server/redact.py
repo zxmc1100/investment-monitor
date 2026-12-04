@@ -141,16 +141,19 @@ def _chart(p: dict, out: dict) -> dict | None:
                     b["hide"] = list(hide)
             if b:
                 by[k] = b
-        if not by:
+        if not by and not p.get("series"):
             return None
-        out["series_by_key"] = by
+        if by:
+            out["series_by_key"] = by
+        else:                                        # every row private, the shared lines public (PORT's ROI chart):
+            out.pop("follows", None)                 # the plain chart
         x = p.get("x")                               # the x and series every key shares
         if isinstance(x, list) and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in x):
             out["x"] = list(x)
             shared = _nodes(p.get("series"))
             if shared:
                 out["series"] = shared
-        return out
+        return out if by or "series" in out else None
     block = _series_block(p)
     if not block:                                    # no data yet: kept only when its header explains why
         return out if "context" in out else None    # (e.g. a live track before its first sessions)
