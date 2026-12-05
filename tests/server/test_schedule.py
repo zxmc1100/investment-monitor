@@ -198,3 +198,42 @@ def test_the_schedule_follows_a_forced_build_queued_behind_an_unforced_reload(tm
     assert sch.tick() == [] and not path.exists()             # the build has not run yet
     run.all[1].state, run.all[1].error = "failed", "BuildFailed: ValueError: universe empty"
     assert sch.tick() == [] and path.exists()                 # settled on the build's own outcome
+
+
+def test_a_daily_screen_is_rebuilt_once_a_day_by_its_built_clock(tmp_path, monkeypatch):
+    """`daily`: due whenever its last build (`built`, not the input `stamp`) predates today — an input edited today
+    never counts as today's build; never built: waits for its first BUILD, as a monthly screen does."""
+    eng, _, now, art = _setup(tmp_path, monkeypatch, built=datetime(2026, 11, 2, 22, 0))
+    scr = eng.screens["MODEL"]
+    eng.screens["MODEL"] = dataclasses.replace(scr, monthly=False, daily=True,
+                                               built=lambda ctx: art.stat().st_mtime if art.exists() else None,
+                                               stamp=lambda ctx: datetime(2026, 11, 3, 8, 0).timestamp())
+    eng.runner = run = FakeRunner()
+    sch = BuildSchedule(eng, tmp_path / "schedule.json", clock=lambda: now[0])
+    now[0] = NOW[0] = datetime(2026, 11, 3, 9, 0)
+    assert sch.tick() == ["MODEL"]                            # built yesterday; today's input edit is no build
+    run.all[-1].state = "done"
+    os.utime(art, (now[0].timestamp(), now[0].timestamp()))
+    assert sch.tick() == []                                   # built today
+    now[0] = NOW[0] = datetime(2026, 11, 4, 9, 0)
+    assert sch.tick() == ["MODEL"] and len(run.all) == 2      # the next day: again
+    art.unlink()
+    run.all[-1].state = "done"
+    now[0] = NOW[0] = datetime(2026, 11, 5, 9, 0)
+    assert sch.tick() == []                                   # never built: its first BUILD is yours
+
+
+def test_the_server_runs_the_schedule_for_a_daily_screen(tmp_path, monkeypatch):
+    import warnings
+    warnings.filterwarnings("ignore", message="Using `httpx` with `starlette.testclient`")
+    from fastapi.testclient import TestClient
+
+    from monitor.server.app import create_app
+    eng, _, _, _ = _setup(tmp_path, monkeypatch, built=None)
+    eng.screens["MODEL"] = dataclasses.replace(eng.screens["MODEL"], monthly=False, daily=True)
+    web = tmp_path / "web"
+    (web / "app").mkdir(parents=True)
+    (web / "index.html").write_text("x", encoding="utf-8")
+    app = create_app(eng, web_dir=web, schedule_file=tmp_path / "schedule.json")
+    with TestClient(app, base_url="http://127.0.0.1"):
+        assert app.state.build_task is not None

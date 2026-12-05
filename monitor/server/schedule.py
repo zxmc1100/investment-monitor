@@ -1,4 +1,7 @@
-"""Month-start rebuilds.
+"""Month-start (and daily) rebuilds.
+
+A `daily` screen is rebuilt like a monthly one whose rebuild day is every day: once a day while a tab is open.
+The clock is the screen's `built` (when its last build finished), else its `stamp`.
 
 While at least one terminal tab holds the event stream open, a screen flagged `monthly` (none in the
 core; a local add-on's, monitor.plugins) whose build output predates this month's rebuild day is
@@ -89,13 +92,14 @@ class BuildSchedule:
 
     def due(self, sid: str, now: datetime) -> bool:
         scr = self.engine.screens[sid]
-        if not (scr.monthly and scr.build_cmd and scr.stamp is not None and scr.status == "live"):
+        clock = scr.built or scr.stamp
+        if not ((scr.monthly or scr.daily) and scr.build_cmd and clock is not None and scr.status == "live"):
             return False
-        built = scr.stamp(self.engine.ctx)
+        built = clock(self.engine.ctx)
         if built is None:                                 # never built: the first build is a REFRESH
             return False
         today = now.date()
-        day = rebuild_day(today)
+        day = today if scr.daily else rebuild_day(today)
         if today < day:
             return False
         if datetime.fromtimestamp(built).date() >= day and (scr.current is None or scr.current(self.engine.ctx)):

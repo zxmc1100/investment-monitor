@@ -200,7 +200,7 @@ def create_app(engine: Engine | None = None, *, web_dir: Path = config.WEB_DIR,
             log.warning("pruning stored parameter screens failed", exc_info=True)
         task = asyncio.create_task(AlertLoop(engine).run()) if alerts is not None else None
         _app.state.alert_task = task
-        monthly = any(s.monthly for s in engine.screens.values())      # rebuilt at each month's start
+        monthly = any(s.monthly or s.daily for s in engine.screens.values())  # rebuilt at each month's start / day
         sched = asyncio.create_task(BuildSchedule(engine, schedule_file).run()) if monthly else None
         _app.state.build_task = sched
         watch = asyncio.create_task(idle.run()) if idle is not None else None

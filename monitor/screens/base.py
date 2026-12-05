@@ -133,6 +133,10 @@ class Screen:
     build_eta: str = ""
     stamp: Callable[[Ctx], float | None] | None = None
     monthly: bool = False               # the server rebuilds it at each month's start (server/schedule.py)
+    daily: bool = False                 # ... or once a day (each day a terminal tab is open)
+    # When its build last finished (epoch s): the schedule's clock. Default: `stamp` — give `built` when the
+    # stamp also counts inputs you edit (an edit today is no build today).
+    built: Callable[[Ctx], float | None] | None = None
     # A monthly screen's build is current once built on or after the rebuild day AND current(ctx) (e.g. its
     # data holds a session of the new period — a holiday can push the first session past the rebuild day)
     current: Callable[[Ctx], bool] | None = None
