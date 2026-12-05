@@ -32,6 +32,7 @@ def script(monkeypatch, answers: dict):
             raise OSError(f"unscripted {url}")
         return answers[url].encode("utf-8")
     monkeypatch.setattr(lstc, "_get", get)
+    monkeypatch.setattr(lstc, "_PREV", {})                 # no yesterday kept from another test
     return asked
 
 
@@ -132,3 +133,23 @@ def test_after_a_short_session_the_last_published_file_counts(monkeypatch):
     got = lstc.day_moves({"DE000A0TEST1"}, datetime(2026, 7, 4, 22, 13, tzinfo=timezone.utc))
     assert got["DE000A0TEST1"]["mid"] == pytest.approx(41.8) and got["DE000A0TEST1"]["prev"] == pytest.approx(40.0)
     assert len(asked) <= 20
+
+
+def test_a_yesterday_file_of_an_older_day_is_no_base(monkeypatch):
+    """On a Saturday L&S's "yesterday" file held Thursday's quotes (seen 2026-12-05): a day % against it would be two
+    days' move. Its quotes must be dated the day before today's, else nobody gets an L&S day."""
+    q = lstc.URL_QUOTES.format
+    script(monkeypatch, {q(day="", slot="120000"): QUOTES, q(day="yesterday", slot="215500"):
+                         '"DE000A0TEST1";"39.9";"40.1";"1";"1";"2026-06-28 21:55:00.000"\n'})
+    assert lstc.day_moves({"DE000A0TEST1"}, datetime(2026, 6, 30, 12, 0, tzinfo=timezone.utc)) is None
+
+
+def test_yesterdays_file_is_downloaded_once_a_day(monkeypatch):
+    q = lstc.URL_QUOTES.format
+    asked = script(monkeypatch, {q(day="", slot="120000"): QUOTES, q(day="", slot="121500"): QUOTES,
+                                 q(day="yesterday", slot="215500"):
+                                 '"DE000A0TEST1";"39.9";"40.1";"1";"1";"2026-06-29 21:55:00.000"\n'})
+    for hm in ((12, 0), (12, 15)):
+        got = lstc.day_moves({"DE000A0TEST1"}, datetime(2026, 6, 30, *hm, tzinfo=timezone.utc))
+        assert got["DE000A0TEST1"]["prev"] == pytest.approx(40.0)
+    assert sum("yesterday" in u for u in asked) == 1         # 8–27 MB a file: once per L&S day, not every refresh

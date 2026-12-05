@@ -18,7 +18,8 @@ Nothing here is about your portfolio: your trades live in `input/` (gitignored),
 Trade Republic routes its orders to Lang & Schwarz Exchange, whose public site lists every stock it quotes (a few
 more than Trade Republic offers). The refresh reads that list (~117 pages), asks L&S's search for each new WKN's
 ISIN and Yahoo for each new ISIN's ticker — paced, cached, resumable (Ctrl-C and run it again); the first run asks
-several thousand questions (an hour or two), later ones only the new listings. A list under 90 % of the one before is
+several thousand questions, a second apart (hours), later ones only the new listings. If L&S refuses (HTTP 403 — it
+blocked a run of ~7,300 quick questions once), the run stops asking, keeps its answers and says so: run it again later. A list under 90 % of the one before is
 refused, so a broken page never shrinks your universe. Run it when you like — the list changes slowly.
 
 What reads them: the security lookup (`WATCH <name>`, a ticker typed on the command bar, `SEC <ticker>` for

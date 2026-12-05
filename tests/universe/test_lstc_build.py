@@ -139,3 +139,19 @@ def test_an_isin_named_ticker_is_asked_again(root):
     assert json.loads((root / "tr_ticker_map.json").read_text(encoding="utf-8"))["US0000BETA01"] == "BETA"
     hits = [{"symbol": "IT0003549422.SG"}, {"symbol": "sl.mi"}]
     assert lstc_build.pick_symbol(hits) == "SL.MI" and lstc_build.pick_symbol(hits[:1]) is None
+
+
+def test_a_refusal_stops_the_questions_and_keeps_the_answers(root):
+    """L&S answering 403 (it blocked a long run once, 2026-12-05): no further question that run — never a hammering —
+    the answers so far kept, the list not replaced, the reason says to come back later."""
+    from urllib.error import HTTPError
+    asked = []
+
+    def isin(w):
+        asked.append(w)
+        if w == "B1TEST":
+            return ISINS[w]
+        raise HTTPError("https://www.ls-tc.de/", 403, "Forbidden", {}, None)
+    got = lstc_build.refresh(root, _list=lambda: LIST, _isin=isin, _search=lambda i: TICKERS.get(i), pace=0)
+    assert asked == ["B1TEST", "C2TEST"] and not got["written"] and "403" in got["reason"] and "later" in got["reason"]
+    assert json.loads((root / "lstc_isins.json").read_text(encoding="utf-8")) == {"B1TEST": "US0000BETA01"}

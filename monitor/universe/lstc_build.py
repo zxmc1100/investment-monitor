@@ -10,8 +10,9 @@ venue Trade Republic routes its orders to; L&S lists a few more stocks than Trad
    its ISIN's country. spread_bps = ask − bid over the mid in one fixed mid-session quote file (yesterday's 14:00
    UTC, when Europe and the US both trade: a refresh in the evening ranks like one at noon), else the list's own
    bid / ask — MKT's liquidity.
-The first run asks a few thousand questions, paced (an hour or two); the caches are saved every 100 asks, so an
-interrupted run resumes. A list under 90 % of the one before is refused: a broken page never shrinks the universe.
+The first run asks several thousand questions, a second apart (hours); the caches are saved every 100 asks, so an
+interrupted run resumes. L&S refusing (HTTP 403 / 429 — it blocked a run of ~7,300 quick questions, 2026-12-05) ends
+the questions for the run: the answers so far are kept, run it again later. A list under 90 % of the one before is refused: a broken page never shrinks the universe.
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pandas as pd
 
@@ -94,16 +96,23 @@ def refresh(root: Path | None = None, *, max_asks: int | None = None, pace: floa
     countries = {i: c for i, c in zip(tr["isin"], tr["country"]) if i and c} if tr is not None else {}
     isins, tickers = _json(root / ISINS), _json(root / TICKERS)
 
+    refused: list[int] = []
+
     def ask(fn, arg):
-        if max_asks is not None and out["asks"] >= max_asks:
+        if refused or (max_asks is not None and out["asks"] >= max_asks):
             return False, None
         out["asks"] += 1
         if out["asks"] % SAVE_EVERY == 0:
             _save(root, isins, tickers)
             log(f"{out['asks']} asks · {out['new_isins']} ISINs · {out['new_tickers']} tickers")
-        time.sleep(0.3 if pace is None else pace)
+        time.sleep(1.0 if pace is None else pace)
         try:
             return True, fn(arg)
+        except HTTPError as e:
+            if e.code in (403, 429):                  # refused: no further question this run
+                refused.append(e.code)
+                log(f"refused (HTTP {e.code}) after {out['asks']} asks — stopping the questions")
+            return False, None
         except Exception:                             # unreachable / throttled: asked again next run
             return False, None
 
@@ -143,8 +152,9 @@ def refresh(root: Path | None = None, *, max_asks: int | None = None, pace: floa
     if not rows:
         out["reason"] = "L&S answered no stocks: the list was not replaced"
     elif unasked > (1 - KEEP) * len(listing):
-        out["reason"] = (f"{unasked} of {len(listing)} stocks still without an answer (capped or throttled): the list "
-                         "was not replaced — run it again, it resumes")
+        why = f"L&S refused (HTTP {refused[0]})" if refused else "capped or throttled"
+        out["reason"] = (f"{unasked} of {len(listing)} stocks still without an answer ({why}): the list was not "
+                         "replaced — run it again" + (" later (hours)" if refused else "") + ", it resumes")
     elif old is not None and len(rows) < KEEP * len(old):
         out["reason"] = f"{len(rows)} stocks, under 90 % of the {len(old)} before: the list was not replaced"
     else:
