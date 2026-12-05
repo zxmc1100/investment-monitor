@@ -212,6 +212,9 @@ def _fmt_cases():
         ("WAIT", "badge"),
         ("N/A", "badge"),
         ("KILL WATCH", "badge"),
+        ("ADD", "badge"),
+        ("TRIM", "badge"),
+        ("HOLD", "badge"),
     ):
         out[f"fmt {v} {s}"] = (("fmt", "fmt", v, s), lambda v=v, s=s: dict(zip(("text", "cls"), F.fmt(v, s))))
     out["date"] = (("fmt", "fmtDate", "2026-09-29T10:00"), lambda: F.fmt_date("2026-09-29T10:00"))
@@ -793,4 +796,5 @@ def test_badge_classes():
     assert F.fmt("PASS", "badge") == ("PASS", "up") and F.fmt("BUY", "badge")[1] == "up"
     assert F.fmt("FAIL", "badge")[1] == "dn" and F.fmt("SELL", "badge")[1] == "dn"
     assert F.fmt("WARN", "badge")[1] == "am" and F.fmt("WAIT", "badge")[1] == "am"
+    assert F.fmt("ADD", "badge")[1] == "up" and F.fmt("TRIM", "badge")[1] == "am" and F.fmt("HOLD", "badge")[1] == "dim"
     assert F.fmt("N/A", "badge")[1] == "dim" and F.fmt("KILL WATCH", "badge")[1] == ""

@@ -9,7 +9,8 @@ from decimal import ROUND_HALF_UP, Decimal
 MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 NUMERIC = {"eur", "eur+", "pct", "pct+", "pct+r", "num", "num+", "int", "bp+", "pp+", "mult", "qty", "px"}
 MARKS = {"H": "●", "W": "★", "HW": "●★"}
-BADGE = {"PASS": "up", "BUY": "up", "FAIL": "dn", "SELL": "dn", "WARN": "am", "WAIT": "am", "N/A": "dim"}
+BADGE = {"PASS": "up", "BUY": "up", "ADD": "up", "FAIL": "dn", "SELL": "dn", "WARN": "am", "WAIT": "am", "TRIM": "am",
+         "N/A": "dim", "HOLD": "dim"}
 DAY = 86400
 
 
