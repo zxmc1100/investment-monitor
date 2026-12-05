@@ -2,7 +2,7 @@
 my names / sectors / events, privacy of the public view, degraded inputs."""
 import json
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -332,5 +332,16 @@ def test_lstc_day_replaces_yahoos_and_ranks_alone(ctx, monkeypatch):
 
 
 def test_without_lstc_the_movers_are_yahoos(ctx):
+    g = panel(build(ctx), "gainers")
+    assert "L&S" not in g["context"]["text"] and len(g["rows"]) == 6
+
+
+@pytest.mark.parametrize("ago", [timedelta(hours=1), timedelta(days=1)])
+def test_old_lstc_rows_never_replace_yahoos_day(ctx, monkeypatch, ago):
+    """L&S's last good answer from an hour ago (it stopped answering, its format changed) or from yesterday is no
+    day move today: the movers stay Yahoo's."""
+    at = (datetime.now() - ago).isoformat(timespec="seconds")
+    monkeypatch.setattr(mkt, "cached_lstc_moves", lambda isins, **k: (
+        {"DE0007030009": {"day": 0.05, "mid": 1.0, "prev": 1.0, "spread_bps": 1.0}}, at, True))
     g = panel(build(ctx), "gainers")
     assert "L&S" not in g["context"]["text"] and len(g["rows"]) == 6

@@ -451,23 +451,19 @@ def test_a_profile_kept_before_funds_and_crypto_were_told_apart_is_asked_again(b
     assert calls == ["CSPX.AS"]                                            # kept 30 days from now
 
 
-def test_cached_lstc_moves_ttl_last_good_and_stored_closes(tmp_path):
+def test_cached_lstc_moves_ttl_and_last_good(tmp_path):
     from datetime import datetime as dt
     calls = []
-    answers = iter([{"DE1": {"day": 0.01, "mid": 10.1, "prev": 10.0, "spread_bps": 5.0}}, None,
-                    {"DE1": {"day": 0.02, "mid": 10.3, "prev": 10.1, "spread_bps": 5.0}}])
+    answers = iter([{"DE1": {"day": 0.01, "mid": 10.1, "prev": 10.0, "spread_bps": 5.0}}, None])
 
-    def fetch(isins, now_utc, fallback_prev):
-        calls.append(fallback_prev)
+    def fetch(isins, now_utc):
+        calls.append(now_utc)
         return next(answers)
     day1 = dt(2026, 6, 30, 14, 0)
     rows, at, stale = BUF.cached_lstc_moves({"DE1"}, ttl_min=15, buffer_dir=tmp_path, now=day1, _fetch=fetch)
-    assert rows["DE1"]["day"] == 0.01 and not stale and calls == [None]          # same day: no stored close passed
+    assert rows["DE1"]["day"] == 0.01 and at == "2026-06-30T14:00:00" and not stale
     assert BUF.cached_lstc_moves({"DE1"}, ttl_min=15, buffer_dir=tmp_path, now=day1, _fetch=fetch)[0] == rows
     assert len(calls) == 1                                                      # within the TTL: no ask
     later = dt(2026, 6, 30, 14, 20)
-    rows, _, stale = BUF.cached_lstc_moves({"DE1"}, ttl_min=15, buffer_dir=tmp_path, now=later, _fetch=fetch)
-    assert rows["DE1"]["day"] == 0.01 and stale                                 # a failed ask keeps the last good
-    day2 = dt(2026, 7, 1, 9, 0)
-    rows, _, stale = BUF.cached_lstc_moves({"DE1"}, ttl_min=15, buffer_dir=tmp_path, now=day2, _fetch=fetch)
-    assert calls[-1] == {"DE1": 10.1} and rows["DE1"]["day"] == 0.02 and not stale   # yesterday's last mids offered
+    rows, at, stale = BUF.cached_lstc_moves({"DE1"}, ttl_min=15, buffer_dir=tmp_path, now=later, _fetch=fetch)
+    assert rows["DE1"]["day"] == 0.01 and at == "2026-06-30T14:00:00" and stale   # the last good, said stale

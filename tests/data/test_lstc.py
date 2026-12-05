@@ -107,8 +107,10 @@ def test_day_moves_none_without_a_side(monkeypatch):
     assert asked == []                                                        # before the open: never asked
 
 
-def test_day_moves_falls_back_to_stored_closes_when_yesterday_has_no_file(monkeypatch):
-    script(monkeypatch, {lstc.URL_QUOTES.format(day="", slot="120000"): QUOTES})
-    got = lstc.day_moves({"DE000A0TEST1"}, datetime(2026, 6, 30, 12, 0, tzinfo=timezone.utc),
-                         fallback_prev={"DE000A0TEST1": 40.0})
-    assert got["DE000A0TEST1"]["day"] == pytest.approx(0.02) and got["DE000A0TEST1"]["prev"] == 40.0
+def test_a_cut_off_answer_is_an_empty_file(monkeypatch):
+    import http.client
+
+    def cut(url, timeout=30):
+        raise (EOFError("truncated gzip") if "120000" in url else http.client.IncompleteRead(b"x"))
+    monkeypatch.setattr(lstc, "_get", cut)
+    assert lstc.quotes("", "120000") == {} and lstc.quotes("", "120500") == {}

@@ -70,7 +70,11 @@ def refresh(root: Path | None = None, *, max_asks: int | None = None, pace: floa
     """Build lstc_universe.csv under `root` (default config.UNIVERSE_DIR). {rows, new_isins, new_tickers, asks,
     written, reason}. Network through _list / _isin / _search (defaults: L&S's list, L&S's search, Yahoo's)."""
     root = Path(root or config.UNIVERSE_DIR)
-    listing = (_list or lstc.stock_list)()
+    out = {"rows": 0, "new_isins": 0, "new_tickers": 0, "asks": 0, "written": False, "reason": ""}
+    try:
+        listing = (_list or lstc.stock_list)()
+    except Exception as e:                            # unreachable, cut off, a page that is no list
+        return {**out, "reason": f"L&S's list unreachable ({type(e).__name__}): the list was not replaced"}
     _isin, _search = _isin or lstc.isin_of, _search or yahoo_ticker
     meta, tr = _csv(root / "universe_meta.csv"), _csv(root / "tr_universe.csv")
     seed_isin = ({w.upper(): i for w, i in zip(meta["local_id"], meta["isin"]) if w and i}
@@ -81,7 +85,6 @@ def refresh(root: Path | None = None, *, max_asks: int | None = None, pace: floa
              **({i: n for i, n in zip(tr["isin"], tr["name"]) if i and n} if tr is not None else {})}
     countries = {i: c for i, c in zip(tr["isin"], tr["country"]) if i and c} if tr is not None else {}
     isins, tickers = _json(root / ISINS), _json(root / TICKERS)
-    out = {"rows": 0, "new_isins": 0, "new_tickers": 0, "asks": 0, "written": False, "reason": ""}
 
     def ask(fn, arg):
         if max_asks is not None and out["asks"] >= max_asks:
@@ -128,8 +131,12 @@ def refresh(root: Path | None = None, *, max_asks: int | None = None, pace: floa
                          "spread_bps": _spread(*quotes[i]) if i in quotes else _spread(r.get("bid"), r.get("ask"))})
     out["rows"] = len(rows)
     old = _csv(root / FILE)
+    unasked = sum(1 for r in listing if str(r["wkn"]).upper() not in isins and str(r["wkn"]).upper() not in seed_isin)
     if not rows:
         out["reason"] = "L&S answered no stocks: the list was not replaced"
+    elif unasked > (1 - KEEP) * len(listing):
+        out["reason"] = (f"{unasked} of {len(listing)} stocks still without an answer (capped or throttled): the list "
+                         "was not replaced — run it again, it resumes")
     elif old is not None and len(rows) < KEEP * len(old):
         out["reason"] = f"{len(rows)} stocks, under 90 % of the {len(old)} before: the list was not replaced"
     else:

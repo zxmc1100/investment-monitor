@@ -40,7 +40,7 @@ def go(root, listing=LIST, **kw):
     def search(i):
         asked["search"].append(i)
         return TICKERS[i]
-    got = lstc_build.refresh(root, _list=lambda: listing, _isin=isin, _search=search, pace=0, **kw)
+    got = lstc_build.refresh(root, _list=listing if callable(listing) else lambda: listing, _isin=isin, _search=search, pace=0, **kw)
     return got, asked
 
 
@@ -78,9 +78,19 @@ def test_an_exited_names_ticker_is_no_seed(root):
     assert "US0000BETA01" in asked["search"]
 
 
-def test_max_asks_caps_the_network(root):
+def test_max_asks_caps_the_network_and_a_partial_first_list_waits(root):
     got, asked = go(root, max_asks=2)
-    assert len(asked["isin"]) + len(asked["search"]) == 2 and got["asks"] == 2 and got["written"]
+    assert len(asked["isin"]) + len(asked["search"]) == 2 and got["asks"] == 2
+    assert not got["written"] and "run it again" in got["reason"] and not (root / "lstc_universe.csv").exists()
+    got, _ = go(root)                                              # resumes from the caches: the whole list
+    assert got["written"]
+
+
+def test_an_unreachable_list_is_a_refusal_not_a_crash(root):
+    def down():
+        raise EOFError("Compressed file ended before the end-of-stream marker was reached")
+    got, _ = go(root, listing=down)
+    assert not got["written"] and "unreachable" in got["reason"]
 
 
 def test_a_shrunken_list_is_refused(root):
@@ -101,7 +111,7 @@ def test_a_failed_ask_is_not_cached(root):
         raise OSError("down")
     got = lstc_build.refresh(root, _list=lambda: LIST, _isin=isin, _search=lambda i: None, pace=0)
     assert "B1TEST" not in json.loads((root / "lstc_isins.json").read_text(encoding="utf-8"))
-    assert got["written"]                                                          # the seeded name alone
+    assert not got["written"] and "run it again" in got["reason"]                # search down: never a stub list
 
 
 def test_lookup_reads_the_lstc_list(root):

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import gzip
 import html
+import http.client
 import json
 import re
 import time
@@ -123,7 +124,7 @@ def quotes(day: str, at: str) -> dict[str, tuple[float, float]]:
     """One quote file (`day` "" = today, "yesterday"); an unpublished or unreachable one is empty. Network."""
     try:
         return parse_quotes(_get(URL_QUOTES.format(day=day, slot=at)).decode("utf-8", "replace"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, EOFError, http.client.HTTPException):       # EOFError: a truncated gzip
         return {}
 
 
@@ -139,17 +140,16 @@ def _newest(day: str, start: str, back: int) -> dict:
     return {}
 
 
-def day_moves(isins: set[str], now_utc: datetime, fallback_prev: dict[str, float] | None = None) -> dict | None:
+def day_moves(isins: set[str], now_utc: datetime) -> dict | None:
     """{isin: {day, mid, prev, spread_bps}} for `isins`: the newest published quote today against yesterday's last.
-    `fallback_prev` ({isin: mid}, the last mids of an earlier day the caller kept) stands in when yesterday has no
-    file (a holiday; L&S serves only today's and yesterday's). None before the day's first slot or when either side
-    has nothing (then nobody gets a day move). Network."""
+    None before the day's first slot or when either side has nothing — a day after one L&S was shut (its
+    "yesterday" file empty) included: then nobody gets a day move, never one against an older base. Network."""
     if now_utc.strftime("%H%M%S") < FIRST:
         return None
     now = _newest("", slot(now_utc), TODAY_BACK)
     if not now:
         return None
-    then = {i: (b + a) / 2 for i, (b, a) in _newest("yesterday", LAST, YESTERDAY_BACK).items()} or fallback_prev
+    then = {i: (b + a) / 2 for i, (b, a) in _newest("yesterday", LAST, YESTERDAY_BACK).items()}
     if not then:
         return None
     out = {}

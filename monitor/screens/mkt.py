@@ -105,6 +105,9 @@ def compute(tier: str, ctx: Ctx) -> dict:
         isin_of = lookup.isins(liquid)
         ls, ls_at, _ = (cached_lstc_moves(set(isin_of.values()), ttl_min=config.MOVERS_TTL_MIN,
                                           buffer_dir=ctx.buffer_dir) if isin_of else ({}, None, False))
+        # L&S's day only while it is today's and fresh (two asks' time): stopped or changed, Yahoo's day again
+        if not ls_at or ls_at[:10] != date.today().isoformat() or age_s(ls_at) >= 2 * config.MOVERS_TTL_MIN * 60:
+            ls = {}
         movers, ls_n = _with_lstc(movers, isin_of, ls)
         name_moves = cached_movers(names, ttl_min=config.MOVERS_TTL_MIN, buffer_dir=ctx.buffer_dir)[0] if names else {}
         positions = snapshot.quote_tier(book, force=False, buffer_dir=ctx.buffer_dir)["positions"] if held else []
