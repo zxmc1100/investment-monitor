@@ -17,7 +17,8 @@ import pandas as pd
 
 from monitor import config
 from monitor.alerts import watchlist
-from monitor.data.buffer import age_s, cached_events, cached_movers, cached_price_history, cached_quotes
+from monitor.data.buffer import (age_s, cached_events, cached_lstc_moves, cached_movers, cached_price_history,
+                                 cached_quotes)
 from monitor.data.instruments import BOARD, BOARD_TICKERS, FX_PAIRS, SECTOR_PROXIES, YIELDS
 from monitor.portfolio import snapshot
 from monitor.portfolio.meta import exposure_breakdown
@@ -101,6 +102,10 @@ def compute(tier: str, ctx: Ctx) -> dict:
         liquid = lookup.liquid(config.LIQUID_N)
         movers, movers_at, movers_stale = cached_movers(liquid, ttl_min=config.MOVERS_TTL_MIN,
                                                         buffer_dir=ctx.buffer_dir)
+        isin_of = lookup.isins(liquid)
+        ls, ls_at, _ = (cached_lstc_moves(set(isin_of.values()), ttl_min=config.MOVERS_TTL_MIN,
+                                          buffer_dir=ctx.buffer_dir) if isin_of else ({}, None, False))
+        movers, ls_n = _with_lstc(movers, isin_of, ls)
         name_moves = cached_movers(names, ttl_min=config.MOVERS_TTL_MIN, buffer_dir=ctx.buffer_dir)[0] if names else {}
         positions = snapshot.quote_tier(book, force=False, buffer_dir=ctx.buffer_dir)["positions"] if held else []
         stale = {**board_stale, **snapshot.old_bars(mine), **mine_stale,
@@ -108,6 +113,7 @@ def compute(tier: str, ctx: Ctx) -> dict:
                  **{t: None for t in names if mine.get(t) is None}}
         return {"board": board, "mine": mine, "stale": stale, "liquid_n": len(liquid),
                 "movers": movers, "movers_at": movers_at, "movers_stale": movers_stale,
+                "ls_at": ls_at if ls_n else None,
                 "info": lookup.infos(set(movers) | {w["ticker"] for w in watched}),
                 "name_moves": name_moves, "positions": positions, "held": held, "watched": watched,
                 "ident": identify(held, buffer_dir=ctx.buffer_dir, need=("name", "sector"), names=wnames),
@@ -209,6 +215,20 @@ def _short_sector(label: str) -> str:
     return SHORT_YAHOO.get(label) or SHORT.get(label, label)
 
 
+def _with_lstc(movers: dict, isin_of: dict, ls: dict) -> tuple[dict, int]:
+    """The movers with Lang & Schwarz's day (Trade Republic's venue, in EUR, evenings and weekends too) for every liquid
+    name it quotes. When it quotes any, the others leave the day lists (day None): GAINERS / LOSERS rank one basis,
+    never L&S's EUR day beside Yahoo's home-currency one. 5D, VOL× and the bar stay Yahoo's."""
+    hit = {t: ls[i] for t, i in isin_of.items() if i in ls}
+    if not hit:
+        return movers, 0
+    out = {t: {**r, "day": None} for t, r in movers.items()}
+    today = date.today().isoformat()
+    for t, m in hit.items():
+        out[t] = {**(movers.get(t) or {"d5": None, "volx": None, "bar": today}), "day": m["day"] * 100, "src": "L&S"}
+    return out, len(hit)
+
+
 def _mover_rows(q: dict) -> tuple[list[dict], str | None]:
     """Rows on a current bar (a line whose last bar is > 4 days behind the newest is dead, not moving)."""
     movers = q["movers"]
@@ -241,7 +261,13 @@ def _movers_ctx(q: dict, newest: str | None) -> str:
 
 def _movers(q: dict) -> list[dict]:
     rows, newest = _mover_rows(q)
-    ctx = {"text": _movers_ctx(q, newest), "vis": PUB}
+    text = _movers_ctx(q, newest)
+    if q.get("ls_at") and newest is not None:
+        try:
+            text += f" · DAY L&S {datetime.fromisoformat(q['ls_at']).strftime('%H:%M')}"
+        except (TypeError, ValueError):
+            text += " · DAY L&S"
+    ctx = {"text": text, "vis": PUB}
     by_day = sorted((r for r in rows if r["day"] is not None), key=lambda r: (-r["day"], r["tkr"]))
     spikes = sorted((r for r in rows if r["volx"] is not None), key=lambda r: (-r["volx"], r["tkr"]))
     base = {"type": "table", "span": 4, "vis": PUB, "key": "tkr", "cols": MOVER_COLS, "fit": True, "grow": True,

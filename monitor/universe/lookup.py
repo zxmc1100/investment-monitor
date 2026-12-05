@@ -152,6 +152,13 @@ def info(ticker: str, root: Path | None = None) -> dict | None:
     return _out(next(hit.itertuples())) if len(hit) else None
 
 
+def isins(tickers, root: Path | None = None) -> dict[str, str]:
+    """{ticker: ISIN} for the live universe tickers among `tickers`."""
+    df = load_universe(root)
+    hit = df[df["live"] & df["ticker"].isin(set(tickers))]
+    return dict(zip(hit["ticker"], hit["isin"]))
+
+
 def infos(tickers, root: Path | None = None) -> dict[str, dict]:
     """{ticker: {name, sector}} for the live universe tickers among `tickers` (one pass)."""
     df = load_universe(root)

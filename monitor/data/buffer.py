@@ -14,7 +14,7 @@ import hashlib
 import json
 import math
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -312,6 +312,34 @@ def _read_json(path: Path) -> dict:
     except Exception:
         raw = {}
     return raw if isinstance(raw, dict) else {}
+
+
+def cached_lstc_moves(isins, ttl_min: float = 15, buffer_dir: Path | None = None, now: datetime | None = None,
+                      _fetch=None):
+    """Lang & Schwarz's day moves {isin: {day, mid, prev, spread_bps}} (monitor.data.lstc.day_moves) for `isins`,
+    asked at most every `ttl_min` — also after a failure; a failed or empty answer keeps the last good rows. The mids
+    of the day's last good answer are kept: on a later day they are offered as the closes when L&S's "yesterday" file
+    is empty (a holiday). Returns (rows, as_of, stale) like cached_movers."""
+    from monitor.data import lstc
+    isins = set(isins)
+    if not isins:
+        return {}, None, False
+    path = _dir(buffer_dir) / "lstc_moves.json"
+    buf = _read_json(path)
+    rows, at, tried, last = buf.get("rows") or {}, buf.get("at"), buf.get("tried"), buf.get("last") or {}
+    now = now or datetime.now()
+    if age_s(tried, now) >= ttl_min * 60:
+        prior = last.get("mids") if str(last.get("day") or "") < now.date().isoformat() and last.get("mids") else None
+        try:
+            fresh = (_fetch or lstc.day_moves)(isins, now.astimezone(timezone.utc), fallback_prev=prior) or {}
+        except Exception:
+            fresh = {}
+        tried = now.isoformat(timespec="seconds")
+        if fresh:
+            rows, at = fresh, tried
+            last = {"day": now.date().isoformat(), "mids": {i: r["mid"] for i, r in fresh.items()}}
+        _write_json_atomic(path, {"rows": rows, "at": at, "tried": tried, "last": last})
+    return {i: r for i, r in rows.items() if i in isins}, at, at != tried
 
 
 def cached_movers(tickers, ttl_min: float = 15, buffer_dir: Path | None = None, _fetch=None):

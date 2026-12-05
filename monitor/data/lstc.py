@@ -139,21 +139,23 @@ def _newest(day: str, start: str, back: int) -> dict:
     return {}
 
 
-def day_moves(isins: set[str], now_utc: datetime) -> dict[str, dict] | None:
+def day_moves(isins: set[str], now_utc: datetime, fallback_prev: dict[str, float] | None = None) -> dict | None:
     """{isin: {day, mid, prev, spread_bps}} for `isins`: the newest published quote today against yesterday's last.
-    None before the day's first slot or when either side has no file (then nobody gets a day move). Network."""
+    `fallback_prev` ({isin: mid}, the last mids of an earlier day the caller kept) stands in when yesterday has no
+    file (a holiday; L&S serves only today's and yesterday's). None before the day's first slot or when either side
+    has nothing (then nobody gets a day move). Network."""
     if now_utc.strftime("%H%M%S") < FIRST:
         return None
     now = _newest("", slot(now_utc), TODAY_BACK)
     if not now:
         return None
-    then = _newest("yesterday", LAST, YESTERDAY_BACK)
+    then = {i: (b + a) / 2 for i, (b, a) in _newest("yesterday", LAST, YESTERDAY_BACK).items()} or fallback_prev
     if not then:
         return None
     out = {}
     for i in isins:
-        if i in now and i in then:
-            (b, a), (pb, pa) = now[i], then[i]
-            mid, prev = (b + a) / 2, (pb + pa) / 2
+        if i in now and then.get(i):
+            (b, a), prev = now[i], then[i]
+            mid = (b + a) / 2
             out[i] = {"day": mid / prev - 1, "mid": mid, "prev": prev, "spread_bps": (a - b) / mid * 1e4}
     return out

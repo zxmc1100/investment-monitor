@@ -315,3 +315,22 @@ def test_without_any_universe_the_movers_panels_say_so(ctx, tmp_path, monkeypatc
 def test_market_boards_give_up_the_row_number_and_1w_before_scrolling_sideways():
     from monitor.screens.mkt import BOARD_COLS
     assert {c["k"] for c in BOARD_COLS if c.get("lo")} == {"n", "w1", "spark"}
+
+
+def test_lstc_day_replaces_yahoos_and_ranks_alone(ctx, monkeypatch):
+    """L&S answers for two liquid names: the day lists rank those on L&S's day (one basis, EUR at Trade Republic's
+    venue); the other liquid names keep their 5D and VOL× but leave the day lists; spikes are Yahoo's as before."""
+    isin = {"RHM.DE": "DE0007030009", "AAPL": "US0378331005"}
+    monkeypatch.setattr(mkt, "cached_lstc_moves", lambda isins, **k: (
+        {isin["RHM.DE"]: {"day": 0.05, "mid": 1.0, "prev": 1.0, "spread_bps": 1.0},
+         isin["AAPL"]: {"day": -0.03, "mid": 1.0, "prev": 1.0, "spread_bps": 1.0}}, "2026-06-30T16:55:00", False))
+    p = build(ctx)
+    g, l, s = panel(p, "gainers"), panel(p, "losers"), panel(p, "spikes")
+    assert [(r["tkr"], r["day"]) for r in g["rows"]] == [("RHM.DE", 5.0), ("AAPL", -3.0)]
+    assert [r["tkr"] for r in l["rows"]] == ["AAPL", "RHM.DE"] and len(s["rows"]) == 6
+    assert "DAY L&S 16:55" in g["context"]["text"]
+
+
+def test_without_lstc_the_movers_are_yahoos(ctx):
+    g = panel(build(ctx), "gainers")
+    assert "L&S" not in g["context"]["text"] and len(g["rows"]) == 6
