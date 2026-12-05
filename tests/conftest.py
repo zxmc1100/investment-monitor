@@ -27,6 +27,17 @@ def _fixture_universe(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_lstc(monkeypatch):
+    """Lang & Schwarz (monitor.data.lstc) is never asked in a test: its one network call raises unless a test
+    scripts it."""
+    from monitor.data import lstc
+
+    def offline(url, timeout=30):
+        raise OSError("no network in tests")
+    monkeypatch.setattr(lstc, "_get", offline)
+
+
+@pytest.fixture(autouse=True)
 def _no_yahoo_profiles(monkeypatch):
     """Who-is lookups for a ticker no map knows (monitor.screens.identity) never reach Yahoo in a
     test: the profile fetch answers "unknown" unless a test scripts it."""
