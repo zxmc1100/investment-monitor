@@ -51,6 +51,7 @@ export function timeTicks(ticks, incr) {
 }
 
 const NUMERIC = new Set(["eur", "eur+", "pct", "pct+", "pct+r", "num", "num+", "int", "bp+", "pp+", "mult", "qty", "px"]);
+const BADGE = { PASS: "up", BUY: "up", FAIL: "dn", SELL: "dn", WARN: "am", WAIT: "am", "N/A": "dim" };
 const span = (v, lo, hi) => ({ text: v.toLocaleString("en-US", { minimumFractionDigits: lo, maximumFractionDigits: hi }), cls: "" });
 const MARKS = { H: "●", W: "★", HW: "●★" };
 
@@ -76,6 +77,7 @@ export function fmt(v, spec = "text") {
     case "mark": return { text: MARKS[v] ?? String(v), cls: "am" };
     case "date": return { text: fmtDate(v), cls: "dim" };
     case "side": return { text: String(v), cls: v === "BUY" ? "up" : v === "SELL" ? "dn" : "" };
+    case "badge": return { text: String(v), cls: Object.hasOwn(BADGE, v) ? BADGE[v] : "" };          // a rule's PASS / FAIL / WARN / N/A, a verdict
     default: return { text: String(v), cls: "" };
   }
 }

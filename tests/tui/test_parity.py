@@ -204,6 +204,14 @@ def _fmt_cases():
         ("BUY", "side"),
         ("SELL", "side"),
         ("BONUS", "side"),
+        ("PASS", "badge"),
+        ("BUY", "badge"),
+        ("FAIL", "badge"),
+        ("SELL", "badge"),
+        ("WARN", "badge"),
+        ("WAIT", "badge"),
+        ("N/A", "badge"),
+        ("KILL WATCH", "badge"),
     ):
         out[f"fmt {v} {s}"] = (("fmt", "fmt", v, s), lambda v=v, s=s: dict(zip(("text", "cls"), F.fmt(v, s))))
     out["date"] = (("fmt", "fmtDate", "2026-09-29T10:00"), lambda: F.fmt_date("2026-09-29T10:00"))
@@ -779,3 +787,10 @@ def test_help_lists_the_browsers_verbs():
     assert not set(theirs) - set(ours)
     differ = {k for k in theirs if theirs[k] != ours[k]}
     assert differ == {"FULL", "CASH"}
+
+
+def test_badge_classes():
+    assert F.fmt("PASS", "badge") == ("PASS", "up") and F.fmt("BUY", "badge")[1] == "up"
+    assert F.fmt("FAIL", "badge")[1] == "dn" and F.fmt("SELL", "badge")[1] == "dn"
+    assert F.fmt("WARN", "badge")[1] == "am" and F.fmt("WAIT", "badge")[1] == "am"
+    assert F.fmt("N/A", "badge")[1] == "dim" and F.fmt("KILL WATCH", "badge")[1] == ""
