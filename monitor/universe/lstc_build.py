@@ -4,7 +4,7 @@ venue Trade Republic routes its orders to; L&S lists a few more stocks than Trad
 1. the list (monitor.data.lstc.stock_list): WKN, name, bid / ask of every stock, ~117 pages;
 2. WKN → ISIN: data/universe/lstc_isins.json, seeded by universe_meta.csv's WKNs, the rest asked of L&S's search;
 3. ISIN → Yahoo home ticker: tr_ticker_map.json, seeded by universe_meta.csv, the rest asked of Yahoo's search
-   ("" = no hit, never asked again);
+   ("" = no hit, never asked again; an ISIN-named Stuttgart line from an older map is asked again);
 4. data/universe/lstc_universe.csv (isin, wkn, name, country, lstc_id, spread_bps): the list monitor.universe.lookup
    reads. The name and country of a stock the old Trade Republic list knew stay its; a new one keeps L&S's name and
    its ISIN's country. spread_bps = ask − bid over the mid in one fixed mid-session quote file (yesterday's 14:00
@@ -16,6 +16,7 @@ interrupted run resumes. A list under 90 % of the one before is refused: a broke
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -32,13 +33,20 @@ KEEP = 0.9                  # a new list must hold this share of the old one's r
 SPREAD_SLOT = "140000"      # 15:00 Frankfurt, 09:00 New York: both markets open
 SAVE_EVERY = 100
 USAGE = "usage: python -m monitor universe refresh [--max-asks N]"
+# Yahoo's Stuttgart line named after the ISIN ("US0000000000.SG"): no fundamentals, no ticker anyone trades by
+ISIN_NAMED = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]\.")
+
+
+def pick_symbol(quotes: list[dict]) -> str | None:
+    """The first search hit that is a real listing (not an ISIN-named line), upper-case; else None."""
+    syms = (str(q.get("symbol") or "").upper() for q in quotes)
+    return next((s for s in syms if s and not ISIN_NAMED.match(s)), None)
 
 
 def yahoo_ticker(isin: str) -> str | None:
-    """ISIN → its Yahoo home ticker (the first search hit). Network."""
+    """ISIN → its Yahoo ticker (the first real listing among the search hits). Network."""
     import yfinance as yf
-    quotes = yf.Search(isin, max_results=1).quotes
-    return str(quotes[0]["symbol"]).upper() if quotes else None
+    return pick_symbol(yf.Search(isin, max_results=5).quotes)
 
 
 def _json(path: Path) -> dict:
@@ -112,8 +120,8 @@ def refresh(root: Path | None = None, *, max_asks: int | None = None, pace: floa
 
     found = [(r, isin_of(str(r["wkn"]).upper())) for r in listing]
     for _, i in found:
-        if i and i not in tickers:
-            if i in seed_tick:
+        if i and (i not in tickers or ISIN_NAMED.match(tickers[i] or "")):
+            if i in seed_tick and not ISIN_NAMED.match(seed_tick[i]):
                 tickers[i] = seed_tick[i]
                 continue
             ok, got = ask(_search, i)

@@ -128,3 +128,14 @@ def test_cli(root, monkeypatch, capsys):
                                                                 "asks": 0, "new_isins": 0, "new_tickers": 0})
     assert cli.main(["universe", "refresh"]) == 1
     assert cli.main(["universe", "bogus"]) == 2
+
+
+def test_an_isin_named_ticker_is_asked_again(root):
+    """An old map's `<ISIN>.SG` line (Yahoo's Stuttgart line named after the ISIN: no fundamentals, no history to
+    speak of) is no ticker: asked again, and Yahoo's hits skip such lines."""
+    (root / "tr_ticker_map.json").write_text('{"US0000BETA01": "US0000BETA01.SG"}', encoding="utf-8")
+    _, asked = go(root)
+    assert "US0000BETA01" in asked["search"]
+    assert json.loads((root / "tr_ticker_map.json").read_text(encoding="utf-8"))["US0000BETA01"] == "BETA"
+    hits = [{"symbol": "IT0003549422.SG"}, {"symbol": "sl.mi"}]
+    assert lstc_build.pick_symbol(hits) == "SL.MI" and lstc_build.pick_symbol(hits[:1]) is None
