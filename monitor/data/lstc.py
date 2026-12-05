@@ -4,7 +4,9 @@ Three sources, all plain HTTP (no key, no login), every parser pure; `_get` is t
 - the stock list (`stock_list`): ~117 pages of 100 stocks — WKN, name, bid / ask, L&S's own instrument id;
 - the search (`isin_of`): a WKN → its ISIN;
 - the quote files (`quotes`, `day_moves`): every instrument's bid / ask every 5 minutes, today's and yesterday's,
-  slots 06:30–21:55 UTC (07:30–22:55 in Frankfurt), weekends too.
+  slots 06:30–21:55 UTC (07:30–22:55 in Frankfurt), weekends too — a file outside the session is empty (a Saturday
+  quotes ~09:00–12:25 UTC only) or, in a session's tail, quotes a few of L&S's own products: the newest quote of a
+  stock is the last file of the day's one run that quotes the stocks asked for.
 L&S's trade files are too sparse to measure liquidity (a big US stock can show no trade in a day): not used.
 """
 from __future__ import annotations
@@ -24,7 +26,7 @@ URL_SEARCH = "https://www.ls-tc.de/_rpc/json/.lstc/instrument/search/main?q={q}&
 URL_QUOTES = "https://www.ls-x.de/_rpc/json/.lstc/instrument/list/lstcpretrades{day}?time={slot}"
 UA = "Mozilla/5.0 (compatible; investment-monitor)"
 FIRST, LAST = "063000", "215500"               # the first and last quote slot of a day (UTC)
-TODAY_BACK, YESTERDAY_BACK = 3, 6              # earlier slots tried past an empty (unpublished) file
+NEAR = 3                                       # slots tried 5 minutes apart past an unpublished newest file
 
 
 def _get(url: str, timeout: float = 30) -> bytes:
@@ -128,16 +130,35 @@ def quotes(day: str, at: str) -> dict[str, tuple[float, float]]:
         return {}
 
 
-def _newest(day: str, start: str, back: int) -> dict:
-    t = datetime.strptime(start, "%H%M%S")
-    for _ in range(back + 1):
-        got = quotes(day, t.strftime("%H%M%S"))
+def _newest(day: str, start: str, isins: set[str]) -> dict:
+    """The newest quote file at or before `start` of the session — one that quotes at least half of `isins` (a
+    session's tail quotes a few of L&S's own products only): the NEAR slots before it (a file not published yet), then
+    back an hour at a time to one and halving the hour after it (a day's session is one unbroken run of files).
+    ~20 asks at most, never before FIRST."""
+    step, first = timedelta(minutes=5), datetime.strptime(FIRST, "%H%M%S")
+
+    def ask(t: datetime) -> dict:
+        q = quotes(day, t.strftime("%H%M%S"))
+        return q if q and 2 * len(isins & q.keys()) >= len(isins) else {}
+    hi = datetime.strptime(start, "%H%M%S")
+    for _ in range(NEAR + 1):
+        if hi < first:
+            return {}
+        got = ask(hi)
         if got:
             return got
-        t -= timedelta(minutes=5)
-        if t.strftime("%H%M%S") < FIRST:
-            break
-    return {}
+        hi -= step
+    hi += step                                     # the earliest slot found empty
+    lo = hi - timedelta(hours=1)
+    while lo >= first and not (got := ask(lo)):
+        hi, lo = lo, lo - timedelta(hours=1)
+    if not got:
+        return {}
+    while hi - lo > step:                          # lo has quotes, hi is empty: the session's end lies between
+        mid = lo + (hi - lo) // step // 2 * step
+        q = ask(mid)
+        lo, hi, got = (mid, hi, q) if q else (lo, mid, got)
+    return got
 
 
 def day_moves(isins: set[str], now_utc: datetime) -> dict | None:
@@ -146,10 +167,10 @@ def day_moves(isins: set[str], now_utc: datetime) -> dict | None:
     "yesterday" file empty) included: then nobody gets a day move, never one against an older base. Network."""
     if now_utc.strftime("%H%M%S") < FIRST:
         return None
-    now = _newest("", slot(now_utc), TODAY_BACK)
+    now = _newest("", slot(now_utc), isins)
     if not now:
         return None
-    then = {i: (b + a) / 2 for i, (b, a) in _newest("yesterday", LAST, YESTERDAY_BACK).items()}
+    then = {i: (b + a) / 2 for i, (b, a) in _newest("yesterday", LAST, isins).items()}
     if not then:
         return None
     out = {}

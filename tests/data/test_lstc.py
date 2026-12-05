@@ -101,7 +101,8 @@ def test_day_moves_none_without_a_side(monkeypatch):
     q = lstc.URL_QUOTES.format
     asked = script(monkeypatch, {q(day="", slot="120000"): QUOTES})          # every yesterday slot unanswered
     assert lstc.day_moves({"DE000A0TEST1"}, datetime(2026, 6, 30, 12, 0, tzinfo=timezone.utc)) is None
-    assert sum("yesterday" in u for u in asked) == 7                        # 215500 then 6 earlier, no more
+    back = [u.rsplit("=", 1)[1] for u in asked if "yesterday" in u]
+    assert back[0] == "215500" and min(back) >= lstc.FIRST and len(back) <= 20   # hour by hour, never before the open
     asked = script(monkeypatch, {})
     assert lstc.day_moves({"DE000A0TEST1"}, datetime(2026, 6, 30, 5, 0, tzinfo=timezone.utc)) is None
     assert asked == []                                                        # before the open: never asked
@@ -114,3 +115,20 @@ def test_a_cut_off_answer_is_an_empty_file(monkeypatch):
         raise (EOFError("truncated gzip") if "120000" in url else http.client.IncompleteRead(b"x"))
     monkeypatch.setattr(lstc, "_get", cut)
     assert lstc.quotes("", "120000") == {} and lstc.quotes("", "120500") == {}
+
+
+def test_after_a_short_session_the_last_published_file_counts(monkeypatch):
+    """A Saturday: L&S quotes 09:00–12:25 UTC; the session's tail (12:30, 12:35) quotes a few of its own products,
+    every file after that is empty. At 22:13 the newest quote is 12:25's (found an hour at a time back, then halving),
+    against Friday's last."""
+    q = lstc.URL_QUOTES.format
+    session = {q(day="", slot=f"{h:02d}{m:02d}00"): QUOTES for h in (9, 10, 11) for m in range(0, 60, 5)}
+    session.update({q(day="", slot=f"12{m:02d}00"): QUOTES for m in range(0, 25, 5)})
+    session[q(day="", slot="122500")] = '"DE000A0TEST1";"41.2";"42.4";"1";"1";"2026-07-04 12:25:00.000"\n'
+    for tail in ("123000", "123500"):
+        session[q(day="", slot=tail)] = '"XS0000000009";"1.0";"1.1";"1";"1";"2026-07-04 12:30:00.000"\n'
+    session[q(day="yesterday", slot="215500")] = '"DE000A0TEST1";"39.9";"40.1";"1";"1";"2026-07-03 21:55:00.000"\n'
+    asked = script(monkeypatch, session)
+    got = lstc.day_moves({"DE000A0TEST1"}, datetime(2026, 7, 4, 22, 13, tzinfo=timezone.utc))
+    assert got["DE000A0TEST1"]["mid"] == pytest.approx(41.8) and got["DE000A0TEST1"]["prev"] == pytest.approx(40.0)
+    assert len(asked) <= 20
