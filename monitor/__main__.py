@@ -7,7 +7,8 @@ CORE = {"init": "create input/: an empty portfolio.csv, settings.toml from examp
         "serve": "terminal server on http://localhost:8000 (auto-reload)",
         "export": "public static snapshot → docs/",
         "tui": "the terminal in your terminal, with vim keys (starts the server if none runs)",
-        "service": "macOS: install | uninstall — open the terminal from a bookmark (http://localhost:47800)"}
+        "service": "macOS: install | uninstall — open the terminal from a bookmark (http://localhost:47800)",
+        "universe": "refresh [--max-asks N]: the stock universe from Lang & Schwarz (first run: an hour or two)"}
 
 
 def usage(commands: dict) -> str:
@@ -41,6 +42,9 @@ def main(argv=None) -> int:
     if cmd == "service":
         from monitor.server.service import main as service_main
         return service_main(rest)
+    if cmd == "universe":
+        from monitor.universe.lstc_build import main as universe_main
+        return universe_main(rest)
     if cmd in commands:
         return commands[cmd][0](rest)
     print(f"unknown command: {cmd}\n{usage(commands)}", file=sys.stderr)

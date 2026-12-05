@@ -1,7 +1,9 @@
 """Trade Republic universe lookup: every stock TR offers, keyed by its Yahoo home ticker — search by
 ticker / ISIN / name, the most liquid live names, tradeability.
 
-Sources under config.UNIVERSE_DIR: universe_meta.csv (ticker, name, country, isin, med_turnover,
+Sources under config.UNIVERSE_DIR: lstc_universe.csv (isin, wkn, name, country, lstc_id, spread_bps — written by
+`python -m monitor universe refresh` from Lang & Schwarz's stock list; when present it IS the list, its spread ranks
+liquidity), universe_meta.csv (ticker, name, country, isin, med_turnover,
 exit_reason) and sector_map.json (ticker → sector), both tracked — on a fresh clone universe_meta.csv
 alone is the universe. Optional and gitignored: tr_universe.csv (isin,name,country) and
 tr_ticker_map.json (ISIN → home ticker); when both exist they list the names and the meta adds turnover
@@ -23,9 +25,9 @@ from monitor import config
 from monitor.data import buffer
 
 log = logging.getLogger(__name__)
-COLS = ["isin", "ticker", "name", "country", "sector", "med_turnover", "live", "fold"]
+COLS = ["isin", "ticker", "name", "country", "sector", "med_turnover", "live", "fold", "spread_bps"]
 _CACHE: dict[str, tuple[tuple, pd.DataFrame]] = {}
-_SOURCES = ("tr_universe.csv", "tr_ticker_map.json", "universe_meta.csv", "sector_map.json")
+_SOURCES = ("lstc_universe.csv", "tr_universe.csv", "tr_ticker_map.json", "universe_meta.csv", "sector_map.json")
 
 
 def fold(s) -> str:
@@ -33,9 +35,11 @@ def fold(s) -> str:
     return unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().upper()
 
 
-def build(universe: pd.DataFrame, ticker_map: dict, meta: pd.DataFrame | None, sectors: dict) -> pd.DataFrame:
-    """One row per TR ISIN that has a Yahoo ticker. A meta row with an exit_reason (delisted,
-    demoted) marks the name not live; an ISIN without meta stays live with unknown turnover."""
+def build(universe: pd.DataFrame, ticker_map: dict, meta: pd.DataFrame | None, sectors: dict,
+          spreads: dict | None = None) -> pd.DataFrame:
+    """One row per listed ISIN that has a Yahoo ticker. A meta row with an exit_reason (delisted,
+    demoted) marks the name not live; an ISIN without meta stays live with unknown turnover. `spreads`:
+    {isin: L&S bid/ask spread in bps} (NaN unknown)."""
     df = universe[["isin", "name", "country"]].copy()
     df["ticker"] = df["isin"].map(ticker_map).fillna("").astype(str).str.strip().str.upper()
     df = df[df["ticker"] != ""].copy()
@@ -51,6 +55,7 @@ def build(universe: pd.DataFrame, ticker_map: dict, meta: pd.DataFrame | None, s
     df["live"] = reason.eq("")
     df["sector"] = df["ticker"].map(sectors).fillna(meta_sector).fillna("—")
     df["fold"] = df["name"].map(fold)
+    df["spread_bps"] = pd.to_numeric(df["isin"].map(spreads or {}), errors="coerce")
     return df.drop_duplicates("ticker").reset_index(drop=True)[COLS]
 
 
@@ -59,10 +64,25 @@ def _load(root: Path) -> pd.DataFrame:
         meta = pd.read_csv(root / "universe_meta.csv", dtype={"isin": str, "exit_reason": str, "sector": str})
     except (OSError, ValueError):
         meta = None
+    spreads = None
     try:
-        uni = pd.read_csv(root / "tr_universe.csv", dtype=str)
-        tmap = json.loads((root / "tr_ticker_map.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
+        lst = pd.read_csv(root / "lstc_universe.csv", dtype={"isin": str, "name": str, "country": str})
+    except (OSError, ValueError):
+        lst = None
+    try:
+        if lst is not None:                       # L&S's list: tickers from the map, the meta's as a seed
+            uni = lst[["isin", "name", "country"]].astype(str)
+            spreads = dict(zip(lst["isin"], pd.to_numeric(lst["spread_bps"], errors="coerce")))
+            seed = (dict(zip(meta["isin"], meta["ticker"].astype(str))) if meta is not None
+                    and {"isin", "ticker"} <= set(meta.columns) else {})
+            try:
+                tmap = {**seed, **json.loads((root / "tr_ticker_map.json").read_text(encoding="utf-8"))}
+            except (OSError, ValueError):
+                tmap = seed
+        else:
+            uni = pd.read_csv(root / "tr_universe.csv", dtype=str)
+            tmap = json.loads((root / "tr_ticker_map.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError) as e:
         if meta is None or not {"isin", "ticker", "name", "country"} <= set(meta.columns):
             log.warning("TR universe unavailable under %s (%s): lookup is empty", root, e)
             return pd.DataFrame(columns=COLS)
@@ -74,7 +94,7 @@ def _load(root: Path) -> pd.DataFrame:
         sectors = json.loads((root / "sector_map.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         sectors = {}
-    return build(uni, tmap, meta, sectors)
+    return build(uni, tmap, meta, sectors, spreads)
 
 
 def load_universe(root: Path | None = None) -> pd.DataFrame:
@@ -109,13 +129,18 @@ def search(q: str, n: int = 8, root: Path | None = None) -> list[dict]:
         if not f.strip():                     # "€", CJK: nothing survives folding — it is no name
             return []
         hit = live[live["fold"].str.contains(f, regex=False) | live["ticker"].str.startswith(up)]
-        hit = hit.sort_values("med_turnover", ascending=False, na_position="last", kind="stable")
+        hit = hit.sort_values(["spread_bps", "med_turnover"], ascending=[True, False], na_position="last",
+                              kind="stable")
     return [_out(r) for r in hit.head(n).itertuples()]
 
 
 def liquid(n: int = 500, root: Path | None = None) -> list[str]:
-    """The n live tickers with the highest median turnover (names without turnover never count)."""
+    """The n most liquid live tickers: the tightest L&S spread first when the list has spreads, else the highest
+    median turnover (names with neither never count)."""
     df = load_universe(root)
+    tight = df[df["live"] & df["spread_bps"].notna()]
+    if len(tight):
+        return tight.sort_values(["spread_bps", "ticker"], kind="stable")["ticker"].head(n).tolist()
     live = df[df["live"] & df["med_turnover"].notna()]
     return live.sort_values("med_turnover", ascending=False, kind="stable")["ticker"].head(n).tolist()
 
