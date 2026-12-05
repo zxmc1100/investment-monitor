@@ -25,3 +25,11 @@ def test_relative_imports_resolve():
             if not (f.parent / spec).resolve().exists():
                 bad.append(f"{f.relative_to(WEB)} -> {spec}")
     assert not bad, bad
+
+
+def test_a_view_switch_redraws_followers():
+    """A chip that switches a table's view can move its cursor (the old row may not be in the new view): the panels
+    following that table are drawn again, as after a cursor move (a detail table following a list split into views)."""
+    src = (WEB / "app" / "app.js").read_text(encoding="utf-8")
+    body = re.search(r"\n    setPick\(id, k\) \{\n(.*?)\n    \},\n", src, re.S)
+    assert body and "followers(id)" in body.group(1)

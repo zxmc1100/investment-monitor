@@ -269,6 +269,7 @@ function ui(pid) {
       t.pick = k;
       if (p.views) S.payload.panels[S.payload.panels.indexOf(p)] = viewOf(p, k);    // another view: a plain panel again
       rerender(id);
+      followers(id);                                  // the new view may have moved its cursor
       linkPeriod(id, k);
     },
     chartRange: (id) => S.ranges[id],
