@@ -1430,7 +1430,8 @@ class App:
     # ── movement ─────────────────────────────────────────────────────────────────────────────────
     def focused_table(self) -> dict | None:
         tables = [p for p in self.panels() if p.get("type") == "table"]
-        return next((p for p in tables if p["id"] == self.focus), tables[0] if tables else None)
+        main = next((p for p in tables if p.get("focus")), tables[0] if tables else None)   # `focus`: the screen's main table
+        return next((p for p in tables if p["id"] == self.focus), main)
 
     def focused_chart(self) -> dict | None:
         p = self.panel(self.focus)

@@ -793,7 +793,7 @@ async function findName(query, msg) {
 // ── keyboard ─────────────────────────────────────────────────────────────────
 function focusedTable() {
   const tables = S.payload?.panels.filter((p) => p.type === "table") ?? [];
-  return tables.find((p) => p.id === S.focus) ?? tables[0] ?? null;
+  return tables.find((p) => p.id === S.focus) ?? tables.find((p) => p.focus) ?? tables[0] ?? null;   // `focus`: the main table
 }
 
 const keyHandlers = {

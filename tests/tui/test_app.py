@@ -1148,3 +1148,18 @@ def test_a_click_on_a_legend_name_hides_its_line(app):
     click(app, x0 + 1, y0)
     assert app.hidden_lines("roi", ["SPX"]) == {"SPX"} and app.legend_at["roi"] == "SPX"
     assert app.hidden["bench"] == {"SPX"}                  # a benchmark: hidden on every chart, not this one alone
+
+
+def test_a_panel_flagged_focus_takes_the_keys_before_the_first_table(app, api):
+    """A screen whose main table is not its first panel (DIR: NEXT € and WHY above ACTIONS) names it with `focus`:
+    arrows, sort and Enter act on it until another panel is focused. app.js focusedTable alike."""
+    row = {"tkr": "ACME.DE"}
+    table = {"type": "table", "span": 6, "key": "tkr", "cols": [{"k": "tkr", "label": "LINE", "fmt": "tkr"}]}
+    api.screens["ALRT"] = {"screen": "ALRT", "title": "Alerts", "meta": {}, "panels": [
+        {**table, "id": "side", "n": 1, "title": "SIDE", "rows": [row, {"tkr": "GLOBEX.F"}]},
+        {**table, "id": "main", "n": 2, "title": "MAIN", "rows": [row, {"tkr": "INITECH.F"}], "focus": True}]}
+    app.go("ALRT")
+    app.draw()
+    assert app.focused_table()["id"] == "main"
+    press(app, "j")
+    assert app.tables["main"]["cursor"] == "INITECH.F" and app.tables.get("side", {}).get("cursor") != "GLOBEX.F"
