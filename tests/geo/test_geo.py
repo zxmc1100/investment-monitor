@@ -459,7 +459,7 @@ def test_every_broker_name_is_placed_on_a_country_or_named_in_sources(monkeypatc
     assert row["records"] == 4 and row["unmatched"] == 1 and row["note"] == (
         "UNPLACED: Atlantis ×1 · 1 WITH AN ISIN FROM ANOTHER COUNTRY (NOT ADR / OFFSHORE), CHECK: J.T ISIN JP ≠ DEU · "
         "FIX ONE WITH [countries] IN settings.toml")
-    assert [r["tkr"] for r in pay["panels"][-1]["views"]["UNIVERSE"]["rows_by_key"]["GBR"]["rows"]] == ["A.L"]
+    assert [r["tkr"] for r in pay["panels"][-1]["views"]["Ω"]["rows_by_key"]["GBR"]["rows"]] == ["A.L"]
 
 
 def test_a_long_ask_keeps_what_others_recorded_meanwhile(monkeypatch):

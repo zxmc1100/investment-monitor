@@ -302,7 +302,7 @@ def _names(un: dict[str, list[dict]]) -> dict:
               for iso, rows in un.items()}
         if len(json.dumps(by)) <= UNIVERSE_BYTES:
             break
-    return {"id": "side", "n": 5, "title": "UNIVERSE → {key}", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
+    return {"id": "side", "n": 5, "title": "Ω → {key}", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
             "key": "tkr", "follows": "countries", "rows_by_key": by, "rows": [], "sort": ["_i", "asc"],
             "enter": "SEC {key}",
             "cols": [{"k": "tkr", "label": "TICKER", "fmt": "tkr", "vis": PRIV},
@@ -310,7 +310,7 @@ def _names(un: dict[str, list[dict]]) -> dict:
                      {"k": "sector", "label": "SECTOR", "fmt": "text", "vis": PRIV, "lo": True},
                      {"k": "turn", "label": "€M/DAY", "fmt": "num:1", "vis": PRIV, "align": "r"}],
             # a followed table without the cursor's key shows this (web table.js followed, tui the same)
-            "context": {"text": "NONE OF ITS COMPANIES IN THE BROKER UNIVERSE"}}
+            "context": {"text": "NONE OF ITS COMPANIES IN Ω"}}
 
 
 def _macro(d: dict, q: dict | None = None) -> dict:
@@ -349,7 +349,7 @@ def _macro(d: dict, q: dict | None = None) -> dict:
     if (ua := (q or {}).get("universe_audit")):       # the broker's names: every one placed on a country, or named here
         bad = [f"{c} ×{k}" for c, k in sorted(ua["unplaced"].items(), key=lambda x: -x[1])]
         far = ua.get("elsewhere") or []
-        arows.append({"id": "universe", "name": "Broker universe", "state": "OK" if ua["records"] else "MISSING",
+        arows.append({"id": "universe", "name": "Ω · broker universe", "state": "OK" if ua["records"] else "MISSING",
                       "asof": None, "records": ua["records"], "fetched": None, "unmatched": len(bad) or None,
                       "note": " · ".join(x for x in (
                           ("UNPLACED: " + ", ".join(bad)) if bad else "python -m monitor universe refresh",
@@ -400,9 +400,9 @@ def _macro(d: dict, q: dict | None = None) -> dict:
                                   "RUSSIA, IRAN, UAE, TAIWAN REPORT NOTHING · HUBS (HKG SGP NLD) INCLUDE RE-EXPORTS · "
                                   "* = ANSWER CUT SHORT"}}
     return {"id": "side", "n": 5, "span": 4, "vis": PRIV,
-            "picks": ["MACRO", "TENSION", "MINERALS", "SUPPLY", "UNIVERSE", "SOURCES"], "pick": "MACRO",
+            "picks": ["MACRO", "TENSION", "MINERALS", "SUPPLY", "Ω", "SOURCES"], "pick": "MACRO",
             "views": {"MACRO": macro, "TENSION": tension, "MINERALS": mins, "SUPPLY": supply,
-                      "UNIVERSE": _names((q or {}).get("universe") or {}), "SOURCES": audit}}
+                      "Ω": _names((q or {}).get("universe") or {}), "SOURCES": audit}}
 
 
 def assemble(parts: dict, meta: dict) -> dict:

@@ -136,8 +136,8 @@ def assemble(parts: dict, meta: dict, param: str) -> dict:
         used += cost
     facts = fact_rows(d["facts"], d["asof"])
     head = f"{len(shown)} OF {len(names)}" if len(shown) < len(names) else f"{len(names)}"
-    return {"screen": "UNIV", "title": f"Universe · {country}", "meta": meta,
-            "context": {"text": f"{country.upper()} · {head} LIVE NAMES IN THE BROKER UNIVERSE · MOST TRADED FIRST",
+    return {"screen": "UNIV", "title": f"Ω · {country}", "meta": meta,
+            "context": {"text": f"{country.upper()} · {head} LIVE NAMES IN Ω (THE BROKER UNIVERSE) · MOST TRADED FIRST",
                         "vis": PRIV},
             "panels": [
                 {"id": "facts", "n": 1, "title": f"{param} · WHAT THE SOURCES STATE", "type": "table", "span": 5,
@@ -145,10 +145,10 @@ def assemble(parts: dict, meta: dict, param: str) -> dict:
                  "empty": "NO SOURCE STATES ANYTHING ABOUT IT (GEO: REFRESH)"},
                 {"id": "names", "n": 2, "title": "NAMES", "type": "table", "span": 7, "vis": PRIV, "key": "tkr",
                  "sort": ["_i", "asc"], "cols": COLS, "rows": shown, "fit": True, "grow": True, "focus": True,
-                 "enter": "SEC {key}", "context": {"text": "ENTER → SEC · WATCH → ADD THE ROW TO THE WATCHLIST"}, "empty": "NONE OF ITS COMPANIES IN THE BROKER UNIVERSE"}]}
+                 "enter": "SEC {key}", "context": {"text": "ENTER → SEC · WATCH → ADD THE ROW TO THE WATCHLIST"}, "empty": "NONE OF ITS COMPANIES IN Ω"}]}
 
 
-SCREEN = Screen(id="UNIV", title="Universe", fkey=None, status="live", public=False, tiers=("daily",),
+SCREEN = Screen(id="UNIV", title="Ω", fkey=None, status="live", public=False, tiers=("daily",),
                 deps=DEPS, compute=compute, assemble=assemble, params=params, accept=accept, stamp=_stamp,
                 uses_inputs=True,
                 unknown_param="NOT A COUNTRY CODE (ISO-3, e.g. DEU)")
