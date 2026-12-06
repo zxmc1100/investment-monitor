@@ -31,6 +31,7 @@ const ZONE = ["!=", ["get", "kind"], "front"];
 const LINES = { "areas-edge": ["all", ZONE, ["==", ["get", "hmc"], null], ["!=", ["get", "kind"], "contested"]],
   "areas-line": ["all", ZONE, ["any", ["!=", ["get", "hmc"], null], ["==", ["get", "kind"], "contested"]]],
   "areas-pattern": ["==", ["get", "kind"], "contested"] };
+const BORDER = "#8b919a";                          // one line colour for every border: a country's, a zone's
 const BUFFER = "#c8ccd2", CLAIM = "#ff8a65";      // a buffer zone (Korea's DMZ) · a claim line at sea (the nine-dash line)
 const zoneFill = (pal = MC_HELD, fac = FACTION) => ["case", ["==", ["get", "kind"], "buffer"], BUFFER,
   ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...pal.flatMap((c, i) => [i, c]).slice(2), pal[0]],
@@ -263,13 +264,13 @@ function style(world, src) {
       { id: "osm-regions", type: "line", source: "osm", "source-layer": "boundary", minzoom: 4,
         filter: ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
         paint: { "line-color": "#ffffff", "line-opacity": 0.18, "line-width": 0.6, "line-dasharray": [3, 2] } },
-      { id: "borders", type: "line", source: "world", paint: { "line-color": "#8b919a", "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 1] } },
       // a state's ground: its colour, the claim line dashed, the front solid · an armed group's / self-ruled: its own
       // colour, solid edge · contested: hatched, dashed
       { id: "areas-fill", type: "fill", source: "areas", filter: ZONE, paint: {
         "fill-color": ZONE_FILL, "fill-opacity": zoneOpacity(false) } },
       { id: "areas-edge", type: "line", source: "areas", filter: LINES["areas-edge"],
-        paint: { "line-color": "#06080b", "line-width": 0.8, "line-opacity": 0.8 } },
+        paint: { "line-color": BORDER, "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.3, 6, 0.7] } },
+      { id: "borders", type: "line", source: "world", paint: { "line-color": BORDER, "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 1] } },
       { id: "areas-line", type: "line", source: "areas", filter: LINES["areas-line"],
         paint: { "line-color": "#e8eaed", "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.6, 6, 1.1], "line-dasharray": [3, 2],
           "line-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0.3, 5, 0.75] } },

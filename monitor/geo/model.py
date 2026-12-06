@@ -655,7 +655,7 @@ def gather(*, force: bool = False) -> dict:
     found, based = areas(p), bases(p)
     nodes, checked = network(p), audit(p, errors)
     for b in based:        # per country: whose bases it hosts, how many it runs beyond its mainland, shares in
-        if b["host"] != b["op"]:
+        if b["op"] not in (b["host"], world.countries().get(b["host"], {}).get("sov")):   # Denmark's in Greenland: its own
             hosts = nodes.get(b["host"], {}).setdefault("bases_in", {})
             hosts[b["op"]] = hosts.get(b["op"], 0) + 1
         if b["op"] in nodes:
