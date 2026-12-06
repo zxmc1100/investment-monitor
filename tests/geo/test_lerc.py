@@ -46,3 +46,11 @@ def test_the_density_picture_puts_a_lane_where_it_is_and_drops_stray_ships():
     pic = model.density_picture({"origin": [-180, 85], "res": 10, "grid": g}, px=360)
     assert pic[180, 181, 3] == 255 and pic[50:60, 20:60, 3].max() == 0
     assert model._png(pic)[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_the_audit_counts_every_source():
+    """A source the audit cannot count reads MISSING on SOURCES however well it fetched (six once did)."""
+    import inspect
+    from monitor.geo import sources
+    body = inspect.getsource(model.audit).split("count = {", 1)[1].split("out = []", 1)[0]
+    assert [s for s in sources.SOURCES if f'"{s}":' not in body] == []

@@ -411,7 +411,9 @@ def audit(p: dict, errors: dict) -> list[dict]:
             "wto_cv": ((p.get("wto_cv", {}).get("period") or [None, None])[1]),
             "us_retaliation": (m.get("us_retaliation", {}).get("fetched") or "")[:10] or None,
             "wiki_control": min((m["rev"][:10] for m in p.get("wiki_control", {}).values() if m.get("rev")), default=None),
-            "districts": min((str(d["year"]) for d in p.get("districts", {}).values() if d.get("year")), default=None)}
+            "districts": min((str(d["year"]) for d in p.get("districts", {}).values() if d.get("year")), default=None),
+            "bases": p.get("bases", {}).get("asof"), "sievcac": p.get("sievcac", {}).get("latest"),
+            "plants": "2019", "density": "2021"}                              # frozen datasets: the year they end
     count = {"deepstate": len(p.get("deepstate", {}).get("areas", [])),
              "ucdp_events": sum(c["events"] for c in p.get("ucdp_events", {}).get("countries", {}).values()),
              "ucdp_acd": len(p.get("ucdp_acd", {}).get("conflicts", [])),
@@ -429,7 +431,11 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "wto_cv": sum(sum(r.values()) for r in p.get("wto_cv", {}).get("by", {}).values()),
              "us_retaliation": len(p.get("us_retaliation", {}).get("measures", [])),
              "wiki_control": sum(len(m["marks"]) for m in p.get("wiki_control", {}).values()),
-             "districts": sum(len(d["shapes"]) for d in p.get("districts", {}).values())}
+             "districts": sum(len(d["shapes"]) for d in p.get("districts", {}).values()),
+             "bases": len(p.get("bases", {}).get("bases", [])), "sea": len(p.get("sea", {}).get("edges", [])),
+             "sievcac": len(p.get("sievcac", {}).get("cases", [])), "plants": len(p.get("plants", {}).get("plants", [])),
+             "ports": len(p.get("ports", {}).get("ports", [])),
+             "density": int(np.isfinite(p["density"]["grid"]).sum()) if "grid" in p.get("density", {}) else 0}
     out = []
     for sid, s in sources.SOURCES.items():
         rec = m.get(sid, {})
