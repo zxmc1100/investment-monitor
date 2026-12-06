@@ -336,4 +336,3 @@ tr.dn td { color: var(--dn); }
 .geomap .maplibregl-ctrl-group { background: #111; } .geomap .maplibregl-ctrl-group button { filter: invert(.85); }
 .geomap .maplibregl-ctrl-group button.sat-toggle { filter: none; color: var(--dim); font: 600 9px var(--mono); letter-spacing: .5px; }
 .geomap .maplibregl-ctrl-group button.sat-toggle.on { color: var(--amber); }
-.geomap .maplibregl-ctrl-attrib { background: rgba(0,0,0,.6); color: var(--dim); font-size: 9px; } .geomap .maplibregl-ctrl-attrib a { color: var(--dim); }

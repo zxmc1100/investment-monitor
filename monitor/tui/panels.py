@@ -745,9 +745,7 @@ def map_lines(p: dict, w: int, ui) -> list:
             holder = a.get("holder") or (a.get("label") if a.get("kind") != "self" else None)   # the payload drops it when the label says it
             who = (holder or "contested" if a.get("kind") == "contested" else f"{'active:' if a.get('kind') == 'presence' else 'held by'} {holder or 'self-rule'}"
                    + (f", backed by {a['backer']}" if a.get("backer") else ""))
-            src = " · ".join(str(x) for x in (a.get("src"), a.get("rev"), a.get("towns") and f"{a['towns']} towns") if x)
-            out.append(line(seg(" " + clip(f"{', '.join(a.get('claimants') or []) or '—':<4} {who}", w - 30), TEXT),
-                            seg("  " + clip(src, 28), DIM)))
+            out.append(line(seg(" " + clip(f"{', '.join(a.get('claimants') or []) or '—':<4} {who}", w - 2), TEXT)))
         return out
     if view == "TRADE":
         cur = ui.follow_key(p)

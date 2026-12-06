@@ -218,7 +218,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "defence_url": f"api/geo/defence?v={d.get('defence_v', '')}",
             "defence_since": (d.get("defence_period") or [None])[0],
             "cells_url": f"api/geo/cells?v={d.get('cells_v', '')}", "chokepoints": chokes,
-            "bases_url": f"api/geo/bases?v={d.get('bases_v', '')}", "bases_asof": d.get("bases_asof"),
+            "bases_url": f"api/geo/bases?v={d.get('bases_v', '')}",
             "sea_url": f"api/geo/sea?v={d.get('sea_v', '')}", "plants_url": f"api/geo/plants?v={d.get('plants_v', '')}",
             "energy_url": f"api/geo/energy?v={d.get('energy_v', '')}",
             "ports_url": f"api/geo/ports?v={d.get('ports_v', '')}",

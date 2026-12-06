@@ -709,6 +709,6 @@ def gather(*, force: bool = False) -> dict:
             "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "density_v": write_density(p), "energy_v": write_energy(p), "flags_v": _write(SERVED["flags"][0], json.dumps(
                 {k: f"data:image/png;base64,{v}" for k, v in sorted(p.get("flags", {}).items())}, separators=(",", ":"))), "ports_v": _write(SERVED["ports"][0], json.dumps(p.get("ports") or SERVED["ports"][1],
                 separators=(",", ":"), ensure_ascii=False)), "plants_v": _write(SERVED["plants"][0], json.dumps(
-                {k: p.get("plants", {}).get(k, []) for k in ("fuels", "plants")}, separators=(",", ":"), ensure_ascii=False)), "bases_asof": p.get("bases", {}).get("asof"), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),
+                {k: p.get("plants", {}).get(k, []) for k in ("fuels", "plants")}, separators=(",", ":"), ensure_ascii=False)), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),
             "supply": p.get("supply", {}), "tpu": p.get("tpu", {}),
             "audit": checked}
