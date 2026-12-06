@@ -218,22 +218,31 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "context": {"text": f"EVENTS TO {ev.get('last', '—')}"}}
 
 
+def _risk(n: dict) -> str | None:
+    """One word, the worst that holds: war on its soil (UCDP: 1,000+ deaths a year), armed conflict (fewer), EU or US
+    sanctions on it, tension (its GPR index at or above the 90th percentile of its own history)."""
+    if n.get("war") == 2:
+        return "WAR"
+    if n.get("war"):
+        return "CONFLICT"
+    if n.get("regimes") or n.get("us"):
+        return "SANCTIONED"
+    return "TENSE" if (n.get("gpr") or 0) >= 90 else None
+
+
 def _countries(nodes: dict, held: bool) -> dict:
-    # one line a country, its name whole: camp, blocs and the last 90 days are on the map's card
-    rows = [{"iso": iso, "name": n["name"], "gpr": n["gpr"], "deaths": n["deaths"], "regimes": len(n["regimes"]) or None,
-             "us": len(n["us"]) or None, "tar": (n["tar"] or [None])[0], "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()]
-    cols = [{"k": "iso", "label": "ISO", "fmt": "tkr", "vis": PRIV},
-            {"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
-            {"k": "gpr", "label": "GPR %ILE", "fmt": "num:0", "vis": PRIV, "align": "r"},
-            {"k": "deaths", "label": "DEATHS YTD", "fmt": "int", "vis": PRIV, "align": "r"},
-            {"k": "regimes", "label": "EU SANCT", "fmt": "int", "vis": PRIV, "align": "r", "lo": True},
-            {"k": "us", "label": "US SANCT", "fmt": "int", "vis": PRIV, "align": "r", "lo": True},
-            {"k": "tar", "label": "US TARIFFS", "fmt": "int", "vis": PRIV, "align": "r"},
-            *([{"k": "held", "label": "HELD %", "fmt": "pct:1", "vis": PRIV, "align": "r"}] if held else []),
-            {"k": "univ", "label": "NAMES", "fmt": "int", "vis": PRIV, "align": "r"}]
+    # what an investor reads at a glance: how bad, how deadly, what you hold there, what you could buy there; the
+    # detail (GPR, sanctions, tariffs, blocs, trade) is on the map's card
+    rows = [{"iso": iso, "name": n["name"], "risk": _risk(n),
+             "deaths": n["deaths"], "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()]
+    cols = [{"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
+            {"k": "risk", "label": "RISK", "fmt": "text", "vis": PRIV},
+            {"k": "deaths", "label": "KILLED YTD", "fmt": "int", "vis": PRIV, "align": "r"},
+            *([{"k": "held", "label": "YOU HOLD", "fmt": "pct:1", "vis": PRIV, "align": "r"}] if held else []),
+            {"k": "univ", "label": "STOCKS", "fmt": "int", "vis": PRIV, "align": "r"}]
     return {"id": "countries", "n": 2, "title": "COUNTRIES", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
             "key": "iso", "sort": ["deaths", "desc"], "cols": cols, "rows": rows, "enter": "UNIV {key}",
-            "context": {"text": "ENTER → ITS BROKER NAMES"}}
+            "context": {"text": "ENTER → ITS STOCKS"}}
 
 
 def _conflicts(d: dict) -> dict:

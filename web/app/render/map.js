@@ -685,7 +685,7 @@ async function create(p, ui) {
   m.map.on("mouseleave", "areas-fill", () => { m.tip.hidden = true; });
   m.map.on("styleimagemissing", (e) => {       // a base's flag, drawn the first time it is asked for
     if (e.id.startsWith("flag-") && e.id.length > 5 && !m.map.hasImage(e.id))
-      m.map.addImage(e.id, e.id.length === 7 ? flag(e.id.slice(5)) : badge(e.id.slice(5)), { pixelRatio: 2 });
+      m.map.addImage(e.id, e.id.length === 7 ? flag(e.id.slice(5)) : badge(e.id.slice(5).replace("@", "")), { pixelRatio: 2 });
   });
   m.map.on("mousemove", "bases", (e) => {        // whose base, in which country, what the list says
     const b = e.features?.[0]?.properties;

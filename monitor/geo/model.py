@@ -277,7 +277,7 @@ def atlynx_bases(rows: list[dict]) -> list[dict]:
         out.append({"op": r["op"], "host": host, "name": r["name"], "lon": r["lon"], "lat": r["lat"], "note": r.get("fn"),
                     "staff": r.get("soldiers"), "opened": r.get("opened"),
                     "partners": [x for x in r.get("partners") or [] if x not in (r["op"], host)],
-                    "o2": cs.get(r["op"], {}).get("iso2") or r["op"]})   # a body's own key (UN, NATO … flags; else letters)
+                    "o2": cs.get(r["op"], {}).get("iso2") or ("@" if r["op"] in sources.ORG_FLAGS else "") + r["op"]})   # @UN … flags; else letters
     return out
 
 

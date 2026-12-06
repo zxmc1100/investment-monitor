@@ -798,4 +798,12 @@ def test_atlynx_bases_keep_facts_only_and_drop_former_and_withdrawn_ones():
     assert set(kept) == {"Camp Lemonnier", "Base Aérienne 188", "Cincu", "UNIFIL HQ"}
     assert kept["Base Aérienne 188"]["host"] == "DJI" and kept["UNIFIL HQ"]["host"] == "LBN"   # placed by its ground
     assert kept["Cincu"]["partners"] == ["BEL"] and kept["Camp Lemonnier"]["partners"] == []   # the host is no partner
-    assert kept["UNIFIL HQ"]["o2"] == "UN" and kept["Cincu"]["o2"] == "FR"
+    assert kept["UNIFIL HQ"]["o2"] == "@UN" and kept["Cincu"]["o2"] == "FR"
+
+
+def test_a_countrys_risk_is_the_worst_that_holds():
+    from monitor.screens.geo import _risk
+    assert _risk({"war": 2, "regimes": ["a"], "gpr": 99}) == "WAR"
+    assert _risk({"war": 1, "regimes": ["a"]}) == "CONFLICT"
+    assert _risk({"war": None, "regimes": [], "us": [["X", 1]], "gpr": 95}) == "SANCTIONED"
+    assert _risk({"regimes": [], "us": [], "gpr": 90.0}) == "TENSE" and _risk({"regimes": [], "us": [], "gpr": 89.9}) is None

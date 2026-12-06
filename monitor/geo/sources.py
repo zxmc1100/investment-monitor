@@ -220,7 +220,7 @@ def _flags() -> bytes:
     orgs = " ".join(f'("{k}" wd:{q})' for k, q in ORG_FLAGS.items())      # bodies that run bases too
     for r in json.loads(_get(WIKIDATA + urlencode({"query": f"SELECT ?iso ?flag WHERE {{ VALUES (?iso ?c) {{ {orgs} }} "
                                                             "?c wdt:P41 ?flag }", "format": "json"})))["results"]["bindings"]:
-        files.setdefault(r["iso"]["value"], "File:" + unquote(r["flag"]["value"].rsplit("/", 1)[1]))
+        files.setdefault("@" + r["iso"]["value"], "File:" + unquote(r["flag"]["value"].rsplit("/", 1)[1]))   # @AU ≠ Australia's AU
     names, thumbs = list(files.items()), {}
     for i in range(0, len(names), 50):                  # 50 titles an ask
         chunk = dict(names[i:i + 50])
@@ -247,13 +247,15 @@ def _atlynx_bases() -> bytes:
     """The foreign bases on the Atlynx de facto map (the owner's reference): the page's scripts, until the one that
     carries the list → facts only (`parse.atlynx_js`; their descriptions are never kept)."""
     from monitor.geo import parse
-    page = _get(f"{ATLYNX}/defacto").decode("utf-8", "replace")
+    page, out = _get(f"{ATLYNX}/defacto").decode("utf-8", "replace"), {}
     for src in dict.fromkeys(re.findall(r'src="(/_next/static/chunks/[^"]+\.js)"', page)):
         js = _get(ATLYNX + src).decode("utf-8", "replace")
-        if "participatingNations" in js:
-            return json.dumps(parse.atlynx_js(js), ensure_ascii=False).encode()
+        if "participatingNations" in js:                # the list is split over several scripts: every one of them
+            out.update({(r["name"], r["op"]): r for r in parse.atlynx_js(js)})
         time.sleep(0.2)
-    raise OSError("the Atlynx page names no script with its bases list")
+    if not out:
+        raise OSError("the Atlynx page names no script with its bases list")
+    return json.dumps(list(out.values()), ensure_ascii=False).encode()
 
 
 def ucdp_links(page: str) -> dict[str, list[str]]:
