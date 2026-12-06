@@ -208,7 +208,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
     picks = [v for v in VIEWS if v != "EXPOSURE" or q.get("exposure")]
     ev = d["events"]
     return {"id": "map", "n": 1, "title": "WORLD · {key}", "type": "map", "span": 8, "vis": PRIV, "follows": "countries",
-            "picks": picks, "pick": "CONTROL", "world": "app/geo/world.json",
+            "picks": picks, "pick": "CONTROL",
             "nodes": {iso: _lean(n, "measures") for iso, n in nodes.items()},
             # lean: a name or holder the label already says, a source date only where the card shows it (ACTIVE)
             "areas": [_lean({**a, "name": None if a.get("name") in (a.get("holder"), a.get("label")) else a.get("name"),

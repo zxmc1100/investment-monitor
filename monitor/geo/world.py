@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import re
+
+import numpy as np
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
@@ -18,6 +20,8 @@ from shapely.geometry import MultiPolygon, Polygon, mapping, shape
 from monitor import config
 
 WORLD_JSON = config.WEB_DIR / "app" / "geo" / "world.json"
+LAND_JSON = config.WEB_DIR / "app" / "geo" / "land.json"      # the map's fills: world.json reaching into the sea
+SEA = 0.2                                  # how far a fill reaches past Natural Earth's coast (degrees)
 CLAIMS_JSON = config.WEB_DIR / "app" / "geo" / "claims.json"     # claim lines at sea (the nine-dash line)
 COUNTRIES_JSON = Path(__file__).with_name("countries.json")
 TOL = 0.02                                 # simplifying tolerance in degrees (~2 km)
@@ -191,6 +195,31 @@ def _note(note: str, own: str) -> tuple[str | None, list[str]]:
                 if c:
                     claimants.append(c)
     return holder, claimants
+
+
+def land_fill(world_geojson: dict) -> dict:
+    """The map's fills: each country with the sea beside it up to SEA, every patch of that sea to the country of the
+    nearest coast (Voronoi cells of the coast's points). The base map's water, drawn over them, then makes the exact
+    coast — bays Natural Earth fills in, islands it leaves out take their country's colour. Pure. world.json stays the
+    shapes the gathering reads."""
+    feats = world_geojson["features"]
+    geoms = [shape(f["geometry"]) for f in feats]
+    ground = shapely.coverage_union_all(geoms)
+    sea = shapely.difference(shapely.simplify(shapely.buffer(ground, SEA, quad_segs=2), SEA / 10), ground)
+    pts = [shapely.get_coordinates(shapely.segmentize(shapely.boundary(g), 0.05)) for g in geoms]
+    who = np.concatenate([np.full(len(p), i) for i, p in enumerate(pts)])
+    pts = np.vstack(pts)
+    _, inv, n = np.unique(np.round(pts, 7), axis=0, return_inverse=True, return_counts=True)
+    coast = n[inv.ravel()] == 1                # a point two countries share is on a land border, not the coast
+    cells = shapely.voronoi_polygons(shapely.multipoints(pts[coast]), extend_to=shapely.box(-200, -100, 200, 100), ordered=True)
+    cells = shapely.make_valid(np.array(shapely.get_parts(cells)))
+    out = []
+    for i, (f, g) in enumerate(zip(feats, geoms)):
+        mine = cells[who[coast] == i]
+        strip = shapely.intersection(shapely.union_all(mine, grid_size=1e-6), sea) if len(mine) else None
+        whole = g if strip is None or strip.is_empty else shapely.union(g, strip)
+        out.append({**f, "geometry": _geojson(whole)})
+    return {**world_geojson, "features": [f for f in out if f["geometry"]]}
 
 
 def land(world_geojson: dict):

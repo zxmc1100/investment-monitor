@@ -1,4 +1,4 @@
-// The GEO map: vendored MapLibre GL (BSD-3) on our own data — Natural Earth countries (app/geo/world.json), the areas
+// The GEO map: vendored MapLibre GL (BSD-3) on our own data — Natural Earth countries (app/geo/land.json), the areas
 // held against a claim, UCDP event cells, chokepoints, conflict links — painted by the panel's chosen view.
 // One map per panel id, kept across re-renders: its container moves into each new body, so a cursor move or a
 // refresh repaints and flies instead of rebuilding. Clicking a country moves the followed table's cursor there;
@@ -257,15 +257,6 @@ function style(world, src) {
       { id: "sat", type: "raster", source: "sat", layout: { visibility: "none" }, paint: { "raster-saturation": -0.2, "raster-brightness-max": 0.85 } },
       { id: "land", type: "fill", source: "world", paint: { "fill-color": controlColour(), "fill-opacity": 0.92, "fill-color-transition": { duration: 400 } } },
       { id: "land-hover", type: "fill", source: "world", paint: { "fill-color": "#ffffff", "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.12, 0] } },
-      { id: "osm-water", type: "fill", source: "osm", "source-layer": "water", minzoom: 4, paint: { "fill-color": "#06080b" } },
-      { id: "osm-rivers", type: "line", source: "osm", "source-layer": "waterway", minzoom: 5, filter: ["==", ["get", "class"], "river"],
-        paint: { "line-color": "#0b1622", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.6, 10, 2] } },
-      { id: "osm-roads", type: "line", source: "osm", "source-layer": "transportation", minzoom: 5,
-        filter: ["match", ["get", "class"], ["motorway", "trunk", "primary"], true, false],
-        paint: { "line-color": "#ffffff", "line-opacity": 0.14, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.4, 10, 1.4] } },
-      { id: "osm-regions", type: "line", source: "osm", "source-layer": "boundary", minzoom: 4,
-        filter: ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
-        paint: { "line-color": "#ffffff", "line-opacity": 0.18, "line-width": 0.6, "line-dasharray": [3, 2] } },
       // a state's ground: its colour, the claim line dashed, the front solid · an armed group's / self-ruled: its own
       // colour, solid edge · contested: hatched, dashed
       { id: "areas-fill", type: "fill", source: "areas", filter: ZONE, paint: {
@@ -276,6 +267,18 @@ function style(world, src) {
       { id: "areas-line", type: "line", source: "areas", filter: LINES["areas-line"],
         paint: { "line-color": "#e8eaed", "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.6, 6, 1.1], "line-dasharray": [3, 2],
           "line-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0.3, 5, 0.75] } },
+      { id: "selected", type: "line", source: "world", filter: ["==", ["get", "iso"], ""], paint: { "line-color": "#ffb000", "line-width": 2.2, "line-blur": 0.6 } },
+      { id: "selected-held", type: "line", source: "areas", filter: ["==", ["get", "holder"], ""], paint: { "line-color": "#ffb000", "line-width": 1.6, "line-blur": 0.6 } },
+      // Natural Earth's coast is coarse: the fills reach past it (land.json) and OpenStreetMap's water, over them, is the coast
+      { id: "osm-water", type: "fill", source: "osm", "source-layer": "water", paint: { "fill-color": "#06080b" } },
+      { id: "osm-rivers", type: "line", source: "osm", "source-layer": "waterway", minzoom: 5, filter: ["==", ["get", "class"], "river"],
+        paint: { "line-color": "#0b1622", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.6, 10, 2] } },
+      { id: "osm-roads", type: "line", source: "osm", "source-layer": "transportation", minzoom: 5,
+        filter: ["match", ["get", "class"], ["motorway", "trunk", "primary"], true, false],
+        paint: { "line-color": "#ffffff", "line-opacity": 0.14, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.4, 10, 1.4] } },
+      { id: "osm-regions", type: "line", source: "osm", "source-layer": "boundary", minzoom: 4,
+        filter: ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
+        paint: { "line-color": "#ffffff", "line-opacity": 0.18, "line-width": 0.6, "line-dasharray": [3, 2] } },
       { id: "fronts", type: "line", source: "fronts", paint: { "line-color": ["case", ["get", "war"], "#ff3d3d", "#e8eaed"],
         "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1.2, 7, 2.4] } },
       { id: "claims-line", type: "line", source: "claims", paint: { "line-color": CLAIM, "line-opacity": 0.85,
@@ -315,10 +318,13 @@ function style(world, src) {
         "circle-radius": ["interpolate", ["linear"], ["coalesce", ["get", "day7"], 0], 0, 3, 200, 14] } },
       { id: "chokes-label", type: "symbol", source: "chokes", layout: { visibility: "none", "text-field": ["get", "name"], "text-font": FONT, "text-size": 10, "text-offset": [0, 1.2], "text-anchor": "top" },
         paint: { "text-color": "#e6e6e6", "text-halo-color": "#06080b", "text-halo-width": 1.2 } },
-      { id: "selected", type: "line", source: "world", filter: ["==", ["get", "iso"], ""], paint: { "line-color": "#ffb000", "line-width": 2.2, "line-blur": 0.6 } },
-      { id: "selected-held", type: "line", source: "areas", filter: ["==", ["get", "holder"], ""], paint: { "line-color": "#ffb000", "line-width": 1.6, "line-blur": 0.6 } },
-      { id: "osm-towns", type: "symbol", source: "osm", "source-layer": "place", minzoom: 4.5,
-        filter: ["match", ["get", "class"], ["city", "town"], true, false],
+      { id: "osm-cities", type: "symbol", source: "osm", "source-layer": "place", minzoom: 2.5, filter: ["==", ["get", "class"], "city"],
+        layout: { "icon-image": ["case", ["==", ["get", "capital"], 2], "dot-capital", "dot-city"], "text-field": OSM_NAME, "text-font": FONT,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 2.5, 10, 8, 13], "text-anchor": "top", "text-offset": [0, 0.5], "text-optional": true,
+          "symbol-sort-key": ["+", ["get", "rank"], ["case", ["==", ["get", "capital"], 2], -100, 0]] },
+        paint: { "text-color": "#f1f3f4", "text-halo-color": "#06080b", "text-halo-width": 1.4 } },
+      { id: "osm-towns", type: "symbol", source: "osm", "source-layer": "place", minzoom: 6,
+        filter: ["==", ["get", "class"], "town"],
         layout: { "text-field": OSM_NAME, "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 4.5, 9, 10, 12],
           "symbol-sort-key": ["get", "rank"] },
         paint: { "text-color": "#9aa0a6", "text-halo-color": "#06080b", "text-halo-width": 1 } },
@@ -635,6 +641,19 @@ function select(m, p, iso, fly) {
 }
 
 // iso → [west, south, east, north] of its shapes. Pure.
+function dot(r, ring) {          // a city's mark: white, a dark ring (the capital's larger)
+  const n = Math.ceil(2 * (r + ring)) * 2, c = document.createElement("canvas");
+  c.width = c.height = n;
+  const g = c.getContext("2d");
+  g.arc(n / 2, n / 2, 2 * r, 0, 2 * Math.PI);
+  g.fillStyle = "#ffffff";
+  g.fill();
+  g.lineWidth = 2 * ring;
+  g.strokeStyle = "#06080b";
+  g.stroke();
+  return g.getImageData(0, 0, n, n);
+}
+
 export function boxes(world) {
   const out = {};
   for (const f of world?.features ?? []) {
@@ -651,7 +670,7 @@ async function create(p, ui) {
     document.head.insertAdjacentHTML("beforeend", '<link rel="stylesheet" href="app/vendor/maplibre/maplibre-gl.css" data-maplibre>');
   }
   ML ??= await import("../vendor/maplibre/maplibre-gl.mjs");
-  WORLD ??= fetch("app/geo/world.json").then((r) => r.json());
+  WORLD ??= fetch("app/geo/land.json").then((r) => r.json());
   const el = document.createElement("div");
   el.className = "geomap";
   el.innerHTML = `<div class="mapbox"></div><div class="legend"></div><div class="card" hidden></div><div class="tip" hidden></div>`;
@@ -678,6 +697,8 @@ async function create(p, ui) {
   }, "top-right");
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
+    m.map.addImage("dot-capital", dot(5, 1.6), { pixelRatio: 2 });
+    m.map.addImage("dot-city", dot(3.5, 1.2), { pixelRatio: 2 });
     m.map.addLayer({ id: "areas-pattern", type: "fill", source: "areas", filter: LINES["areas-pattern"],
       paint: { "fill-pattern": "hatch" } }, "areas-edge");
     m.map.addImage("claim", pattern("stripes", "#ffffff"), { pixelRatio: 2 });

@@ -992,3 +992,16 @@ def test_the_energy_layer_keeps_facts_counts_what_runs_through_each_country_and_
     served = json.loads((tmp_path / "energy_map.json").read_text(encoding="utf-8"))
     assert [f["properties"]["cc"] for f in served["pipes"]["features"]] == ["DEU POL", "DEU"]
     assert [f["properties"]["k"] for f in served["points"]["features"]] == ["lng", "oil"]
+
+
+def test_the_maps_fills_reach_into_the_sea_each_strip_to_the_nearest_coast_land_borders_kept():
+    import shapely
+    from shapely.geometry import Point, box, mapping, shape
+    w = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": k, "geometry": mapping(b), "properties": {"iso": iso, "mc": 1}}
+        for k, (iso, b) in enumerate((("AAA", box(0, 0, 1, 1)), ("BBB", box(1, 0, 2, 1))))]}
+    a, b = (shape(f["geometry"]) for f in world.land_fill(w)["features"])
+    assert a.contains(Point(0.5, -0.1)) and b.contains(Point(1.5, -0.1))           # the sea beside each, its own
+    assert not a.contains(Point(1.5, -0.1)) and not a.contains(Point(0.5, -0.5))   # not its neighbour's, not beyond SEA
+    assert shapely.intersection(a, b).area < 1e-6                                  # no overlap: one colour a spot
+    assert a.contains(Point(0.99, 0.5)) and b.contains(Point(1.01, 0.5))           # the land border where it was

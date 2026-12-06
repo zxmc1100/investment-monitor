@@ -293,10 +293,28 @@ def label(name: str, src: str | None = None) -> str:
     return s
 
 
+ZONE_SEA = 0.05     # an area's fill reaches this far into the sea beside it (degrees): the map's water makes its coast
+
+
+def seaward(geometries: list[dict]) -> list[dict]:
+    """Each area with the sea within ZONE_SEA of it, so the base map's water, drawn over it, makes its coast rather
+    than Natural Earth's (a zone ending at a coarse coast left a rim of its country's colour)."""
+    shapes = list(control._shapes().values())
+    tree = shapely.STRtree(shapes)
+    out = []
+    for g in geometries:
+        z = shape(g)
+        near = shapely.buffer(z, ZONE_SEA, quad_segs=2)
+        sea = shapely.difference(near, shapely.union_all([shapes[i] for i in tree.query(near)]))
+        out.append(world._geojson(shapely.union(z, sea)) or g)
+    return out
+
+
 def write_areas(found: list[dict]) -> str:
     """The areas' shapes to local/geo/areas.geojson (when changed); their version for the map's URL."""
     text = json.dumps({"type": "FeatureCollection", "features": [
-        {"type": "Feature", "properties": {k: a.get(k) for k in LIGHT}, "geometry": a["geometry"]} for a in found] + [
+        {"type": "Feature", "properties": {k: a.get(k) for k in LIGHT}, "geometry": g}
+        for a, g in zip(found, seaward([a["geometry"] for a in found]))] + [
         {"type": "Feature", "properties": {"kind": "front", "holder": f["holder"], "claimant": f["claimant"]},
          "geometry": f["geometry"]} for f in fronts(found)]},
         separators=(",", ":"), ensure_ascii=False)

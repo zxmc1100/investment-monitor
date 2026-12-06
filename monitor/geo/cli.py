@@ -23,6 +23,7 @@ def build_map() -> None:
     claims = world.build_claims(json.loads(sources._get(NE.format("10m", "boundary_lines_maritime_indicator_chn"), timeout=120)))
     write_text_atomic(world.CLAIMS_JSON, json.dumps(claims, separators=(",", ":")))
     write_text_atomic(world.WORLD_JSON, json.dumps(w, separators=(",", ":")))
+    write_text_atomic(world.LAND_JSON, json.dumps(world.land_fill(w), separators=(",", ":")))
     write_text_atomic(world.COUNTRIES_JSON, json.dumps(table, indent=0, ensure_ascii=False))
     write_text_atomic(world.DISPUTED_JSON, json.dumps(disputed, separators=(",", ":"), ensure_ascii=False))
     print(f"{len(w['features'])} shapes, {len(table)} countries, {len(disputed)} disputed areas")
