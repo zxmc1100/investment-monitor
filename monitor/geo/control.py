@@ -19,6 +19,8 @@ import math
 import re
 from functools import lru_cache
 
+from collections import Counter
+
 import numpy as np
 import shapely
 from scipy.spatial import cKDTree
@@ -40,6 +42,8 @@ MODULES = {
     "Israeli-Palestinian conflict detailed map": {"ISR": "location dot blue", "PSE": None, "LBN": "map-dot-grey-68a"},
 }
 DISTRICTS_OF = {"SOL": "SOM"}
+DISTRICTS_ALSO = {"COL"}            # districts read for another source than a module: Colombia's municipalities (SIEVCAC)
+SIEVCAC_MONTHS = 24                 # a group is ACTIVE where its cases fell in the last 24 months of SIEVCAC's data
 # legend entries that are another STATE's forces (ours): their ground is painted as that state, its front traced
 STATE_FORCES = {"Israel Defense Forces": "ISR", "Israel": "ISR", "Russian Armed Forces": "RUS",
                 "Eritrean Defence Forces (EDF)": "ERI", "South Sudan People's Defence Forces": "SSD"}
@@ -232,3 +236,29 @@ def zones(title: str, mod: dict, districts: dict | None = None) -> list[dict]:
                                          "towns": sum(p[2] == key for p in pts), "edges": edges,
                                          "color": COLOURS.get(c or "", "#c0392b")}})
     return feats
+
+
+def presence(d: dict, districts: dict | None) -> list[dict]:
+    """Colombia's armed groups where SIEVCAC recorded their cases in its last SIEVCAC_MONTHS: each municipality to
+    the group with most cases there, a group's municipalities as one area — where it is ACTIVE (kind "presence"), not a
+    line it holds. Nothing without the municipalities (the whole country would read as theirs)."""
+    cases, country = d.get("cases") or [], _shapes().get("COL")
+    if not cases or country is None:
+        return []
+    end = max(c[0] * 12 + c[1] for c in cases)
+    cases = [c for c in cases if c[0] * 12 + c[1] > end - SIEVCAC_MONTHS]
+    first, last = divmod(end - SIEVCAC_MONTHS, 12), divmod(end - 1, 12)
+    units, level = _units(districts, "COL", country)
+    if not level:
+        return []
+    xs, ys = np.array([c[2] for c in cases]), np.array([c[3] for c in cases])
+    ground: dict[str, list] = {}
+    for u in units:
+        here = Counter(cases[i][4] for i in np.nonzero(shapely.contains_xy(u, xs, ys))[0])
+        if here:
+            ground.setdefault(max(sorted(here), key=here.get), []).append(u)
+    return [{"type": "Feature", "geometry": world._geojson(shapely.simplify(shapely.union_all(us), 0.01)),
+             "properties": {"name": g, "kind": "presence", "holder": g, "claimants": ["COL"], "backer": None,
+                            "src": "sievcac", "rev": f"CASES {first[0]}-{first[1] + 1:02d} TO {last[0]}-{last[1] + 1:02d}",
+                            "towns": len(us), "edges": level}}
+            for g, us in sorted(ground.items())]

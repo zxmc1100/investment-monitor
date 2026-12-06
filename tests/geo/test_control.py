@@ -85,3 +85,17 @@ def test_every_country_a_module_is_read_for_is_on_the_map():
 def test_a_country_drawn_in_several_features_is_all_of_them():
     s = control._shapes()["FRA"]                   # mainland France and Clipperton Island
     assert s.contains(Point(2.35, 48.85)) and s.bounds[0] < -100
+
+
+def test_colombia_s_groups_are_active_in_the_municipalities_of_their_recent_cases():
+    sq = lambda x, y: mapping(box(x, y, x + 0.5, y + 0.5))
+    districts = {"COL": {"level": "ADM2", "year": 2020, "shapes": [sq(-74.5, 4), sq(-76, 2), sq(-73, 6)]}}
+    cases = [[2026, 6, -74.2, 4.2, "ELN"], [2026, 5, -74.3, 4.3, "FARC dissidents"], [2026, 1, -74.4, 4.4, "ELN"],
+             [2025, 8, -75.8, 2.2, "FARC dissidents"],
+             [2024, 6, -72.8, 6.2, "Clan del Golfo"]]                 # older than 24 months back from 2026-06
+    got = {f["properties"]["holder"]: f for f in control.presence({"cases": cases}, districts)}
+    assert set(got) == {"ELN", "FARC dissidents"}                         # most cases in the first: ELN
+    assert got["ELN"]["properties"]["kind"] == "presence" and got["ELN"]["properties"]["towns"] == 1
+    assert got["ELN"]["properties"]["rev"] == "CASES 2024-07 TO 2026-06"
+    assert shape(got["FARC dissidents"]["geometry"]).contains(Point(-75.8, 2.2))
+    assert control.presence({"cases": cases}, {}) == []                   # no municipalities: nothing, not the country

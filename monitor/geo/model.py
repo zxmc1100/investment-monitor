@@ -41,6 +41,7 @@ STEPS = {
     "us_retaliation": lambda raw: parse.us_retaliation(raw),
     "bases": lambda raw: parse.bases(raw),
     "sea": lambda raw: parse.sea(raw),
+    "sievcac": lambda raw: parse.sievcac(raw),
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
 TRADE_FILE = "trade_map.json"          # every reporter's partner shares (1 dp): the map's TRADE view fetches it
@@ -80,6 +81,7 @@ def areas(p: dict) -> list[dict]:
     out += [a for a in world.disputed() if not (live and a.get("superseded_by") == "deepstate")]
     for title, mod in p.get("wiki_control", {}).items():
         out += [{**f["properties"], "geometry": f["geometry"]} for f in control.zones(title, mod, p.get("districts"))]
+    out += [{**f["properties"], "geometry": f["geometry"]} for f in control.presence(p.get("sievcac", {}), p.get("districts"))]
     mc = _map_colours()
     out = [{**a, "state": st, "hmc": mc[st] if st and a.get("kind") == "held" else None,
             "label": label(a.get("name") or a.get("holder") or ""), "lp": label_point(a["geometry"])}

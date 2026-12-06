@@ -631,3 +631,19 @@ def test_a_country_ships_from_the_coast_of_its_main_piece_and_trades_overland_wi
     d = json.loads((sources.GEO_DIR / "sea_map.json").read_text(encoding="utf-8"))
     assert d["coast"]["PRT"] == [0] and d["coast"]["FRA"] == [3, 4]          # not French Guiana's, not Clipperton's
     assert len(d["coast"]["CHE"]) == 3 and "ESP" in d["adj"]["PRT"] and "DEU" in d["adj"]["FRA"]
+
+
+def test_sievcac_names_each_armed_group_of_a_case_at_its_point_and_drops_the_state_and_slips():
+    pt = lambda x, y: {"type": "Point", "coordinates": [x, y]}
+    raw = json.dumps({"updated": 1795104051, "tables": {         # 2026-11-19
+        "AB": [{"a_o": "2026", "mes": "6", "descripci_n_grupo_armado": "EJÉRCITO NACIONAL",
+                "descripci_n_grupo_armado_1": "ELN", "descripci_n_grupo_armado_2": "DISIDENCIA FARC",
+                "latitud_longitud": pt(-74.1, 4.2)}],
+        "AS": [{"a_o": "2025", "mes": "3", "descripci_n_presunto": "PRESENCIA GAO SIN ATRIBUCIÓN", "latitud": pt(-75, 2)},
+               {"a_o": "2025", "mes": "4", "descripci_n_presunto": "URABEÑOS/AUTODEFENSAS GAITANISTAS DE COLOMBIA/"
+                "ÁGUILAS NEGRAS/CLAN ÚSUGA", "latitud": pt(-75.6, 7.9)},
+               {"a_o": "2026", "mes": "12", "descripci_n_presunto": "ELN", "latitud": pt(-72, 7)}]}}).encode()
+    d = parse.sievcac(raw)
+    assert d["asof"] == "2026-11-19" and d["latest"] == "2026-06"
+    assert d["cases"] == [[2026, 6, -74.1, 4.2, "ELN"], [2026, 6, -74.1, 4.2, "FARC dissidents"],
+                          [2025, 4, -75.6, 7.9, "Clan del Golfo"]]

@@ -25,7 +25,8 @@ const MC_HELD = MC;   // ground a state holds against a claim: painted as its ho
 const FACTION = ["#6f8f3a", "#b8953a", "#6f9fbf", "#8e3a3a", "#7a5a9a", "#3f8a7a", "#b0703a", "#9a9a52", "#4f6faf", "#a05a7a"];
 const ZONE = ["!=", ["get", "kind"], "front"];
 // a zone's fill: solid on the dark map, see-through over the satellite imagery
-const zoneOpacity = (sat) => ["case", ["!=", ["get", "hmc"], null], sat ? 0.35 : 1, ["!=", ["get", "fc"], null], sat ? 0.55 : 0.82, 0];
+const zoneOpacity = (sat) => ["case", ["!=", ["get", "hmc"], null], sat ? 0.35 : 1, ["==", ["get", "kind"], "presence"], sat ? 0.3 : 0.45,
+  ["!=", ["get", "fc"], null], sat ? 0.55 : 0.82, 0];      // a group ACTIVE (cases, not a front): lighter
 const CAMP = { WESTERN: "#2f6fb3", EASTERN: "#b3402f", BOTH: "#8a55b3", NONE: "#3a3f47" };
 const NODATA = "#23272e";
 
@@ -209,10 +210,11 @@ function style(world, src) {
   };
 }
 
-const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS + BASES LIST · DEEPSTATEMAP · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
+const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS + BASES LIST · DEEPSTATEMAP · CNMH SIEVCAC · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
   WAR: "UCDP", TENSION: "CALDARA-IACOVIELLO GPR", SANCTIONS: "EU SANCTIONS MAP · US OFAC", TARIFFS: "USITC HTS CHAPTER 99",
   "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "UN COMTRADE", MINERALS: "WORLD MINING DATA", EXPOSURE: "YOUR BOOK · BROKER UNIVERSE" };
-const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED" };
+const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED", presence: "ACTIVE" };
+const towns = (a) => (a.towns ? `${a.towns} ${a.kind === "presence" ? "MUNICIPALITIES" : "TOWNS"}` : "");
 const CARD_ROWS = 8;                       // a list's rows on the card: a display limit, the rest counted
 
 // The card on the cursor's country: what the shown view is about, one line a fact (the whole line on hover). Pure.
@@ -337,13 +339,16 @@ export function cardHtml(iso, n, view, p = {}) {
   let body;
   switch (view) {
     case "CONTROL": {
-      const on = (p.areas ?? []).filter((a) => a.claimants?.includes(iso) && (a.state ?? a.holder) !== iso);
+      const mine = (p.areas ?? []).filter((a) => a.claimants?.includes(iso) && (a.state ?? a.holder) !== iso);
+      const on = mine.filter((a) => a.kind !== "presence"), active = mine.filter((a) => a.kind === "presence");
       const its = (p.areas ?? []).filter((a) => (a.state ?? a.holder) === iso);
       const hosted = Object.entries(n.bi ?? {}).sort((a, b) => b[1] - a[1]);
       const zones = grouped(on, (a) => [a.label ?? a.name ?? name(a.holder),
-        a.towns ? `${a.towns} TOWNS` : a.kind === "held" && /^[A-Z]{3}$/.test(a.holder ?? "") ? `BY ${a.holder}` : KIND[a.kind]]);
+        a.towns ? towns(a) : a.kind === "held" && /^[A-Z]{3}$/.test(a.holder ?? "") ? `BY ${a.holder}` : KIND[a.kind]]);
       body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war)
         + (zones.length ? head("GROUND HELD AGAINST ITS CLAIM") + list(zones, (r) => r) : row("GROUND HELD AGAINST ITS CLAIM", "NONE"))
+        + (active.length ? head("ARMED GROUPS ACTIVE") + list(grouped(active, (a) => [a.label ?? a.name ?? "?", towns(a)]), (r) => r)
+          + row("CASES", active[0].rev?.replace(/^CASES /, "") ?? "") : "")
         + (its.length ? head("IT HOLDS, OTHERS CLAIM") + list(grouped(its, (a) => [a.label ?? a.name ?? "?", `CLAIMED BY ${(a.claimants ?? []).join(" ")}`]), (r) => r) : "")
         + (hosted.length ? head("FOREIGN BASES HERE") + list(hosted, ([op, c]) => row(name(op), `${c} ${c > 1 ? "SITES" : "SITE"}`)) : "")
         + (n.bo ? row("ITS BASES ABROAD", `${n.bo} SITES`) : "");
@@ -400,7 +405,7 @@ export function cardHtml(iso, n, view, p = {}) {
 }
 
 function legendHtml(view, legend) {
-  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["CONTESTED", "hatch"], ["FLAG: WHOSE BASE", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]] }[view] ?? [];
+  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER)", "#8e6c3a73"], ["CONTESTED", "hatch"], ["FLAG: WHOSE BASE", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]] }[view] ?? [];
   return [...legend, ...extra].map(([k, c]) => `<span><i class="${c.startsWith("#") || c.startsWith("rgb") ? "" : `pat ${c}`}" style="${c.startsWith("#") || c.startsWith("rgb") ? `background:${c}` : ""}"></i>${esc(k)}</span>`).join("");
 }
 
@@ -511,7 +516,7 @@ async function create(p, ui) {
     const claim = (() => { try { return JSON.parse(a.claimants ?? "[]").join(" "); } catch { return ""; } })();
     m.tip.innerHTML = `<b>${esc(a.holder || (a.kind === "contested" ? "CONTESTED" : "SELF-RULED"))}</b>`
       + `<span>${esc([a.kind?.toUpperCase(), claim && `IN / CLAIMED BY ${claim}`].filter(Boolean).join(" · "))}</span>`
-      + `<small>${esc([AREA_SRC[a.src] ?? a.src, a.rev, a.towns ? `${a.towns} TOWNS` : "", a.edges ? `EDGES: ${a.edges} DISTRICTS` : ""].filter(Boolean).join(" · "))}</small>`;
+      + `<small>${esc([AREA_SRC[a.src] ?? a.src, a.rev, towns(a), a.edges ? `EDGES: ${a.edges} DISTRICTS` : ""].filter(Boolean).join(" · "))}</small>`;
     m.tip.style.left = `${e.point.x + 14}px`;
     m.tip.style.top = `${e.point.y + 14}px`;
     m.tip.hidden = false;
@@ -560,7 +565,8 @@ async function create(p, ui) {
 }
 
 const CREATING = new Map();                  // panel id → the newest call while its map loads: { holder, p, ui }
-const AREA_SRC = { deepstate: "DEEPSTATEMAP", naturalearth: "NATURAL EARTH", wikipedia: "WIKIPEDIA CONFLICT MAP (TOWNS → ZONE DRAWN HERE)" };
+const AREA_SRC = { deepstate: "DEEPSTATEMAP", naturalearth: "NATURAL EARTH", wikipedia: "WIKIPEDIA CONFLICT MAP (TOWNS → ZONE DRAWN HERE)",
+  sievcac: "CNMH SIEVCAC: ITS CASES HERE (ACTIVE, NOT A LINE IT HOLDS)" };
 
 function loadOnce(m, key, url, done) {    // a served file, fetched once per version; a failure keeps what is drawn
   m.urls ??= {};

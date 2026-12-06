@@ -723,3 +723,29 @@ def sea(raw: bytes) -> dict:
             edges.append([a, b, round(sum(km(p, q) for p, q in zip(line, line[1:]))), names.index(ps) if ps else -1,
                           shapely.get_coordinates(shapely.simplify(shapely.linestrings(line), 0.05)).round(2).tolist()])
     return {"nodes": nodes, "edges": edges, "passages": [PASSAGES.get(n, n.upper()) for n in names]}
+
+
+# SIEVCAC's armed groups (its own descriptions) → the map's names; the state's forces and unattributed cases: none
+SIEVCAC_GROUPS = {"DISIDENCIA FARC": "FARC dissidents", "ELN": "ELN", "DISIDENCIA EPL": "EPL dissidents",
+                  "URABEÑOS/AUTODEFENSAS GAITANISTAS DE COLOMBIA/ÁGUILAS NEGRAS/CLAN ÚSUGA": "Clan del Golfo",
+                  "OTRA DISIDENCIA": "other FARC dissidents"}
+
+
+def sievcac(raw: bytes) -> dict:
+    """SIEVCAC's cases → {asof, latest "YYYY-MM", cases [[year, month, lon, lat, group]]}: one per armed group a case
+    names (a combat names up to three), placed at its point. Pure."""
+    d, out = json.loads(raw), []
+    for rows in d.get("tables", {}).values():
+        for r in rows:
+            pt = next((v["coordinates"] for v in r.values() if isinstance(v, dict) and v.get("type") == "Point"), None)
+            if not pt or not r.get("a_o") or not r.get("mes"):
+                continue
+            groups = {SIEVCAC_GROUPS[v] for k, v in r.items() if k.startswith(("descripci_n_grupo_armado",
+                                                                                  "descripci_n_presunto")) and v in SIEVCAC_GROUPS}
+            out += [[int(r["a_o"]), int(r["mes"]), round(pt[0], 4), round(pt[1], 4), g] for g in sorted(groups)]
+    asof = datetime.fromtimestamp(d["updated"], timezone.utc).date() if d.get("updated") else None
+    if asof:                                     # a case dated after the data's own update is a slip (one, 2026)
+        out = [c for c in out if (c[0], c[1]) <= (asof.year, asof.month)]
+    latest = max(((c[0], c[1]) for c in out), default=None)
+    return {"asof": asof.isoformat() if asof else None,
+            "latest": f"{latest[0]}-{latest[1]:02d}" if latest else None, "cases": out}

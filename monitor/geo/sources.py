@@ -255,7 +255,7 @@ def _districts() -> bytes:
     from monitor.geo import control
     old = json.loads(path("districts").read_text(encoding="utf-8")) if path("districts").is_file() else {}
     out = {}
-    for iso in sorted({control.DISTRICTS_OF.get(i, i) for m in control.MODULES.values() for i in m}):
+    for iso in sorted({control.DISTRICTS_OF.get(i, i) for m in control.MODULES.values() for i in m} | control.DISTRICTS_ALSO):
         try:
             for lvl in (3, 2, 1):
                 try:
@@ -276,6 +276,24 @@ def _districts() -> bytes:
     if not out:
         raise OSError("geoBoundaries answered no country")
     return json.dumps(out).encode()
+
+
+# Colombia's Centro Nacional de Memoria Histórica, SIEVCAC: its case tables on datos.gov.co (Socrata, keyless)
+SIEVCAC = {"AB": "39qq-a72j", "AP": "3xsy-8xcp", "AS": "sysu-pezb", "RU": "hzd2-7ea7", "MI": "grup-7tjb",
+           "SE": "cdw6-jexv", "MA": "d78j-f66e", "AT": "yfd7-8c9d"}     # combats, attacks on towns, killings, recruiting,
+SIEVCAC_YEARS = 3                                                       # mines, kidnaps, massacres, bombings
+
+
+def _sievcac() -> bytes:
+    """Every case of the last SIEVCAC_YEARS calendar years from each table (whole rows: the tables name their group
+    and point columns differently) and when the data was last updated."""
+    since, out, upd = datetime.now(timezone.utc).year - SIEVCAC_YEARS + 1, {}, []
+    for code, rid in SIEVCAC.items():
+        q = urlencode({"$where": f"a_o >= {since}", "$limit": 50000})
+        out[code] = json.loads(_get(f"https://www.datos.gov.co/resource/{rid}.json?{q}", timeout=180))
+        upd.append(json.loads(_get(f"https://www.datos.gov.co/api/views/{rid}.json")).get("rowsUpdatedAt") or 0)
+        time.sleep(1)
+    return json.dumps({"updated": max(upd), "since": since, "tables": out}, ensure_ascii=False).encode()
 
 
 BASES_PAGE = "List of countries with overseas military bases"
@@ -369,6 +387,10 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
            "run through (Suez, Panama, Hormuz …): TRADE's lines follow them", "https://github.com/genthalili/searoute-py",
            "EUPL-1.2 (Eurostat SeaRoute, after ORNL's global shipping lanes) · Apache-2.0 (searoute-py)", 24 * 90, "json",
            lambda: _get(SEA_LANES)),
+    Source("sievcac", "Colombia: conflict violence (CNMH SIEVCAC)", "each case of the armed conflict: where, which "
+           "armed group (combats, attacks on towns, killings, recruiting, mines, kidnaps, massacres, bombings)",
+           "https://micrositios.centrodememoriahistorica.gov.co/observatorio/", "CC BY-SA 4.0 (Centro Nacional de "
+           "Memoria Histórica, via datos.gov.co)", 24 * 7, "json", _sievcac),
     Source("minerals", "World Mining Data", "production of 65 minerals and fuels by country, latest year",
            "https://www.world-mining-data.info", "free with citation (Reichl & Schatz, World Mining Data, Austrian "
            "Federal Ministry of Finance)", 24 * 30, "xlsx",
