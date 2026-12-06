@@ -69,7 +69,7 @@ def test_the_requirements_hash_ignores_comments_blank_lines_and_line_endings():
 def test_requirements_parse_into_names_minimums_and_markers():
     got = B.parse_requirements((REPO / "requirements.txt").read_text(encoding="utf-8"))
     names = [r[0] for r in got]
-    assert {"yfinance", "pandas", "numpy", "scipy", "fastapi", "curl-cffi", "xlrd", "uvicorn"} == set(names)
+    assert {"yfinance", "pandas", "numpy", "scipy", "fastapi", "xlrd", "uvicorn"} == set(names)
     assert ["yfinance", [0, 2, 40], None] in got
     assert ["uvicorn", [0, 30], ["<", [3, 15]]] in got
     assert B.parse_requirements("pandas==2.0\n") is None                   # a form the probe cannot check

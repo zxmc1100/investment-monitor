@@ -2,8 +2,8 @@
 
 Each source is fetched as raw bytes into local/geo/<id>.<ext> (never tracked) and kept: a failed or refused
 ask keeps the last good file and records the error, so the map never blanks. `_get` is the one network call
-(tests replace it); it presents a browser's TLS (curl_cffi, installed with yfinance) because FRED drops plain
-clients. Parsing is geo.parse's (pure).
+(tests replace it): a plain client that says what it is — a source that refuses it is shown FAILED, never
+worked around. Parsing is geo.parse's (pure).
 """
 from __future__ import annotations
 
@@ -14,13 +14,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
+import urllib.request
 from urllib.parse import urlencode
 
 from monitor import config
 from monitor.data.files import write_bytes_durable, write_text_atomic
 
 GEO_DIR = config.LOCAL_DIR / "geo"
-UA = "Mozilla/5.0 (compatible; investment-monitor)"
+UA = "investment-monitor/1.0 (local research tool)"
 PORTWATCH = "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services"
 UCDP_DOWNLOADS = "https://ucdp.uu.se/downloads/"
 PORTWATCH_DAYS = 400                       # a year back and its same weeks a year before
@@ -35,12 +36,11 @@ FRED = {
 
 
 def _get(url: str, timeout: float = 60) -> bytes:
-    """The one network call: GET, a browser's TLS, raise on anything but 200."""
-    from curl_cffi import requests
-    r = requests.get(url, impersonate="chrome", timeout=timeout, headers={"User-Agent": UA})
-    if r.status_code != 200:
-        raise OSError(f"HTTP {r.status_code} from {url.split('?')[0]}")
-    return r.content
+    """The one network call: GET, raise OSError on anything but 200 (urllib's HTTPError and URLError are OSErrors)."""
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=timeout) as r:
+        if r.status != 200:
+            raise OSError(f"HTTP {r.status} from {url.split('?')[0]}")
+        return r.read()
 
 
 def _portwatch_daily() -> bytes:
