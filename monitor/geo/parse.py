@@ -126,17 +126,28 @@ def ucdp_events(raw: bytes) -> dict:
             "unmatched": sorted(unmatched)}
 
 
+# where UCDP's non-state fighting is between criminal organisations (Brazil's factions, Ecuador's gangs, the maras,
+# the cartels), not communal clashes: both sides of it count where a group is active
+CRIME = {"MEX", "GTM", "HND", "SLV", "CRI", "PAN", "DOM", "JAM", "TTO", "VEN", "ECU", "PER", "BOL", "BRA", "PRY", "ARG", "CHL"}
+
+
 def groups(df: pd.DataFrame) -> list[list]:
     """Where each formally organised armed group fought: [lon, lat, group, iso3] for every event placed within 25 km
-    or its district (where_prec ≤ 3) — the rebel side of a state-based conflict, or the group in one-sided violence.
-    Non-state fighting is left out (UCDP counts informal communal groups there), and so are unnamed groups."""
+    or its district (where_prec ≤ 3) — the rebel side of a state-based conflict, or the group in one-sided violence;
+    in CRIME both gangs of a fight between them ("GDE, PCC": each). Other non-state fighting is left out (UCDP counts
+    informal communal groups there), and so are unnamed groups."""
     if "where_prec" not in df:
         return []
     prec = pd.to_numeric(df["where_prec"], errors="coerce") <= 3
     who = df["side_b"].where(df["type_of_violence"] == 1, df["side_a"].where(df["type_of_violence"] == 3))
     keep = prec & who.notna() & df["iso"].notna() & ~who.fillna("").str.startswith(("Government of", "XXX"))
-    return [[round(float(x), 3), round(float(y), 3), str(g), i]
-            for x, y, g, i in zip(df.loc[keep, "longitude"], df.loc[keep, "latitude"], who[keep], df.loc[keep, "iso"])]
+    gang = prec & (df["type_of_violence"] == 2) & df["iso"].isin(CRIME)
+    rows = [(x, y, g, i) for x, y, g, i in zip(df.loc[keep, "longitude"], df.loc[keep, "latitude"], who[keep], df.loc[keep, "iso"])]
+    rows += [(x, y, f"{a},{b}", i) for x, y, a, b, i in zip(df.loc[gang, "longitude"], df.loc[gang, "latitude"],
+                                                             df.loc[gang, "side_a"], df.loc[gang, "side_b"], df.loc[gang, "iso"])]
+    return [[round(float(x), 3), round(float(y), 3), n, i] for x, y, g, i in rows
+            for n in (re.split(r"\s*,\s*", str(g)) if i in CRIME else [str(g)])
+            if n and n != "Civilians" and not n.startswith(("Government of", "XXX"))]
 
 
 def _governments(text: str, unmatched: set) -> list[str]:

@@ -791,6 +791,10 @@ def test_ucdp_names_where_organised_groups_fight_each_district_to_its_busiest_gr
                        "side_b": ["JNIM", "Civilians", "Civilians", "JNIM", "IS", "XXX854"],
                        "longitude": [-1.5, -1.6, -1.4, -1.5, -1.5, -1.5], "latitude": [13.0] * 6, "iso": ["BFA"] * 6})
     assert parse.groups(df) == [[-1.5, 13.0, "JNIM", "BFA"], [-1.6, 13.0, "JNIM", "BFA"]]   # no state, slip, informal, unnamed
+    gangs = pd.DataFrame({"type_of_violence": [2, 2, 3], "where_prec": [1, 2, 1], "iso": ["BRA", "BRA", "BRA"],
+                          "side_a": ["Comando Vermelho", "GDE, PCC", "XXX140"], "side_b": ["Família Terror Amapá", "XXX140", "Civilians"],
+                          "longitude": [-51.1, -38.5, -43.2], "latitude": [0.03, -3.7, -22.9]})
+    assert [g[2] for g in parse.groups(gangs)] == ["Comando Vermelho", "Família Terror Amapá", "GDE", "PCC"]   # both gangs, split
     bfa = control._shapes()["BFA"]
     west, east = (shapely.intersection(bfa, shapely.box(*b)) for b in ((-6, 9, -1, 16), (-1, 9, 3, 16)))
     districts = {"BFA": {"level": "ADM2", "shapes": [shapely.geometry.mapping(west), shapely.geometry.mapping(east)]}}

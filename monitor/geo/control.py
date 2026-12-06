@@ -26,7 +26,7 @@ import shapely
 from scipy.spatial import cKDTree
 from shapely.geometry import MultiPoint, Point, shape
 
-from monitor.geo import world
+from monitor.geo import parse, world
 
 URL = "https://en.wikipedia.org/wiki/Module:{}"
 MODULES = {
@@ -45,7 +45,7 @@ DISTRICTS_OF = {"SOL": "SOM"}
 # insurgencies no module draws (Burkina and Niger: the Mali War map marks few of their towns): UCDP's events show where
 # each group fights. Not where a group only strikes from abroad (Israel, Saudi Arabia, Russia), nor where a map is drawn.
 UCDP_PRESENCE = {"BFA", "NER", "NGA", "CMR", "TCD", "COD", "MOZ", "SSD", "KEN", "PAK", "AFG", "IRQ", "IND", "PHL",
-                 "THA", "HTI", "MEX"}
+                 "THA", "HTI"} | parse.CRIME          # … and where gangs and cartels fight (Brazil, Ecuador, the maras)
 DISTRICTS_ALSO = {"COL"} | UCDP_PRESENCE   # districts read for another source than a module (COL: SIEVCAC)
 SIEVCAC_MONTHS = 24                 # a group is ACTIVE where its cases fell in the last 24 months of SIEVCAC's data
 # legend entries that are another STATE's forces (ours): their ground is painted as that state, its front traced
