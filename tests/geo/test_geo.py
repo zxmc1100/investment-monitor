@@ -1126,3 +1126,11 @@ def test_a_remote_atoll_joins_its_country_when_no_other_is_near_and_a_territory_
     atoll, skerry = box(3.5, 0.4, 3.55, 0.45), box(0.4, 2.0, 0.45, 2.05)        # 2.5° off A alone; between A and A's territory
     out = {f["properties"]["iso"]: shape(f["geometry"]) for f in world.land_fill(w, [atoll, skerry], {"TER": "AAA"})["features"]}
     assert out["AAA"].contains(Point(3.52, 0.42)) and any(g.contains(Point(0.42, 2.02)) for g in out.values())
+
+
+def test_a_group_never_shares_a_neighbours_colour_even_when_its_map_has_used_them_all():
+    from shapely.geometry import box, mapping
+    g = lambda name, x0: {"name": name, "kind": "held", "hmc": None, "module": "m", "geometry": mapping(box(x0, 0, x0 + 1, 1))}
+    out = model.faction_colours([g(f"G{k}", 3 * k) for k in range(model.FACTIONS + 1)] + [g("Beside", 1.05)])
+    fc = {a["name"]: a["fc"] for a in out}
+    assert fc["Beside"] != fc["G0"]

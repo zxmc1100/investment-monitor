@@ -329,8 +329,8 @@ def faction_colours(found: list[dict]) -> list[dict]:
             x0, y0, x1, y1 = g.bounds
             near |= {c for s, (u0, v0, u1, v1), c in placed
                      if u0 <= x1 and x0 <= u1 and v0 <= y1 and y0 <= v1 and s.distance(g) < FACTION_NEAR}
-        while (i in used or i in near) and len(used | near) < FACTIONS:
-            i = (i + 1) % FACTIONS
+        order = [(i + k) % FACTIONS for k in range(FACTIONS)]     # a neighbour's colour never; its map's, if it must
+        i = next((c for c in order if c not in used | near), next((c for c in order if c not in near), i))
         for m in maps:
             taken[m].add(i)
         for g in gs:

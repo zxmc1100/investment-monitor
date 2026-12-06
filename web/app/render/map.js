@@ -645,7 +645,7 @@ function paint(m, p, view, iso) {
   map.setLayoutProperty("bases", "icon-allow-overlap", !!f);
   const show = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");   // density: once loaded
   for (const id of ["areas-fill", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held", "claims-line", "claims-label"]) show(id, view === "CONTROL" || view === "WAR");
-  for (const id of ["areas-pattern", "active-dots", "claim-hatch"]) show(id, view === "CONTROL");     // patterns are fills too
+  for (const id of ["areas-pattern", "active-dots", "claim-hatch", "eez"]) show(id, view === "CONTROL");     // patterns are fills too; seas are CONTROL's
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
   show("bases", view === "WAR" || (view === "CONTROL" && !!f));     // the whole world: no flags (a few colliding said nothing)
   show("trade-lines", view === "TRADE");
