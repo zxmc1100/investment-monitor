@@ -113,9 +113,10 @@ def _filing(param: str, name: str) -> dict:
     cannot be asked, {} when no filer is the company."""
     try:
         tk = edgar.tickers()
-        hit = next((t for t in (param.upper(), param.upper().replace(".", "-")) if t in tk), None)
-        hit = hit or lookup.match_name(name, {t: title for t, (_, title) in tk.items()})
-        return edgar.breakdown(tk[hit][0]) or {} if hit else {}
+        hit = next((tk[t][0] for t in (param.upper(), param.upper().replace(".", "-")) if t in tk), None)
+        # by name, one company: its tickers (an ADR beside an OTC line) share one CIK
+        cik = hit or lookup.match_name(name, {str(c): title for c, title in tk.values()})
+        return edgar.breakdown(int(cik)) or {} if cik else {}
     except edgar.SecUnavailable as e:
         return {"error": str(e).upper()}
     except (OSError, ValueError) as e:                 # SEC down or a filing it cannot read: the rest still draws

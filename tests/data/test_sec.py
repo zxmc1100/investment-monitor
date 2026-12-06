@@ -50,6 +50,14 @@ def test_no_sec_user_agent_asks_nothing(monkeypatch):
     assert screen._filing("ACME", "Acme")["error"].startswith("SET SEC_USER_AGENT")
 
 
+def test_a_frankfurt_line_finds_its_filer_by_name_one_company_with_two_tickers(monkeypatch):
+    monkeypatch.setattr(sec, "tickers", lambda: {"ACME": [42, "ACME SE"], "ACMGF": [42, "ACME SE"], "ACX": [7, "Acxiom"]})
+    asked = []
+    monkeypatch.setattr(sec, "breakdown", lambda cik: asked.append(cik) or {"form": "20-F"})
+    assert screen._filing("AC1.DE", "Acme") == {"form": "20-F"} and asked == [42]
+    assert screen._filing("ACX", "whatever") == {"form": "20-F"} and asked == [42, 7]     # its own ticker first
+
+
 def test_the_panels_say_why_they_are_empty():
     a, b = screen._business({}, 6)
     assert a["rows"] == [] and a["empty"].startswith("NO SEC FILER") and (a["n"], b["n"]) == (6, 7)
