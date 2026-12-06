@@ -494,7 +494,7 @@ export function tradeLines(cur, nodes, trade, top = 10, net = null) {
   return { type: "FeatureCollection", features };
 }
 
-export function cardHtml(iso, n, view, p = {}) {
+export function cardHtml(iso, n, view, p = {}, bases = []) {
   if (!n) return "";
   const row = (k, v) => (v === null || v === undefined || v === "" ? "" : `<div class="kv" title="${esc(`${k} · ${v}`)}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`);
   const head = (t) => `<h5>${esc(t)}</h5>`;
@@ -514,6 +514,7 @@ export function cardHtml(iso, n, view, p = {}) {
       const on = mine.filter((a) => a.kind !== "presence"), active = mine.filter((a) => a.kind === "presence");
       const its = (p.areas ?? []).filter((a) => (a.state ?? a.holder) === iso);
       const hosted = Object.entries(n.bi ?? {}).sort((a, b) => b[1] - a[1]);
+      const shared = bases.filter((b) => (b.partners ?? []).includes(iso));     // another's base it serves in (KFOR, EU missions)
       const zones = grouped(on, (a) => [a.label ?? a.name ?? name(a.holder),
         a.towns ? towns(a) : a.kind === "held" && a.state && a.state !== iso ? `BY ${a.state}` : KIND[a.kind]]);   // ELN is no state
       body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war)
@@ -524,7 +525,8 @@ export function cardHtml(iso, n, view, p = {}) {
         + (its.length ? head("IT HOLDS, OTHERS CLAIM") + list(grouped(its, (a) => [a.label ?? a.name ?? "?", `CLAIMED BY ${(a.claimants ?? []).join(" ")}`]), (r) => r) : "")
         + (hosted.length ? head("FOREIGN BASES HERE") + list(hosted, ([op, c]) => row(name(op), `${c} ${c > 1 ? "SITES" : "SITE"}`)) : "")
         + (n.bo ? row("ITS BASES ABROAD · OVERSEAS", `${n.bo} ${n.bo > 1 ? "SITES" : "SITE"}`) : "")
-        + (n.bs ? row("SHARED, AS A PARTNER", `${n.bs} ${n.bs > 1 ? "SITES" : "SITE"}`) : "");
+        + (shared.length ? head("SHARED, AS A PARTNER") + list(shared, (b) => row(b.name, `${name(b.host)} · RUN BY ${name(b.op)}`))
+          : n.bs ? row("SHARED, AS A PARTNER", `${n.bs} ${n.bs > 1 ? "SITES" : "SITE"}`) : "");
       break;
     }
     case "BLOCS":
@@ -792,8 +794,9 @@ async function create(p, ui) {
     const b = e.features?.[0]?.properties;
     if (!b) return;
     const nm = (q) => m.p.nodes?.[q]?.name ?? q;
+    const with_ = (() => { try { return JSON.parse(b.partners ?? "[]"); } catch { return []; } })();
     m.tip.innerHTML = `<b>${esc(b.name)}</b><span>${esc([`${nm(b.op)} IN ${nm(b.host)}`.toUpperCase(), b.staff].filter(Boolean).join(" · "))}</span>`
-      + `<small>${esc(b.note ?? "")}</small>`;
+      + (with_.length ? `<span>${esc(`WITH ${with_.map(nm).join(", ")}`.toUpperCase())}</span>` : "") + `<small>${esc(b.note ?? "")}</small>`;
     m.tip.style.left = `${e.point.x + 14}px`;
     m.tip.style.top = `${e.point.y + 14}px`;
     m.tip.hidden = false;
@@ -927,6 +930,9 @@ async function apply(m, p, ui) {
   if (view === "CONTROL" || view === "WAR") loadOnce(m, "bases", p.bases_url, (b) => {
     const rows = b.bases ?? [], off = fan(rows);
     m.map.getSource("bases")?.setData(pts(rows, (r) => (off.get(r) ? { ...r, fan: off.get(r) } : r)));
+    m.bases = rows;
+    m.cardFor = null;                          // the card names the bases it shares
+    apply(m, m.p, m.ui);
   });
   loadOnce(m, "cells", p.cells_url, (c) => m.map.getSource("cells")?.setData(pts(c.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: c.names?.[r[4]] ?? "" }))));
   if (view === "TRADE") loadOnce(m, "trade", p.trade_url, (t) => { m.trade = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
@@ -956,7 +962,7 @@ async function apply(m, p, ui) {
   }
   const grp = view === "CONTROL" || view === "WAR" ? m.group : null;
   if (m.cardFor !== `${view}|${iso}|${grp}`) {        // the card follows the view and the cursor (before select: it pads by it)
-    const n = iso ? p.nodes?.[iso] : null, html = grp ? groupCard(grp, m.areasFc, p.nodes) : cardHtml(iso, n, view, p);
+    const n = iso ? p.nodes?.[iso] : null, html = grp ? groupCard(grp, m.areasFc, p.nodes) : cardHtml(iso, n, view, p, m.bases);
     m.card.innerHTML = html + `<button type="button" class="close" title="NO COUNTRY: THE WHOLE WORLD">×</button>`;
     m.card.querySelector(".close").onclick = () => free(m, true);
     m.card.hidden = !html;

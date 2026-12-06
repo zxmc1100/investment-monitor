@@ -173,3 +173,11 @@ test("an armed group is one across borders: a country's groups by name, a picked
   assert.match(groupCard("Islamic State", is), /<h4>Islamic State<\/h4><h5>/);     // its branches under one name
   assert.match(groupCard("Islamic State", is), /SOM<\/span><b>HELD/);
 });
+
+test("CONTROL's card names the bases a country serves in as a partner, and who runs them", async () => {
+  const { cardHtml } = await import("../../web/app/render/map.js");
+  const p = { nodes: { MDA: { name: "Moldova", bs: 1 }, ITA: { name: "Italy" }, KOS: { name: "Kosovo" } } };
+  const card = cardHtml("MDA", p.nodes.MDA, "CONTROL", p, [{ name: "Camp Villaggio Italia", op: "ITA", host: "KOS", partners: ["AUT", "MDA"] }]);
+  assert.match(card, /Camp Villaggio Italia<\/span><b>Kosovo · RUN BY Italy/);
+  assert.match(cardHtml("MDA", p.nodes.MDA, "CONTROL", p), /SHARED, AS A PARTNER<\/span><b>1 SITE/);   // before the bases load
+});
