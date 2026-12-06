@@ -34,7 +34,7 @@ const LINES = { "areas-edge": ["all", ZONE, ["==", ["get", "hmc"], null], ["!=",
 const zoneFill = (pal = MC_HELD) => ["case", ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...pal.flatMap((c, i) => [i, c]).slice(2), pal[0]],
   ["!=", ["get", "fc"], null], ["match", ["get", "fc"], ...FACTION.flatMap((c, i) => [i, c]).slice(2), FACTION[0]], "#000000"];
 const ZONE_FILL = zoneFill();
-const NEVER = ["==", 1, 0];
+const NEVER = ["==", ["literal", 1], 0];      // no feature (["==", 1, 0] reads as a legacy filter and is refused)
 // a zone's fill: solid on the dark map, see-through over the satellite imagery
 const ZONE_OPACITY = (sat) => ["case", ["!=", ["get", "hmc"], null], sat ? 0.35 : 1, ["==", ["get", "kind"], "presence"], sat ? 0.3 : 0.45,
   ["!=", ["get", "fc"], null], sat ? 0.55 : 0.82, 0];      // a group ACTIVE (cases, not a front): lighter
@@ -485,12 +485,13 @@ export function cardHtml(iso, n, view, p = {}) {
     + body + `<small>${esc(VIEW_SRC[view] ?? "")}</small>`;
 }
 
-function legendHtml(view, legend) {
+function legendHtml(view, legend, world = false) {
   const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER)", "#8e6c3a73"], ["CONTESTED · GREY ZONE", "hatch"], ["FLAG: WHOSE BASE (CURSOR'S ABROAD · ON IT)", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
     ENERGY: [["COAL", FUEL.Coal], ["GAS", FUEL.Gas], ["OIL", FUEL.Oil], ["NUCLEAR", FUEL.Nuclear], ["HYDRO", FUEL.Hydro], ["WIND · SOLAR", FUEL.Wind]] }[view] ?? [];
   const sw = (c) => (c.startsWith("claim:") ? `class="pat claim" style="--c:${c.slice(6)}"`      // hatched in a colour
     : c.startsWith("#") || c.startsWith("rgb") ? `style="background:${c}"` : `class="pat ${c}"`);
-  return [...legend, ...extra].map(([k, c]) => `<span><i ${sw(c)}></i>${esc(k)}</span>`).join("");
+  const drawn = world ? extra.filter(([k]) => !/^(CLAIM|FRONT|FLAG)/.test(k)) : extra;   // the whole world: no lines, no flags
+  return [...legend, ...drawn].map(([k, c]) => `<span><i ${sw(c)}></i>${esc(k)}</span>`).join("");
 }
 
 function paint(m, p, view, iso) {
@@ -515,7 +516,7 @@ function paint(m, p, view, iso) {
   const show = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");   // density: once loaded
   for (const id of ["areas-fill", "areas-pattern", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held"]) show(id, view === "CONTROL" || view === "WAR");
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
-  show("bases", view === "CONTROL" || view === "WAR");
+  show("bases", view === "WAR" || (view === "CONTROL" && !!f));     // the whole world: no flags (a few colliding said nothing)
   show("trade-lines", view === "TRADE");
   show("plants", view === "ENERGY");
   show("ports", view === "SHIPPING");
@@ -523,7 +524,7 @@ function paint(m, p, view, iso) {
   if (view === "TRADE") map.getSource("trade-lines")?.setData(tradeLines(iso, p.nodes, m.trade, 10, m.sea));
   for (const id of ["chokes", "chokes-label"]) show(id, view === "SHIPPING");
   m.legend.innerHTML = legendHtml(view, f ? [[(p.nodes[iso]?.name ?? iso).toUpperCase(), f.accent], ["ITS GROUND BEYOND ITS BORDER", f.held], ["ITS CLAIM, HELD BY ANOTHER", `claim:${f.accent}`],
-    ...f.ties.map(([t, name, c, k]) => [`${t === "MNNA" ? name : t} · ${k}`, c])] : legend);
+    ...f.ties.map(([t, name, c, k]) => [`${t === "MNNA" ? name : t} · ${k}`, c])] : legend, world);
 }
 
 function satellite(m, on) {     // the imagery under thin country colours, or the dark map
