@@ -33,7 +33,7 @@ const LINES = { "areas-edge": ["all", ZONE, ["==", ["get", "hmc"], null], ["!=",
   "areas-pattern": ["==", ["get", "kind"], "contested"] };
 const BORDER = "#8b919a";                          // one line colour for every border: a country's, a zone's
 const BUFFER = "#c8ccd2", CLAIM = "#ff8a65";
-const PIPE = { o: "#d9822b", g: "#4fc3f7", n: "#b39ddb" }, LNG = "#7fe6ff", OILT = "#ffb000";   // oil · gas · NGL pipelines; terminals
+const PIPE = { o: "#ff4d4d", g: "#4fc3f7", n: "#b39ddb" }, LNG = "#7fe6ff", OILT = "#ffb000";   // oil · gas · NGL pipelines; terminals
 const PIPE_S = { op: "OPERATING", con: "BEING BUILT", pro: "PROPOSED" }, PIPE_F = { o: "OIL", g: "GAS", n: "NGL" };      // a buffer zone (Korea's DMZ) · a claim line at sea (the nine-dash line)
 const zoneFill = (pal = MC_HELD, fac = FACTION) => ["case", ["==", ["get", "kind"], "buffer"], BUFFER,
   ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...pal.flatMap((c, i) => [i, c]).slice(2), pal[0]],
