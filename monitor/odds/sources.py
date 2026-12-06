@@ -18,6 +18,7 @@ from urllib.parse import quote, urlencode
 
 from monitor import config
 from monitor.data.files import write_text_atomic
+from monitor.odds.model import _f, _when
 
 ODDS_DIR = config.LOCAL_DIR / "odds"
 UA = "investment-monitor/1.0 (local research tool)"
@@ -28,6 +29,8 @@ DISCOVER_H = 24                 # Kalshi's followed markets are listed again aft
 PM_PAGE, PM_PAGES = 100, 3      # Polymarket events a page (it serves > 50 gzip only), pages read: the 300 most traded
 K_SERIES_N = 30                 # Kalshi: open series followed per category, most lifetime volume first
 K_BATCH = 150                   # tickers an ask (~300 makes the URL too long: HTTP 414)
+RETRY_MIN = 15                  # a source that failed is not asked again for this long (unless forced)
+MAX_PAGES = 400                 # a Kalshi list read no further (open events: ~90 pages of 200)
 K_PACE_S = 0.05                 # between Kalshi asks (its public limit: 20 a second; an ask takes ~0.3 s)
 K_INTRADAY = {"fifteen_min", "hourly", "daily"}     # series that settle within a day: bets on noise, never followed
 K_OUT = {"Sports", "Entertainment", "Social", "Climate and Weather", "Mentions"}  # = model.K_OUT, never asked
@@ -35,7 +38,7 @@ PM_EVENT = ("id", "title", "slug", "negRisk", "enableNegRisk", "endDate")
 PM_MARKET = ("id", "question", "outcomes", "bestBid", "bestAsk", "lastTradePrice", "volume24hr", "liquidityNum",
              "oneDayPriceChange", "endDate", "groupItemTitle", "umaResolutionStatus", "active", "closed")
 K_MARKET = ("ticker", "event_ticker", "yes_bid_dollars", "yes_ask_dollars", "last_price_dollars",
-            "previous_price_dollars", "volume_24h_fp", "open_interest_fp", "close_time", "title", "yes_sub_title",
+            "previous_price_dollars", "previous_yes_bid_dollars", "previous_yes_ask_dollars", "volume_24h_fp", "open_interest_fp", "close_time", "title", "yes_sub_title",
             "status")
 
 
@@ -68,21 +71,32 @@ def audit() -> dict:
         return {}
 
 
+def _read(p) -> object | None:
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):           # none yet, or a broken file: nothing kept
+        return None
+
+
 def kept(name: str, ttl_s: float, ask, *, force: bool = False, now: float | None = None):
-    """The kept answer while younger than ttl_s, else ask() again. A failed ask keeps the kept answer (None when there
-    never was one) and records the error."""
+    """The kept answer while younger than ttl_s, else ask() again — but not within RETRY_MIN of a failed ask (a 429
+    must not bring a crawl a minute). A failed or empty ask keeps the kept answer (None when there never was one)
+    and records the error."""
     p = ODDS_DIR / f"{name}.json"
     now = time.time() if now is None else now
-    if not force and p.exists() and now - p.stat().st_mtime < ttl_s:
-        return json.loads(p.read_text(encoding="utf-8"))
     rec = audit().get(name, {})
+    if not force and ((p.exists() and 0 <= now - p.stat().st_mtime < ttl_s)
+                      or 0 <= now - rec.get("error_s", -1e18) < RETRY_MIN * 60):
+        return _read(p)
     try:
         data = ask()
+        if not data:
+            raise OSError("empty answer")
         write_text_atomic(p, json.dumps(data))
         rec = {"fetched": _iso(now), "n": len(data)}
     except Exception as e:                  # noqa: BLE001 — any failure keeps the last good answer
-        rec = {**rec, "error": f"{type(e).__name__}: {e}"[:200], "error_at": _iso(now)}
-        data = json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        rec = {**rec, "error": f"{type(e).__name__}: {e}"[:200], "error_at": _iso(now), "error_s": now}
+        data = _read(p)
     m = audit()
     m[name] = rec
     write_text_atomic(ODDS_DIR / "meta.json", json.dumps(m, indent=1, sort_keys=True))
@@ -110,26 +124,25 @@ def polymarket() -> list[dict]:
 def _pages(path: str, params: dict, key: str) -> list[dict]:
     """Every page of a Kalshi list (cursor-paged), paced."""
     out, cursor = [], ""
-    while True:
+    for _ in range(MAX_PAGES):
         q = urlencode({**params, **({"cursor": cursor} if cursor else {})})
         j = _json(f"{KALSHI}{path}?{q}")
         out += j.get(key) or []
         cursor = j.get("cursor") or ""
         time.sleep(K_PACE_S)
         if not cursor or not j.get(key):
-            return out
+            break
+    return out
 
 
 def _ends_soon(close: str | None, now: datetime) -> bool:
-    try:
-        return datetime.fromisoformat(str(close).replace("Z", "+00:00")) - now < timedelta(days=1)
-    except ValueError:
-        return False
+    t = _when(close)
+    return t is not None and t - now < timedelta(days=1)
 
 
 def _held_or_traded(m: dict) -> bool:
     """A strike nobody holds and nobody traded today (most of a ladder's) can carry no signal: not followed."""
-    return any(float(m.get(k) or 0) > 0 for k in ("open_interest_fp", "volume_24h_fp"))
+    return any((_f(m.get(k)) or 0) > 0 for k in ("open_interest_fp", "volume_24h_fp"))
 
 
 def kalshi_discover(now: datetime | None = None) -> dict:
@@ -147,14 +160,16 @@ def kalshi_discover(now: datetime | None = None) -> dict:
         mine = [s for s in got if s.get("ticker") in open_series and s.get("frequency") not in K_INTRADAY]
         for s in mine:
             series.setdefault(s["ticker"], {"tags": s.get("tags") or [], "category": s.get("category"),
-                                            "volume": float(s.get("volume_fp") or 0), "frequency": s.get("frequency")})
-        follow += [s["ticker"] for s in sorted(mine, key=lambda s: -float(s.get("volume_fp") or 0))[:K_SERIES_N]
+                                            "volume": _f(s.get("volume_fp")) or 0, "frequency": s.get("frequency")})
+        follow += [s["ticker"] for s in sorted(mine, key=lambda s: -(_f(s.get("volume_fp")) or 0))[:K_SERIES_N]
                    if s["ticker"] not in follow]           # a series Kalshi lists under two categories: once
     markets = []
     for st in follow:
         markets += [_trim(m, K_MARKET) for m in _pages("/markets", {"series_ticker": st, "status": "open",
                                                                    "limit": 1000}, "markets")
                     if not _ends_soon(m.get("close_time"), now) and _held_or_traded(m)]
+    if not markets:
+        raise OSError("no open market followed")          # an empty list never replaces the day's last good one
     return {"events": events, "series": series, "tickers": [m["ticker"] for m in markets], "markets": markets}
 
 

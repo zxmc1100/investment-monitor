@@ -110,6 +110,7 @@ def test_a_first_ask_that_fails_gives_none():
     def refused():
         raise OSError("down")
     assert sources.kept("z", 0, refused) is None and "down" in sources.audit()["z"]["error"]
+    assert sources.kept("z", 0, lambda: pytest.fail("asked again within the retry time")) is None
 
 
 def test_get_reads_a_gzip_answer(monkeypatch):
@@ -133,3 +134,56 @@ def test_prices_are_not_asked_again_right_after_a_discovery_brought_them(monkeyp
     monkeypatch.setattr(sources, "kalshi_prices", lambda t: pytest.fail("asked again"))
     g = sources.gather()
     assert [m["ticker"] for m in g["k_markets"]] == ["A"] and sources.audit()["kalshi_prices"]["n"] == 1
+
+
+def test_an_empty_answer_is_a_failure_and_keeps_the_last_good_one():
+    sources.kept("e", 0, lambda: [1])
+    assert sources.kept("e", 0, lambda: []) == [1] and "empty" in sources.audit()["e"]["error"]
+
+
+def test_a_failed_source_is_not_asked_again_before_its_retry_time(monkeypatch):
+    sources.kept("r", 0, lambda: [1], now=1000)
+
+    def refused():
+        raise OSError("HTTP 429")
+    sources.kept("r", 0, refused, now=2000)
+    calls = []
+    assert sources.kept("r", 0, lambda: calls.append(1) or [2], now=2000 + 60) == [1] and calls == []
+    assert sources.kept("r", 0, lambda: calls.append(1) or [2], now=2000 + 60, force=True) == [2]
+    sources.kept("r", 0, refused, now=3000)
+    assert sources.kept("r", 0, lambda: [3], now=3000 + sources.RETRY_MIN * 60 + 1) == [3]
+
+
+def test_a_corrupt_kept_file_reads_as_nothing():
+    sources.ODDS_DIR.mkdir(parents=True, exist_ok=True)
+    (sources.ODDS_DIR / "c.json").write_text("{oops", encoding="utf-8")
+
+    def refused():
+        raise OSError("down")
+    assert sources.kept("c", 0, refused) is None
+
+
+def test_a_cursor_that_never_ends_stops_at_the_page_cap(monkeypatch):
+    monkeypatch.setattr(sources, "MAX_PAGES", 3)
+    monkeypatch.setattr(sources, "K_PACE_S", 0)
+    get = route([("/events", {}, {"events": [{"event_ticker": "X"}], "cursor": "same"})])
+    monkeypatch.setattr(sources, "_get", get)
+    assert len(sources._pages("/events", {}, "events")) == 3
+
+
+def test_odd_numbers_and_naive_times_do_not_break_the_discovery(monkeypatch):
+    monkeypatch.setattr(sources, "K_PACE_S", 0)
+    events = [{"event_ticker": "S-E", "series_ticker": "S", "category": "Economics", "title": "S"}]
+    get = route([("/events", {}, {"events": events, "cursor": ""}),
+                 ("/series", {}, {"series": [k_series("S", "n/a")]}),
+                 ("/markets", {}, {"markets": [k_market("S-1", "S", close="2027-03-01T00:00:00", oi="lots", vol="5")],
+                                   "cursor": ""})])
+    monkeypatch.setattr(sources, "_get", get)
+    assert sources.kalshi_discover()["tickers"] == ["S-1"]
+
+
+def test_a_discovery_that_follows_nothing_is_a_failure(monkeypatch):
+    monkeypatch.setattr(sources, "K_PACE_S", 0)
+    monkeypatch.setattr(sources, "_get", route([("/events", {}, {"events": [], "cursor": ""})]))
+    with pytest.raises(OSError):
+        sources.kalshi_discover()

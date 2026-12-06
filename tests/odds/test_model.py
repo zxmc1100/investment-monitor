@@ -243,3 +243,47 @@ def test_a_malformed_answer_reads_as_a_plain_question():
     r = one(model.polymarket([pm_event([pm_market(q="Odd?", outcomes=("Yes", "No"), bestBid="n/a") | {"outcomes": "[oops"}])],
                              NOW)[0])
     assert r["q"] == "Odd?" and r["p"] == 0.61
+
+
+def test_numbers_that_are_not_numbers_are_none():
+    assert model._f("nan") is None and model._f("inf") is None and model._f("0.5") == 0.5
+
+
+def test_outcomes_sent_as_a_list_or_with_odd_names_still_read():
+    r = one(model.polymarket([pm_event([pm_market(q="Who?") | {"outcomes": [3, "Other"]}])], NOW)[0])
+    assert r["q"] == "Who? → 3"
+
+
+def test_a_kalshi_market_never_traded_and_without_a_book_has_no_price():
+    r = one(model.kalshi(K_EVENTS, K_SERIES, [k_market(bid="0.0000", ask="1.0000", last="0.0000", prev="0.0000")], NOW)[0])
+    assert r["p"] is None
+
+
+def test_kalshi_day_move_is_measured_on_the_price_shown():
+    r = one(model.kalshi(K_EVENTS, K_SERIES, [k_market(previous_yes_bid_dollars="0.3000",
+                                                       previous_yes_ask_dollars="0.3200")], NOW)[0])
+    assert r["p"] == 0.42 and r["d1"] == 11.0                     # mid now 0.42, mid a day ago 0.31
+
+
+def test_a_naive_end_time_reads_as_utc():
+    r = one(model.polymarket([pm_event([pm_market(end="2027-03-01T00:00:00")])], NOW)[0])
+    assert r["end"] == "2027-03-01"
+
+
+def test_levels_with_decimals_or_titles_with_other_numbers_never_pair():
+    pm = pm_event([pm_market(item="Under 2.5%", id="a")], title="US inflation in March", neg=True)
+    k = k_event("KXI", "US inflation in March", [{"sub": "Under 5.2%"}], cat="Economics")
+    assert model.cross(both([pm], k)) == []
+    pm = pm_event([pm_market(q="Q", end=LATER)], title="Will Bitcoin reach $100k in December this year on any exchange?")
+    k = k_event("KXB", "Will Bitcoin reach $150k in December this year on any exchange?", [{"sub": "Yes", "close": LATER}],
+                excl=False, cat="Crypto")
+    assert model.cross(both([pm], k)) == []
+
+
+def test_a_title_match_without_a_common_market_leaves_the_event_free_for_the_next():
+    pm = pm_event([pm_market(item="March 31", end="2027-04-01T04:00:00Z")], title="Hegseth out as Defense Secretary by")
+    same_words = k_event("KX1", "Hegseth out as Defense Secretary", [{"sub": "Before 2029", "close": "2029-01-01T05:00:00Z"}],
+                         excl=False, cat="Politics")
+    real = k_event("KX2", "Hegseth out as Secretary of Defense", [{"sub": "Before Apr 1, 2027", "close": "2027-04-01T04:00:00Z"}],
+                   excl=False, cat="Politics")
+    assert [r["k_t"] for r in model.cross(both([pm], same_words, real))] == ["Hegseth out as Secretary of Defense"]

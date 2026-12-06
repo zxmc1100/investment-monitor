@@ -14,7 +14,8 @@ from monitor.screens.common import PRIV, kpi
 DEPS = ("monitor.screens.odds", "monitor.screens.common", "monitor.screens.base", "monitor.odds.model",
         "monitor.odds.sources")
 OUT_N = 15                  # outcomes kept a event (most likely first; a ladder's most traded first)
-REJECTED_N = 150            # rejected events listed, most traded first (labelled)
+THEME_N = 60                # clean events listed a theme, most traded first (labelled "n OF m")
+REJECTED_N = 120            # rejected events listed, most traded first (labelled)
 MOVERS_N = 40
 CROSS_N = 80
 OUTCOMES_BYTES = 110_000    # the outcomes' share of the payload (< 300 KB): events past it say so
@@ -73,7 +74,10 @@ HELP = [
      "most traded open series of each category (Kalshi's lifetime volume) are followed — the markets someone holds "
      f"or traded today; their prices every {sources.PRICES_MIN} min."},
     {"h": "UNITS", "vis": PRIV, "body": "VOL 24H: Polymarket = USDC traded, Kalshi = contracts ($1 each at payout) — "
-     "different measures, never added. DEPTH: Polymarket = $ on the order book, Kalshi = open interest (contracts)."},
+     "different measures, never added. DEPTH: Polymarket = $ on the order book, Kalshi = open interest (contracts). "
+     "1D PP: the day's move — Polymarket's own; Kalshi's on the price shown (mid to mid where both days had a tight "
+     "book, else last trade to last trade). A source that fails is kept as last answered and asked again after "
+     f"{sources.RETRY_MIN} min."},
     {"h": "BOTH VENUES", "vis": PRIV, "body": "The same question on both: titles sharing at least "
      f"{model.MATCH_MIN * 100:.0f} % of their words (years aside; years both name must meet); inside, outcomes of the "
      "same name (Hike 25bps = 25 bps increase) or, for dated ladders, the one market each has for the same deadline "
@@ -125,18 +129,19 @@ def _row(e: dict, i: int) -> dict:
             "end": lead["end"], "qc": _qc(e["fl"])}
 
 
+def _listed(d: dict) -> dict[str, tuple[list[dict], int]]:
+    """{view: (its events as listed, how many it has)} — clean events by theme, then REJECTED; most traded first."""
+    groups = {th: [e for e in d["events"] if e["signal"] and e["th"] == th] for th in model.THEMES}
+    out = {th: (evs[:THEME_N], len(evs)) for th, evs in groups.items() if evs}
+    bad = [e for e in d["events"] if not e["signal"]]
+    return {**out, "REJECTED": (bad[:REJECTED_N], len(bad))}
+
+
 def _events(d: dict) -> dict:
-    evs = d["events"]
-    empty = "NO MARKET READ YET — the sources have not answered (SOURCES below)" if not evs else None
-    views = {}
-    for th in model.THEMES:
-        rows = [_row(e, i) for i, e in enumerate(x for x in evs if x["signal"] and x["th"] == th)]
-        if rows:
-            views[th] = rows
-    bad = [e for e in evs if not e["signal"]]
-    views["REJECTED"] = [_row(e, i) for i, e in enumerate(bad[:REJECTED_N])]
-    title = lambda th: (f"REJECTED · {REJECTED_N} OF {len(bad)}" if th == "REJECTED" and len(bad) > REJECTED_N
-                        else th)
+    empty = "NO MARKET READ YET — the sources have not answered (SOURCES below)" if not d["events"] else None
+    listed = _listed(d)
+    views = {th: [_row(e, i) for i, e in enumerate(evs)] for th, (evs, _) in listed.items()}
+    title = lambda th: f"{th} · {len(listed[th][0])} OF {listed[th][1]}" if listed[th][1] > len(listed[th][0]) else th
     tables = {th: {"id": "events", "n": 2, "title": title(th), "type": "table", "span": 8, "vis": PRIV, "key": "k",
                    "sort": ["_i", "asc"], "cols": EVENT_COLS, "rows": rows, "fit": True, "grow": True, "focus": True,
                    "empty": empty or ("NO MARKET FAILS QC" if th == "REJECTED" else "NONE"),
@@ -150,9 +155,8 @@ def _events(d: dict) -> dict:
 
 def _outcomes(d: dict) -> dict:
     by, used = {}, 0
-    listed = {e["key"] for e in d["events"] if e["signal"]} | {e["key"] for e in
-                                                                [x for x in d["events"] if not x["signal"]][:REJECTED_N]}
-    for e in d["events"]:
+    listed = {e["key"] for evs, _ in _listed(d).values() for e in evs}
+    for e in d["events"]:                   # most traded first: the budget goes to the busiest
         if e["key"] not in listed:
             continue
         rows = [{"_i": i, "o": m["q"], "p": _pct(m["p"]), "d1": m["d1"], "vol": None if m["vol"] is None else round(m["vol"]),

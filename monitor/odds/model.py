@@ -9,10 +9,11 @@ interest, contracts), end (YYYY-MM-DD), th (theme), x (the event's outcomes excl
 from __future__ import annotations
 
 import json
+import math
 import re
 import unicodedata
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 WIDE = 0.10              # spread over which a mid means nothing (Polymarket's own page then shows the last trade)
 MIN_VOL = 1_000          # 24 h volume under which a market is THIN …
@@ -87,17 +88,21 @@ def k_theme(category: str | None, tags) -> str:
 
 
 def _f(x) -> float | None:
+    """A number from an answer: None for anything else ("n/a", "nan", "inf")."""
     try:
-        return float(x)
+        v = float(x)
     except (TypeError, ValueError):
         return None
+    return v if math.isfinite(v) else None
 
 
 def _when(s) -> datetime | None:
+    """A time from an answer, UTC when it names no offset; None for anything else."""
     try:
-        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
-    except ValueError:
+        t = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
         return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
 
 
 def _soon(end: datetime | None, now: datetime) -> bool:
@@ -107,6 +112,7 @@ def _soon(end: datetime | None, now: datetime) -> bool:
 def _qc(bid, ask, last, vol, depth) -> tuple[float | None, list[str]]:
     """(the price shown, its flags). A tight two-sided book is a live price even on a day without a trade."""
     book = bid is not None and ask is not None and 0 < bid <= ask < 1
+    last = last if last and last > 0 else None            # 0 = never traded
     if book and ask - bid <= WIDE:
         p, fl = round((bid + ask) / 2, 4), []
     else:
@@ -135,13 +141,14 @@ def polymarket(events: list[dict], now: datetime) -> tuple[list[dict], Counter]:
             bid, ask, last, vol = (_f(m.get(k)) for k in ("bestBid", "bestAsk", "lastTradePrice", "volume24hr"))
             p, fl = _qc(bid, ask, last, vol, _f(m.get("liquidityNum")))
             fl += {"disputed": ["DISPUTED"], "proposed": ["RESOLVING"]}.get(m.get("umaResolutionStatus") or "", [])
+            sides = m.get("outcomes") or "[]"
             try:
-                sides = json.loads(m.get("outcomes") or "[]")
-            except ValueError:                  # a malformed answer: read as a plain question
+                sides = sides if isinstance(sides, list) else json.loads(sides)
+            except (TypeError, ValueError):     # a malformed answer: read as a plain question
                 sides = []
             q = m.get("groupItemTitle") or m.get("question") or ""
             if isinstance(sides, list) and sides and [str(s).lower() for s in sides] != ["yes", "no"]:
-                q = f"{q} → {sides[0].upper()}"
+                q = f"{q} → {str(sides[0]).upper()}"
             d1 = _f(m.get("oneDayPriceChange"))
             recs.append({"v": "PM", "ev": f"PM:{e.get('id')}", "et": e.get("title") or "", "id": str(m.get("id")),
                          "q": q, "p": p, "bid": bid, "ask": ask, "d1": None if d1 is None else round(d1 * 100, 1),
@@ -161,14 +168,18 @@ def kalshi(events: dict, series: dict, markets: list[dict], now: datetime) -> tu
         if why or _soon(end, now):
             out[why or ENDS_SOON] += 1
             continue
-        bid, ask, last, prev, vol, oi = (_f(m.get(k)) for k in ("yes_bid_dollars", "yes_ask_dollars",
-                                                                 "last_price_dollars", "previous_price_dollars",
-                                                                 "volume_24h_fp", "open_interest_fp"))
+        bid, ask, last, prev, pbid, pask, vol, oi = (_f(m.get(k)) for k in (
+            "yes_bid_dollars", "yes_ask_dollars", "last_price_dollars", "previous_price_dollars",
+            "previous_yes_bid_dollars", "previous_yes_ask_dollars", "volume_24h_fp", "open_interest_fp"))
         p, fl = _qc(bid, ask, last, vol, oi)
+        then, _ = _qc(pbid, pask, None, 1, MIN_DEPTH)       # the mid a day ago, None unless its book was tight
+        # the day's move on the price shown: mid to mid where both days have one, else last trade to last trade
+        mid = not {"WIDE", "NO BOOK"} & set(fl)
+        d1 = p - then if mid and p is not None and then is not None else last - prev if last and prev else None
         st = e.get("series_ticker") or ""
         recs.append({"v": "K", "ev": f"K:{m.get('event_ticker')}", "et": e.get("title") or m.get("title") or "",
                      "id": m.get("ticker"), "q": m.get("yes_sub_title") or m.get("title") or "", "p": p, "bid": bid,
-                     "ask": ask, "d1": round((last - prev) * 100, 1) if last and prev else None, "vol": vol, "oi": oi,
+                     "ask": ask, "d1": None if d1 is None else round(d1 * 100, 1), "vol": vol, "oi": oi,
                      "end": end and end.date().isoformat(),
                      "th": k_theme(e.get("category"), (series.get(st) or {}).get("tags")),
                      "x": bool(e.get("mutually_exclusive")), "fl": fl, "url": f"https://kalshi.com/markets/{st.lower()}"})
@@ -218,9 +229,9 @@ def words(text: str, label: bool = False) -> frozenset[str]:
     """The words that carry a title's (or an outcome's) meaning: lower case, accents and punctuation off, one word a
     synonym (hike = increase), years and fillers dropped."""
     stop = _LABEL_STOP if label else _STOP
-    # an outcome keeps its bounds: "Hike >25bps" is not "Hike 25bps", "50+ bps" not "50 bps"
-    ws = (_SYN.get(w, _MONTHS.get(w, w)) for w in re.findall(r"[<>]?[a-z0-9]+\+?" if label else r"[a-z0-9]+",
-                                                              _plain(text)))
+    # numbers keep their decimals ("2.5" is not "5.2"); an outcome keeps its bounds ("Hike >25bps" is not "Hike 25bps")
+    ws = (_SYN.get(w, _MONTHS.get(w, w)) for w in re.findall(
+        r"[<>]?\d+(?:[.,]\d+)*\+?|[a-z]+" if label else r"\d+(?:[.,]\d+)*|[a-z]+", _plain(text)))
     return frozenset(w for w in ws if w not in stop and not re.fullmatch(_YEAR, w))
 
 
@@ -256,7 +267,8 @@ def _pairs(a: dict, b: dict) -> list[tuple[dict, dict]]:
 
 def cross(evs: list[dict]) -> list[dict]:
     """The same question on both venues. Events pair one to one, best first, when their title words overlap by
-    MATCH_MIN and the years their titles name (if both name any) meet; inside a pair, markets pair by _pairs. Both
+    MATCH_MIN, name the same other numbers (a strike is the question) and the years their titles name (if both name
+    any) meet; inside a pair, markets pair by _pairs. Both
     titles and both outcomes are kept: the reader checks every pairing. Clean pairs first (a flagged side's gap is
     mostly its flag), largest gap first."""
     pm = [e for e in evs if e["v"] == "PM"]
@@ -268,20 +280,24 @@ def cross(evs: list[dict]) -> list[dict]:
         for w in ws:
             index.setdefault(w, set()).add(i)
     cand = []
+    num = lambda ws: {w for w in ws if w[0].isdigit()}
     for j, e in enumerate(pm):
         ws, ys = words(e["title"]), years(e["title"])
         for i in set().union(*(index.get(w, set()) for w in ws)) if ws else ():
             score = len(ws & kw[i]) / len(ws | kw[i])
-            if score >= MATCH_MIN and not (ys and ky[i] and not ys & ky[i]):
+            if score >= MATCH_MIN and num(ws) == num(kw[i]) and not (ys and ky[i] and not ys & ky[i]):
                 cand.append((score, j, i))
     rows, used_pm, used_k = [], set(), set()
     for score, j, i in sorted(cand, key=lambda c: -c[0]):
         if j in used_pm or i in used_k:
             continue
+        a, b = pm[j], ks[i]
+        pairs = _pairs(a, b)
+        if not pairs:                         # same words, no common market: both stay free for a better partner
+            continue
         used_pm.add(j)
         used_k.add(i)
-        a, b = pm[j], ks[i]
-        for m, n in _pairs(a, b):
+        for m, n in pairs:
             if m["p"] is None or n["p"] is None:
                 continue
             rows.append({"o": m["q"], "k_o": n["q"], "pm": m["p"], "k": n["p"], "gap": round((m["p"] - n["p"]) * 100, 1),

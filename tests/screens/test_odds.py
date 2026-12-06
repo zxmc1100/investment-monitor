@@ -112,3 +112,11 @@ def test_many_events_stay_under_the_payload_cap_and_say_so(payload):
     p = payload(pm=many)
     assert len(json.dumps(p)) < 300_000
     assert "NOT SENT" in json.dumps(panel(p, "outcomes"))
+
+
+def test_a_theme_lists_its_most_traded_events_up_to_a_cap_and_says_so(payload, monkeypatch):
+    monkeypatch.setattr(odds, "THEME_N", 3)
+    p = payload(pm=[pm_event([pm_market(q=f"Q{i}?", vol=1000 * (i + 2), id=f"m{i}")], title=f"Q{i}?", id=str(i))
+                    for i in range(5)])
+    view = panel(p, "events")["views"]["POLITICS"]
+    assert view["title"] == "POLITICS · 3 OF 5" and [r["t"] for r in view["rows"]] == ["Q4?", "Q3?", "Q2?"]
