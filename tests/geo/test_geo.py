@@ -1174,3 +1174,14 @@ def test_gpr_frame_is_the_whole_monthly_sheet():
     assert f.index.is_monotonic_increasing and len(f) == 3
     assert "GPRC_DEU" in f.columns and list(f["GPR"]) == [100.0, 110.0, 120.0]
     assert len(parse.gpr(raw)["WORLD"]["series"]) == 1                  # gpr() still cuts to the last 10 years
+
+
+def test_a_country_natural_earth_draws_too_big_takes_its_finer_outline_and_gives_the_rest_to_its_neighbour():
+    from shapely.geometry import box, mapping, shape
+    f = lambda a3, g: {"type": "Feature", "properties": {"ADM0_A3": a3, "ISO_A3": a3}, "geometry": mapping(g)}
+    ne = {"type": "FeatureCollection", "features": [f("FRA", box(0, 0, 2, 2)), f("MCO", box(2, 0, 3, 1)), f("ITA", box(3, 0, 5, 2))]}
+    out = {x["properties"]["ADM0_A3"]: shape(x["geometry"]) for x in world.finer(ne, {"MCO": mapping(box(2.6, 0, 3.1, 0.3))})["features"]}
+    assert out["MCO"].equals(box(2.6, 0, 3.1, 0.3))
+    assert round(out["FRA"].area, 6) == round(4 + 1 - 0.4 * 0.3, 6)        # the rest of the blob is France's (longest border)
+    assert round(out["ITA"].area, 6) == round(4 - 0.1 * 0.3, 6)            # and what the outline reaches is Italy's no more
+    assert round(sum(g.area for g in out.values()), 6) == round(4 + 1 + 4, 6)

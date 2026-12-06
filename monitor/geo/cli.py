@@ -8,7 +8,7 @@ import json
 import sys
 
 import shapely
-from shapely.geometry import shape
+from shapely.geometry import mapping, shape
 
 from monitor.data.files import write_text_atomic
 from monitor.geo import model, parse, sources, world
@@ -18,7 +18,10 @@ NE_ISLANDS = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/mas
 
 
 def build_map() -> None:
-    w, table = world.build(json.loads(sources._get(NE.format("10m", "countries"), timeout=300)))
+    finer = {iso: shapely.union_all([shape(f["geometry"]) for f in json.loads(sources._get(json.loads(sources._get(
+        sources.GEOBOUNDARIES.format(iso, 0)))["simplifiedGeometryGeoJSON"], timeout=120))["features"]]) for iso in world.FINER}
+    w, table = world.build(world.finer(json.loads(sources._get(NE.format("10m", "countries"), timeout=300)),
+                                       {iso: mapping(g) for iso, g in finer.items()}))
     # the curated 1:50m breakaway set (1:10m's "disputed areas" lists whole countries any claim touches)
     disputed = world.build_disputed(json.loads(sources._get(NE.format("50m", "breakaway_disputed_areas"), timeout=120)),
                                     land=world.land(w))

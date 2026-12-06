@@ -99,6 +99,34 @@ ALIASES = {
 }
 
 
+FINER = ("MCO",)       # Natural Earth draws these far off the truth (Monaco 18.8 km², really 2.02): geoBoundaries' outline
+
+
+def finer(countries_geojson: dict, outlines: dict) -> dict:
+    """The countries' file with each `outlines` country's outline (iso → GeoJSON geometry) in place of Natural Earth's:
+    what Natural Earth gave it beyond goes to the neighbour sharing the longest border with it, what it lacked comes
+    from its neighbours. Pure."""
+    feats = [dict(f) for f in countries_geojson["features"]]
+    geoms = [shapely.make_valid(shape(f["geometry"])) if f.get("geometry") else None for f in feats]
+    for iso, outline in outlines.items():
+        i = next((k for k, f in enumerate(feats) if f.get("geometry") and _iso3(f["properties"]) == iso), None)
+        if i is None:
+            continue
+        old, new = geoms[i], shapely.make_valid(shape(outline))
+        near = [k for k, g in enumerate(geoms) if k != i and g is not None and g.intersects(shapely.buffer(old, 0.01))]
+        if not near:
+            continue
+        edge = lambda k: shapely.intersection(shapely.boundary(old), shapely.buffer(geoms[k], 1e-4)).length
+        best = max(near, key=edge)
+        for k in near:
+            geoms[k] = shapely.difference(geoms[k], new)
+        geoms[best] = shapely.union(geoms[best], shapely.difference(old, new))
+        geoms[i] = new
+        for k in [*near, i]:
+            feats[k] = {**feats[k], "geometry": mapping(_poly(geoms[k]))}
+    return {**countries_geojson, "features": feats}
+
+
 def build(countries_geojson: dict) -> tuple[dict, dict]:
     """(web/app/geo/world.json, monitor/geo/countries.json) from Natural Earth admin-0 countries. Pure. One shape a
     country (Baikonur's lease was a ring inside Kazakhstan, Clipperton a second France); a territory under another
