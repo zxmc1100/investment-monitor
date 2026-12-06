@@ -204,7 +204,7 @@ def land_fill(world_geojson: dict) -> dict:
     shapes the gathering reads."""
     feats = world_geojson["features"]
     geoms = [shape(f["geometry"]) for f in feats]
-    ground = shapely.coverage_union_all(geoms)
+    ground = shapely.union_all(geoms)          # not coverage_union: Natural Earth's Bir Tawil and Halayib overlap
     sea = shapely.difference(shapely.simplify(shapely.buffer(ground, SEA, quad_segs=2), SEA / 10), ground)
     pts = [shapely.get_coordinates(shapely.segmentize(shapely.boundary(g), 0.05)) for g in geoms]
     who = np.concatenate([np.full(len(p), i) for i, p in enumerate(pts)])

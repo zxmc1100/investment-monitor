@@ -109,8 +109,10 @@ def areas(p: dict) -> list[dict]:
         out = redrawn(out, theirs)
         out = [b for a in out for b in [_around(a, ground, theirs) if a.get("src") in OURS else a] if b] + theirs
     mc = _map_colours()
+    named = {c["name"].lower() for c in world.countries().values()}      # a country's own label says these
     out = [{**a, "state": st, "hmc": mc[st] if st and a.get("kind") == "held" else None,
-            "label": label(a.get("name") or a.get("holder") or "", a.get("src")), "lp": label_point(a["geometry"]),
+            "label": label(a.get("name") or a.get("holder") or "", a.get("src")),
+            "lp": None if (a.get("name") or "").lower() in named else label_point(a["geometry"]),
             "lps": label_points(a["geometry"], GREY_KM2) if a.get("src") == "deepstate" and a.get("kind") == "contested" else None}
            for a in out for st in [a.get("state") or (a.get("holder") if a.get("holder") in mc else None)]]
     return faction_colours(out)
@@ -522,7 +524,10 @@ def network(p: dict) -> dict[str, dict]:
         if (w := p.get("ucdp_events", {}).get("countries", {}).get(iso)) is not None:
             n["war"] = w
         mine = [c for c in acd if iso in c["where"] or iso in c["a"] or iso in c["b"]]
-        backing = [c for c in acd if iso in c["a_backers"] or iso in c["b_backers"]]
+        backing = [c for c in acd if iso in c["a_backers"] + c["b_backers"] and not _force(c, iso)]
+        force = [len(bk) for c in mine for side, bk in ((c["a"], c["a_backers"]), (c["b"], c["b_backers"])) if iso in side and len(bk) > FORCE]
+        if force:
+            n["force"] = max(force)              # a multinational force on its side: how many states
         if mine:
             n["conflicts"] = [c["id"] for c in mine]
             n["war_level"] = max(c["intensity"] for c in mine)
@@ -573,6 +578,14 @@ def network(p: dict) -> dict[str, dict]:
     return nodes
 
 
+FORCE = 5      # more states backing one side than this: a multinational force (a UN or AU mission, a coalition)
+
+
+def _force(c: dict, iso: str) -> bool:
+    """Is `iso` one of a multinational force's states in conflict `c`, rather than a backer of its own?"""
+    return any(iso in bk and len(bk) > FORCE for bk in (c["a_backers"], c["b_backers"]))
+
+
 def edges(p: dict) -> list[dict]:
     """Country-to-country links the sources state: opposing sides of an armed conflict, and a backer to the side
     it backs. (Shared blocs are in each node's `blocs`.)"""
@@ -581,7 +594,7 @@ def edges(p: dict) -> list[dict]:
         for a in c["a"]:
             out += [{"a": a, "b": b, "kind": "war", "conflict": c["id"], "intensity": c["intensity"]} for b in c["b"]]
         for side, backers in ((c["a"], c["a_backers"]), (c["b"], c["b_backers"])):
-            for x in backers:
+            for x in backers if len(backers) <= FORCE else ():     # a force's states: on the card, not as lines
                 out += [{"a": x, "b": s, "kind": "backs", "conflict": c["id"]} for s in (side or c["where"][:1])]
     return out
 

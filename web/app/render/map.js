@@ -279,7 +279,7 @@ function style(world, src) {
       { id: "osm-regions", type: "line", source: "osm", "source-layer": "boundary", minzoom: 4,
         filter: ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
         paint: { "line-color": "#ffffff", "line-opacity": 0.18, "line-width": 0.6, "line-dasharray": [3, 2] } },
-      { id: "fronts", type: "line", source: "fronts", paint: { "line-color": ["case", ["get", "war"], "#ff3d3d", "#e8eaed"],
+      { id: "fronts", type: "line", source: "fronts", paint: { "line-color": "#ff3d3d",
         "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1.2, 7, 2.4] } },
       { id: "claims-line", type: "line", source: "claims", paint: { "line-color": CLAIM, "line-opacity": 0.85,
         "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1, 6, 1.8], "line-dasharray": [3, 2] } },
@@ -509,6 +509,7 @@ export function cardHtml(iso, n, view, p = {}) {
       const uniq = (xs) => [...new Set(xs)].join(" ");
       body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war) + row("DEATHS THIS YEAR", num(n.deaths) ?? "0")
         + row("LAST 90 DAYS", num(n.d90) ?? "0") + row("FIGHTING", uniq(foes) || null) + row("BACKED BY", uniq(backers) || null)
+        + row("MULTINATIONAL FORCE", n.mf ? `${n.mf} STATES` : null)
         + row("BACKS", uniq(backs) || null);
       break;
     }
@@ -853,8 +854,9 @@ async function apply(m, p, ui) {
   }
   loadOnce(m, "areas", p.areas_url, (fc) => {
     m.map.getSource("areas")?.setData(fc);
-    m.map.getSource("fronts")?.setData({ type: "FeatureCollection", features: fc.features.filter((f) => f.properties.kind === "front")
-      .map((f) => ({ ...f, properties: { ...f.properties, war: !!m.p.nodes?.[f.properties.claimant]?.war } })) });
+    const war = new Set((m.p.edges ?? []).filter((e) => e[2] === "war").flatMap(([a, b]) => [`${a} ${b}`, `${b} ${a}`]));
+    m.map.getSource("fronts")?.setData({ type: "FeatureCollection",          // a front: only between two sides at war
+      features: fc.features.filter((f) => f.properties.kind === "front" && war.has(`${f.properties.holder} ${f.properties.claimant}`)) });
     m.map.getSource("area-labels")?.setData({ type: "FeatureCollection", features: fc.features.filter((f) => f.properties.lp)
       .flatMap((f) => (f.properties.lps?.length ? f.properties.lps : [f.properties.lp])      // a grey zone: on each piece
         .map((c) => ({ type: "Feature", properties: f.properties, geometry: { type: "Point", coordinates: c } }))) });

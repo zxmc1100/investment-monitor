@@ -167,7 +167,7 @@ def _nodes(d: dict, q: dict) -> dict:
         # rk: Natural Earth's label rank, micro-territories (< 200k people) named last
         out[iso] = {"name": n["name"], "lon": c["lon"], "lat": c["lat"], "rk": (c.get("rank") or 6) + (2 if (c.get("pop") or 0) < 200_000 else 0), "align": n["align"], "blocs": n["blocs"], "sov": c.get("sov"),
                     "gpr": _r((n.get("gpr") or {}).get("pct")), "deaths": w.get("deaths"),
-                    "d90": w.get("deaths_90d"), "war": n.get("war_level"), "wh": n.get("war_home"), "sb": w.get("state"), "regimes": n.get("sanctions", []),
+                    "d90": w.get("deaths_90d"), "war": n.get("war_level"), "mf": n.get("force"), "wh": n.get("war_home"), "sb": w.get("state"), "regimes": n.get("sanctions", []),
                     "us": [list(x) for x in n.get("us", [])],
                     # whose bases it hosts {operator: sites}, how many sites it keeps abroad (Wikipedia's list)
                     "bi": n.get("bases_in"), "bo": n.get("bases_out"), "bs": n.get("bases_shared"),

@@ -140,6 +140,8 @@ def test_ucdp_acd_sides_and_backers():
     links = model.edges({"ucdp_acd": out})
     assert {"a": "IND", "b": "PAK", "kind": "war", "conflict": 1, "intensity": 1} in links
     assert {"a": "IRN", "b": "YEM", "kind": "backs", "conflict": 2} in links    # a side with no state: where it is
+    force = {**yem, "id": 9, "a_backers": ["BGD", "BTN", "BFA", "BDI", "KHM", "CMR"], "b_backers": []}
+    assert not [e for e in model.edges({"ucdp_acd": {"conflicts": [force]}}) if e["kind"] == "backs"]   # a UN force: no lines
 
 
 def test_eu_sanctions_by_country_and_thematic():
