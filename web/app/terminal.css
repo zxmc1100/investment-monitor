@@ -318,6 +318,8 @@ tr.dn td { color: var(--dn); }
   repeating-linear-gradient(135deg, rgba(255,255,255,.5) 0 1px, transparent 1px 4px); }
 .geomap .card { position: absolute; left: 6px; top: 6px; width: 270px; max-height: calc(100% - 40px); overflow: auto;
   background: #080a0e; border: 1px solid var(--amber); padding: 6px 8px; font-size: 11px; box-shadow: 0 0 18px rgba(255,160,40,.18); }
+.geomap .card { scrollbar-width: none; }                 /* scrolls by wheel; a bar sat over the × and the values */
+.geomap .card::-webkit-scrollbar { display: none; }
 .geomap .card .close { position: absolute; top: 2px; right: 4px; background: none; border: 0; color: var(--dim); font: 14px var(--mono); cursor: pointer; padding: 0 2px; }
 .geomap .card .close:hover { color: var(--amber); }
 .geomap .card h4 { margin: 0 0 4px; color: var(--amber); font-size: 12px; } .geomap .card h4 i { color: var(--dim); font-style: normal; font-weight: 400; }

@@ -529,7 +529,7 @@ export function cardHtml(iso, n, view, p = {}, bases = []) {
         + (its.length ? head("IT HOLDS, OTHERS CLAIM") + list(grouped(its, (a) => [a.label ?? a.name ?? "?", `CLAIMED BY ${(a.claimants ?? []).join(" ")}`]), (r) => r) : "")
         + (hosted.length ? head("FOREIGN BASES HERE") + list(hosted, ([op, c]) => row(name(op), `${c} ${c > 1 ? "SITES" : "SITE"}`)) : "")
         + (n.bo ? row("ITS BASES ABROAD · OVERSEAS", `${n.bo} ${n.bo > 1 ? "SITES" : "SITE"}`) : "")
-        + (shared.length ? head("SHARED, AS A PARTNER") + list(shared, (b) => row(b.name, `${name(b.host)} · RUN BY ${name(b.op)}`))
+        + (shared.length ? head("SHARED, AS A PARTNER · WHERE · RUN BY") + list(shared, (b) => row(b.name, `${b.host} · ${String(b.op).replace("@", "")}`))
           : n.bs ? row("SHARED, AS A PARTNER", `${n.bs} ${n.bs > 1 ? "SITES" : "SITE"}`) : "");
       break;
     }

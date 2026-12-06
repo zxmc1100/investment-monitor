@@ -178,6 +178,6 @@ test("CONTROL's card names the bases a country serves in as a partner, and who r
   const { cardHtml } = await import("../../web/app/render/map.js");
   const p = { nodes: { MDA: { name: "Moldova", bs: 1 }, ITA: { name: "Italy" }, KOS: { name: "Kosovo" } } };
   const card = cardHtml("MDA", p.nodes.MDA, "CONTROL", p, [{ name: "Camp Villaggio Italia", op: "ITA", host: "KOS", partners: ["AUT", "MDA"] }]);
-  assert.match(card, /Camp Villaggio Italia<\/span><b>Kosovo · RUN BY Italy/);
+  assert.match(card, /Camp Villaggio Italia<\/span><b>KOS · ITA/);
   assert.match(cardHtml("MDA", p.nodes.MDA, "CONTROL", p), /SHARED, AS A PARTNER<\/span><b>1 SITE/);   // before the bases load
 });
