@@ -721,6 +721,8 @@ async function apply(m, p, ui) {
   const view = ui.pickOf(p) ?? p.pick, cur = ui.followKey(p);
   if (cur !== m.lastKey) { if (m.lastKey !== undefined) m.free = false; m.lastKey = cur; }   // the cursor moved: its country
   const iso = m.free ? null : cur;                 // free: no country, the whole world (opens so; the sea, ×, the country again)
+  const head = m.el.closest(".panel")?.querySelector(":scope > .h > span");   // WORLD, not WORLD · UKR, with no country
+  if (head) head.textContent = `${p.n}) ${String(p.title ?? "").replace(m.free ? " · {key}" : "{key}", m.free ? "" : cur ?? "—")}`;
   if (m.p !== p) {                             // a fresh payload: new data, same map
     const src = sourcesOf(p);
     for (const k of Object.keys(src)) m.map.getSource(k)?.setData(src[k]);
