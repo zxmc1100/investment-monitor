@@ -309,11 +309,12 @@ function style(world, src) {
   };
 }
 
-const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS + BASES LIST · DEEPSTATEMAP · CNMH SIEVCAC · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
+const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS + BASES LIST · DEEPSTATEMAP · CNMH SIEVCAC · UCDP EVENTS · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
   WAR: "UCDP", TENSION: "CALDARA-IACOVIELLO GPR", SANCTIONS: "EU SANCTIONS MAP · US OFAC", TARIFFS: "USITC HTS CHAPTER 99",
   "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "IMF PORTWATCH · WORLD BANK/IMF SHIP DENSITY · UN COMTRADE", MINERALS: "WORLD MINING DATA", ENERGY: "WRI GLOBAL POWER PLANT DATABASE (CC BY 4.0)", EXPOSURE: "YOUR BOOK · BROKER UNIVERSE" };
 const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED", presence: "ACTIVE" };
-const towns = (a) => (a.towns ? `${a.towns} ${a.kind === "presence" ? (a.towns > 1 ? "MUNICIPALITIES" : "MUNICIPALITY") : a.towns > 1 ? "TOWNS" : "TOWN"}` : "");
+const UNIT = { presence: ["MUNICIPALITY", "MUNICIPALITIES"], ucdp: ["DISTRICT", "DISTRICTS"], town: ["TOWN", "TOWNS"] };
+const towns = (a) => (a.towns ? `${a.towns} ${UNIT[a.src === "ucdp" ? "ucdp" : a.kind === "presence" ? "presence" : "town"][a.towns > 1 ? 1 : 0]}` : "");
 const CARD_ROWS = 8;                       // a list's rows on the card: a display limit, the rest counted
 
 // The card on the cursor's country: what the shown view is about, one line a fact (the whole line on hover). Pure.
@@ -447,7 +448,7 @@ export function cardHtml(iso, n, view, p = {}) {
       body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war)
         + (zones.length ? head("GROUND HELD AGAINST ITS CLAIM") + list(zones, (r) => r) : row("GROUND HELD AGAINST ITS CLAIM", "NONE"))
         + (active.length ? head("ARMED GROUPS ACTIVE") + list(grouped(active, (a) => [a.label ?? a.name ?? "?", towns(a)]), (r) => r)
-          + row("CASES", active[0].rev?.replace(/^CASES /, "") ?? "") : "")
+          + row(active[0].rev?.split(" ")[0] ?? "", active[0].rev?.replace(/^\S+ /, "") ?? "") : "")
         + (its.length ? head("IT HOLDS, OTHERS CLAIM") + list(grouped(its, (a) => [a.label ?? a.name ?? "?", `CLAIMED BY ${(a.claimants ?? []).join(" ")}`]), (r) => r) : "")
         + (hosted.length ? head("FOREIGN BASES HERE") + list(hosted, ([op, c]) => row(name(op), `${c} ${c > 1 ? "SITES" : "SITE"}`)) : "")
         + (n.bo ? row("ITS BASES ABROAD", `${n.bo} SITES`) : "");
@@ -728,7 +729,8 @@ async function create(p, ui) {
 
 const CREATING = new Map();                  // panel id → the newest call while its map loads: { holder, p, ui }
 const AREA_SRC = { deepstate: "DEEPSTATEMAP", naturalearth: "NATURAL EARTH", wikipedia: "WIKIPEDIA CONFLICT MAP (TOWNS → ZONE DRAWN HERE)",
-  sievcac: "CNMH SIEVCAC: ITS CASES HERE (ACTIVE, NOT A LINE IT HOLDS)" };
+  sievcac: "CNMH SIEVCAC: ITS CASES HERE (ACTIVE, NOT A LINE IT HOLDS)",
+  ucdp: "UCDP: ITS FIGHTING HERE THIS YEAR (ACTIVE, NOT A LINE IT HOLDS)" };
 
 function loadOnce(m, key, url, done) {    // a served file, fetched once per version; a failure keeps what is drawn
   m.urls ??= {};

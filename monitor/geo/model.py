@@ -96,6 +96,9 @@ def areas(p: dict) -> list[dict]:
     for title, mod in p.get("wiki_control", {}).items():
         out += [{**f["properties"], "geometry": f["geometry"]} for f in control.zones(title, mod, p.get("districts"))]
     out += [{**f["properties"], "geometry": f["geometry"]} for f in control.presence(p.get("sievcac", {}), p.get("districts"))]
+    drawn = shapely.union_all([shapely.make_valid(shape(a["geometry"])) for a in out if a.get("src") == "wikipedia"])
+    out += [{**f["properties"], "geometry": f["geometry"]}
+            for f in control.ucdp_presence(p.get("ucdp_events", {}), p.get("districts"), drawn)]
     mc = _map_colours()
     out = [{**a, "state": st, "hmc": mc[st] if st and a.get("kind") == "held" else None,
             "label": label(a.get("name") or a.get("holder") or ""), "lp": label_point(a["geometry"]),

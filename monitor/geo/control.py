@@ -42,7 +42,11 @@ MODULES = {
     "Israeli-Palestinian conflict detailed map": {"ISR": "location dot blue", "PSE": None, "LBN": "map-dot-grey-68a"},
 }
 DISTRICTS_OF = {"SOL": "SOM"}
-DISTRICTS_ALSO = {"COL"}            # districts read for another source than a module: Colombia's municipalities (SIEVCAC)
+# insurgencies no module draws (Burkina and Niger: the Mali War map marks few of their towns): UCDP's events show where
+# each group fights. Not where a group only strikes from abroad (Israel, Saudi Arabia, Russia), nor where a map is drawn.
+UCDP_PRESENCE = {"BFA", "NER", "NGA", "CMR", "TCD", "COD", "MOZ", "SSD", "KEN", "PAK", "AFG", "IRQ", "IND", "PHL",
+                 "THA", "HTI", "MEX"}
+DISTRICTS_ALSO = {"COL"} | UCDP_PRESENCE   # districts read for another source than a module (COL: SIEVCAC)
 SIEVCAC_MONTHS = 24                 # a group is ACTIVE where its cases fell in the last 24 months of SIEVCAC's data
 # legend entries that are another STATE's forces (ours): their ground is painted as that state, its front traced
 STATE_FORCES = {"Israel Defense Forces": "ISR", "Israel": "ISR", "Russian Armed Forces": "RUS",
@@ -242,23 +246,44 @@ def presence(d: dict, districts: dict | None) -> list[dict]:
     """Colombia's armed groups where SIEVCAC recorded their cases in its last SIEVCAC_MONTHS: each municipality to
     the group with most cases there, a group's municipalities as one area — where it is ACTIVE (kind "presence"), not a
     line it holds. Nothing without the municipalities (the whole country would read as theirs)."""
-    cases, country = d.get("cases") or [], _shapes().get("COL")
-    if not cases or country is None:
+    cases = d.get("cases") or []
+    if not cases:
         return []
     end = max(c[0] * 12 + c[1] for c in cases)
     cases = [c for c in cases if c[0] * 12 + c[1] > end - SIEVCAC_MONTHS]
     first, last = divmod(end - SIEVCAC_MONTHS, 12), divmod(end - 1, 12)
-    units, level = _units(districts, "COL", country)
+    return _active("COL", [c[2:5] for c in cases], districts, "sievcac",
+                   f"CASES {first[0]}-{first[1] + 1:02d} TO {last[0]}-{last[1] + 1:02d}")
+
+
+def ucdp_presence(d: dict, districts: dict | None, drawn=None) -> list[dict]:
+    """UCDP_PRESENCE's armed groups where UCDP placed their fighting this year (`parse.groups`): each district to
+    the group with most events there — ACTIVE, not a line held. A district mostly inside a zone a conflict map
+    drew (`drawn`) is left to that map."""
+    by: dict[str, list] = {}
+    for x, y, g, iso in d.get("groups") or []:
+        if iso in UCDP_PRESENCE:
+            by.setdefault(iso, []).append((x, y, g))
+    rev = f"EVENTS {(d.get('first') or '')[:7]} TO {(d.get('last') or '')[:7]}"
+    return [f for iso in sorted(by) for f in _active(iso, by[iso], districts, "ucdp", rev, drawn)]
+
+
+def _active(iso: str, pts: list, districts: dict | None, src: str, rev: str, drawn=None) -> list[dict]:
+    """Each of the country's districts to the group with most of `pts` ([lon, lat, group]) inside it, a group's
+    districts as one area of kind "presence". Nothing without districts (the whole country would read as theirs)."""
+    country = _shapes().get(iso)
+    if not pts or country is None:
+        return []
+    units, level = _units(districts, iso, country)
     if not level:
         return []
-    xs, ys = np.array([c[2] for c in cases]), np.array([c[3] for c in cases])
+    xs, ys = np.array([p[0] for p in pts]), np.array([p[1] for p in pts])
     ground: dict[str, list] = {}
     for u in units:
-        here = Counter(cases[i][4] for i in np.nonzero(shapely.contains_xy(u, xs, ys))[0])
-        if here:
+        here = Counter(pts[i][2] for i in np.nonzero(shapely.contains_xy(u, xs, ys))[0])
+        if here and not (drawn is not None and shapely.area(shapely.intersection(u, drawn)) > u.area / 2):
             ground.setdefault(max(sorted(here), key=here.get), []).append(u)
     return [{"type": "Feature", "geometry": world._geojson(shapely.simplify(shapely.union_all(us), 0.01)),
-             "properties": {"name": g, "kind": "presence", "holder": g, "claimants": ["COL"], "backer": None,
-                            "src": "sievcac", "rev": f"CASES {first[0]}-{first[1] + 1:02d} TO {last[0]}-{last[1] + 1:02d}",
-                            "towns": len(us), "edges": level}}
+             "properties": {"name": g, "kind": "presence", "holder": g, "claimants": [iso], "backer": None,
+                            "src": src, "rev": rev, "towns": len(us), "edges": level}}
             for g, us in sorted(ground.items())]

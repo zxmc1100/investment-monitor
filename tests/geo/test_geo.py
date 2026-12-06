@@ -752,3 +752,26 @@ def test_a_row_naming_a_town_then_the_base_places_the_base_not_the_town():
     assert ("CHN", "Djibouti City", 43.148) not in got
     assert ("ITA", "National Military Support Base", 43.148) in got           # no place of its own: its town's, its name
     assert {("USA", "Camp Lemonnier", 43.149), ("USA", "CSL Chabelley", 43.067)} <= got   # bases listed: all kept
+
+
+def test_ucdp_names_where_organised_groups_fight_each_district_to_its_busiest_group_and_leaves_drawn_ground():
+    import pandas as pd
+    import shapely
+    from monitor.geo import control
+    df = pd.DataFrame({"type_of_violence": [1, 3, 3, 2, 1, 1], "where_prec": [1, 2, 3, 1, 7, 1],
+                       "side_a": ["Government of Burkina Faso", "JNIM", "Government of Burkina Faso", "Koglweogo",
+                                  "Government of Burkina Faso", "Government of Burkina Faso"],
+                       "side_b": ["JNIM", "Civilians", "Civilians", "JNIM", "IS", "XXX854"],
+                       "longitude": [-1.5, -1.6, -1.4, -1.5, -1.5, -1.5], "latitude": [13.0] * 6, "iso": ["BFA"] * 6})
+    assert parse.groups(df) == [[-1.5, 13.0, "JNIM", "BFA"], [-1.6, 13.0, "JNIM", "BFA"]]   # no state, slip, informal, unnamed
+    bfa = control._shapes()["BFA"]
+    west, east = (shapely.intersection(bfa, shapely.box(*b)) for b in ((-6, 9, -1, 16), (-1, 9, 3, 16)))
+    districts = {"BFA": {"level": "ADM2", "shapes": [shapely.geometry.mapping(west), shapely.geometry.mapping(east)]}}
+    d = {"first": "2026-01-01", "last": "2026-10-31",
+         "groups": [[-1.5, 13.0, "JNIM", "BFA"], [-1.6, 13.0, "JNIM", "BFA"], [-1.2, 13.0, "IS", "BFA"], [1.0, 12.0, "IS", "BFA"],
+                    [35.2, 31.8, "Hamas", "ISR"]]}
+    f = control.ucdp_presence(d, districts)
+    got = {x["properties"]["holder"]: x["properties"] for x in f}
+    assert set(got) == {"JNIM", "IS"} and got["JNIM"]["kind"] == "presence" and got["JNIM"]["claimants"] == ["BFA"]
+    assert got["IS"]["rev"] == "EVENTS 2026-01 TO 2026-10" and got["JNIM"]["src"] == "ucdp"   # Israel: not a presence country
+    assert {x["properties"]["holder"] for x in control.ucdp_presence(d, districts, drawn=west)} == {"IS"}

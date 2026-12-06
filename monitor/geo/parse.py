@@ -82,7 +82,8 @@ EVENT_COLS = ["id", "type_of_violence", "conflict_new_id", "conflict_name", "sid
 
 def ucdp_events(raw: bytes) -> dict:
     """This year's events → per country, per conflict, map cells, monthly deaths. Deaths = UCDP's best estimate."""
-    df = pd.read_csv(io.BytesIO(raw), usecols=EVENT_COLS, low_memory=False).drop_duplicates("id")
+    df = pd.read_csv(io.BytesIO(raw), usecols=lambda c: c in EVENT_COLS or c == "where_prec",
+                     low_memory=False).drop_duplicates("id")
     df["day"] = pd.to_datetime(df["date_start"], errors="coerce")
     df = df.dropna(subset=["day"])
     for c in ("best", "latitude", "longitude", "type_of_violence", "conflict_new_id"):
@@ -121,7 +122,21 @@ def ucdp_events(raw: bytes) -> dict:
                       "events": int(len(g)), "last": g["day"].max().date().isoformat(), "top": str(top),
                       "iso": next(iter(g["iso"].dropna()), None)})
     return {"first": df["day"].min().date().isoformat(), "last": last.date().isoformat(),
-            "countries": countries, "conflicts": conflicts, "cells": cells, "unmatched": sorted(unmatched)}
+            "countries": countries, "conflicts": conflicts, "cells": cells, "groups": groups(df),
+            "unmatched": sorted(unmatched)}
+
+
+def groups(df: pd.DataFrame) -> list[list]:
+    """Where each formally organised armed group fought: [lon, lat, group, iso3] for every event placed within 25 km
+    or its district (where_prec ≤ 3) — the rebel side of a state-based conflict, or the group in one-sided violence.
+    Non-state fighting is left out (UCDP counts informal communal groups there), and so are unnamed groups."""
+    if "where_prec" not in df:
+        return []
+    prec = pd.to_numeric(df["where_prec"], errors="coerce") <= 3
+    who = df["side_b"].where(df["type_of_violence"] == 1, df["side_a"].where(df["type_of_violence"] == 3))
+    keep = prec & who.notna() & df["iso"].notna() & ~who.fillna("").str.startswith(("Government of", "XXX"))
+    return [[round(float(x), 3), round(float(y), 3), str(g), i]
+            for x, y, g, i in zip(df.loc[keep, "longitude"], df.loc[keep, "latitude"], who[keep], df.loc[keep, "iso"])]
 
 
 def _governments(text: str, unmatched: set) -> list[str]:

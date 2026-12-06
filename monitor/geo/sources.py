@@ -333,7 +333,9 @@ def _districts() -> bytes:
     out = {}
     for iso in sorted({control.DISTRICTS_OF.get(i, i) for m in control.MODULES.values() for i in m} | control.DISTRICTS_ALSO):
         try:
-            for lvl in (3, 2, 1):
+            # a country read only for where groups are active: its districts (ADM2), not every subdistrict
+            alone = iso in control.UCDP_PRESENCE and not any(iso in m for m in control.MODULES.values())
+            for lvl in (2, 1) if alone else (3, 2, 1):
                 try:
                     d = json.loads(_get(GEOBOUNDARIES.format(iso, lvl)))
                 except HTTPError as e:
