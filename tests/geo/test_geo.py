@@ -1135,3 +1135,37 @@ def test_a_group_never_shares_a_neighbours_colour_even_when_its_map_has_used_the
     out = model.faction_colours([g(f"G{k}", 3 * k) for k in range(model.FACTIONS + 1)] + [g("Beside", 1.05)])
     fc = {a["name"]: a["fc"] for a in out}
     assert fc["Beside"] != fc["G0"]
+
+
+def _xls_bytes(rows: list[list]) -> bytes:
+    """A one-sheet BIFF8 .xls of rows (str → label, float → number, None → blank), for parse._xls / xlrd."""
+    import struct
+    rec = lambda t, data: struct.pack("<HH", t, len(data)) + data
+    bof = lambda kind: rec(0x0809, struct.pack("<HHHHII", 0x0600, kind, 0x0DBB, 0x07CC, 0, 0))
+    strings = list(dict.fromkeys(c for r in rows for c in r if isinstance(c, str)))
+    sst = b"".join(struct.pack("<HB", len(s), 0) + s.encode("latin-1") for s in strings)
+    sst = rec(0x00FC, struct.pack("<II", len(strings), len(strings)) + sst)
+    name = b"Sheet1"
+    sheet_at = len(bof(0x0005) + rec(0x0085, b"\0" * 6 + bytes([len(name), 0]) + name) + sst + rec(0x000A, b""))
+    globals_ = (bof(0x0005) + rec(0x0085, struct.pack("<I", sheet_at) + b"\0\0" + bytes([len(name), 0]) + name)
+                + sst + rec(0x000A, b""))
+    cells = b""
+    for i, r in enumerate(rows):
+        for j, c in enumerate(r):
+            if isinstance(c, str):
+                cells += rec(0x00FD, struct.pack("<HHHI", i, j, 0, strings.index(c)))
+            elif c is not None:
+                cells += rec(0x0203, struct.pack("<HHHd", i, j, 0, float(c)))
+    width = max(len(r) for r in rows)
+    sheet = (bof(0x0010) + rec(0x0200, struct.pack("<IIHHH", 0, len(rows), 0, width, 0)) + cells + rec(0x000A, b""))
+    return globals_ + sheet
+
+
+def test_gpr_frame_is_the_whole_monthly_sheet():
+    # Excel serials: 2010-01-01, 2015-01-01, 2025-01-01 (the last two years of span beyond gpr()'s 10-year cut)
+    raw = _xls_bytes([["month", "GPR", "GPRT", "GPRA", "GPRC_DEU"], [40179.0, 100.0, 1.0, 1.0, 1.0],
+                      [45658.0, 120.0, 3.0, 2.0, 3.0], [42005.0, 110.0, 2.0, 2.0, 2.0], [None, 999.0, 9.0, 9.0, 9.0]])
+    f = parse.gpr_frame(raw)
+    assert f.index.is_monotonic_increasing and len(f) == 3
+    assert "GPRC_DEU" in f.columns and list(f["GPR"]) == [100.0, 110.0, 120.0]
+    assert len(parse.gpr(raw)["WORLD"]["series"]) == 1                  # gpr() still cuts to the last 10 years

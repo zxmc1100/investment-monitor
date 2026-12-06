@@ -489,17 +489,22 @@ def _xls(raw: bytes, date_col: str | None = None) -> pd.DataFrame:
     head = [str(c) for c in sh.row_values(0)]
     df = pd.DataFrame([sh.row_values(i) for i in range(1, sh.nrows)], columns=head).replace("", np.nan)
     if date_col:
-        df[date_col] = [xlrd.xldate_as_datetime(v, book.datemode) if isinstance(v, float) else pd.NaT
+        df[date_col] = [xlrd.xldate_as_datetime(v, book.datemode) if isinstance(v, float) and not np.isnan(v) else pd.NaT
                         for v in df[date_col]]
     return df
+
+
+def gpr_frame(raw: bytes) -> pd.DataFrame:
+    """The whole monthly GPR sheet: DatetimeIndex (month start), every column as read, sorted, no-month rows dropped."""
+    df = _xls(raw, "month")
+    df["month"] = pd.to_datetime(df["month"], errors="coerce")
+    return df.dropna(subset=["month"]).set_index("month").sort_index()
 
 
 def gpr(raw: bytes, years: int = 10) -> dict:
     """Monthly: the world (GPR, threats GPRT, acts GPRA) and each country's GPRC_<ISO3>; the last `years` kept
     for the charts, the whole history for each line's place in it (`pct`: share of months at or below now)."""
-    df = _xls(raw, "month")
-    df["month"] = pd.to_datetime(df["month"], errors="coerce")
-    df = df.dropna(subset=["month"]).set_index("month").sort_index()
+    df = gpr_frame(raw)
     cut = df.index.max() - pd.DateOffset(years=years)
     lines = {"WORLD": "GPR", "THREATS": "GPRT", "ACTS": "GPRA",
              **{c.removeprefix("GPRC_"): c for c in df.columns if str(c).startswith("GPRC_")}}
