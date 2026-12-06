@@ -89,19 +89,23 @@ ALIASES = {
 
 
 def build(countries_geojson: dict) -> tuple[dict, dict]:
-    """(web/app/geo/world.json, monitor/geo/countries.json) from Natural Earth admin-0 countries. Pure."""
+    """(web/app/geo/world.json, monitor/geo/countries.json) from Natural Earth admin-0 countries. Pure. One shape a
+    country (Baikonur's lease was a ring inside Kazakhstan, Clipperton a second France); a territory under another
+    state (Greenland, Puerto Rico, Hong Kong — not a lease, not an undetermined area) names it (`sov`) and takes its
+    map colour."""
     src = [f for f in countries_geojson["features"] if f.get("geometry")]
     # simplified as one coverage: a border two countries share is simplified once, so they never gap or overlap
     shapes = shapely.coverage_simplify([_poly(shapely.make_valid(shape(f["geometry"]))) for f in src], TOL)
-    feats, table = [], {}
+    sovs = {f["properties"].get("SOV_A3"): _iso3(f["properties"]) for f in src
+            if f["properties"].get("ADMIN") == f["properties"].get("SOVEREIGNT")}
+    parts, table = {}, {}
     for f, g in zip(src, shapes):
         p = f["properties"]
         iso = _iso3(p)
-        geom = _geojson(g)
-        if geom is None:
-            continue
-        feats.append({"type": "Feature", "id": len(feats), "geometry": geom,   # mc: Natural Earth's map colour
-                      "properties": {"iso": iso, "mc": p.get("MAPCOLOR9") or 0}})    # (1-9, neighbours differ)
+        if _geojson(g) is None:
+            continue                            # mc: Natural Earth's map colour (1-9, neighbours differ)
+        parts.setdefault(iso, []).append((g, p.get("MAPCOLOR9") or 0, p.get("POP_EST") or 0))
+        sov = sovs.get(p.get("SOV_A3")) if p.get("TYPE") in ("Dependency", "Country", "Disputed") else None
         names = {p.get(k) for k in ("NAME", "NAME_LONG", "ADMIN", "FORMAL_EN", "NAME_CIAWF", "NAME_SORT",
                                     "NAME_ALT", "GEOUNIT", "SUBUNIT", "BRK_NAME") if p.get(k)}
         names |= set(ALIASES.get(iso, ()))
@@ -115,7 +119,12 @@ def build(countries_geojson: dict) -> tuple[dict, dict]:
         table[iso] = {"name": ALIASES[iso][0] if iso in ALIASES else p.get("NAME"), "iso2": iso2,
                       "lon": round(p.get("LABEL_X") or 0, 2), "lat": round(p.get("LABEL_Y") or 0, 2),
                       "rank": p.get("LABELRANK"), "continent": p.get("CONTINENT"), "region": p.get("SUBREGION"),
-                      "pop": p.get("POP_EST"), "gdp_musd": p.get("GDP_MD"), "aliases": sorted(names)}
+                      "pop": p.get("POP_EST"), "gdp_musd": p.get("GDP_MD"), "aliases": sorted(names),
+                      **({"sov": sov} if sov and sov != iso else {})}
+    mc = {iso: max(v, key=lambda x: x[2])[1] for iso, v in parts.items()}      # its most populous unit's colour
+    feats = [{"type": "Feature", "id": k, "geometry": _geojson(shapely.union_all([g for g, _, _ in v])),
+              "properties": {"iso": iso, "mc": mc.get(table[iso].get("sov"), mc[iso])}}
+             for k, (iso, v) in enumerate(parts.items())]
     return ({"type": "FeatureCollection", "source": "Natural Earth 1:10m admin-0 countries (public domain)",
              "features": feats}, dict(sorted(table.items())))
 

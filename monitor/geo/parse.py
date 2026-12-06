@@ -549,6 +549,13 @@ def atlynx_zone_names(js: str) -> list[str]:
     return [n for n in dict.fromkeys(names) if not n.startswith(ZONES_SKIP)]
 
 
+def atlynx_dispute_names(js: str) -> list[str]:
+    """The dispute archives the Atlynx config reads, as paths from its tiles' root: `r2Url("world_disputes_v3.pmtiles")`
+    at the root, `customBordersUrl("ethiopia_eritrea_disputes_…")` under Custom Borders (its file list keeps old names)."""
+    found = re.findall(r'(r2Url|customBordersUrl)\)\("([\w.-]*disputes[\w.-]*?)(?:\.pmtiles)?"\)', js)
+    return list(dict.fromkeys(n if fn == "r2Url" else "Custom Borders/" + n for fn, n in found))
+
+
 def atlynx_js(js: str) -> list[dict]:
     """The bases list in the Atlynx de facto map's script → facts only: name, who runs it (`op`), its partners, the
     host it names, where it is, opened, troops, function, status, former. Their written descriptions are left out."""

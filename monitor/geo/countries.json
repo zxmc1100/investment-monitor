@@ -11,7 +11,8 @@
 "gdp_musd": 3056,
 "aliases": [
 "Aruba"
-]
+],
+"sov": "NLD"
 },
 "AFG": {
 "name": "Afghanistan",
@@ -55,7 +56,8 @@
 "gdp_musd": 175,
 "aliases": [
 "Anguilla"
-]
+],
+"sov": "GBR"
 },
 "ALA": {
 "name": "Åland",
@@ -71,7 +73,8 @@
 "Aland",
 "Åland",
 "Åland Islands"
-]
+],
+"sov": "FIN"
 },
 "ALB": {
 "name": "Albania",
@@ -159,7 +162,8 @@
 "gdp_musd": 636,
 "aliases": [
 "American Samoa"
-]
+],
+"sov": "USA"
 },
 "ATA": {
 "name": "Antarctica",
@@ -190,7 +194,8 @@
 "Fr. S. and Antarctic Lands",
 "French Southern and Antarctic Lands",
 "Territory of the French Southern and Antarctic Lands"
-]
+],
+"sov": "FRA"
 },
 "ATG": {
 "name": "Antigua and Barb.",
@@ -428,7 +433,8 @@
 "Saint Barthelemy",
 "Saint-Barthélemy",
 "St-Barthélemy"
-]
+],
+"sov": "FRA"
 },
 "BLR": {
 "name": "Belarus",
@@ -472,7 +478,8 @@
 "aliases": [
 "Bermuda",
 "The Bermudas or Somers Isles"
-]
+],
+"sov": "GBR"
 },
 "BOL": {
 "name": "Bolivia",
@@ -757,7 +764,8 @@
 "aliases": [
 "Cook Is.",
 "Cook Islands"
-]
+],
+"sov": "NZL"
 },
 "COL": {
 "name": "Colombia",
@@ -848,7 +856,8 @@
 "aliases": [
 "Curacao",
 "Curaçao"
-]
+],
+"sov": "NLD"
 },
 "CYM": {
 "name": "Cayman Is.",
@@ -863,7 +872,8 @@
 "aliases": [
 "Cayman Is.",
 "Cayman Islands"
-]
+],
+"sov": "GBR"
 },
 "CYN": {
 "name": "N. Cyprus",
@@ -1062,7 +1072,8 @@
 "aliases": [
 "Dhekelia",
 "Dhekelia Sovereign Base Area"
-]
+],
+"sov": "GBR"
 },
 "ESH": {
 "name": "W. Sahara",
@@ -1171,7 +1182,8 @@
 "Falkland Islands (Islas Malvinas)",
 "Falkland Islands / Malvinas",
 "Islas Malvinas"
-]
+],
+"sov": "GBR"
 },
 "FRA": {
 "name": "France",
@@ -1206,7 +1218,8 @@
 "Faeroe Islands",
 "Faroe Islands",
 "Føroyar Is. (Faeroe Is.)"
-]
+],
+"sov": "DNK"
 },
 "FSM": {
 "name": "Micronesia",
@@ -1283,7 +1296,8 @@
 "aliases": [
 "Bailiwick of Guernsey",
 "Guernsey"
-]
+],
+"sov": "GBR"
 },
 "GHA": {
 "name": "Ghana",
@@ -1312,7 +1326,8 @@
 "gdp_musd": 2044,
 "aliases": [
 "Gibraltar"
-]
+],
+"sov": "GBR"
 },
 "GIN": {
 "name": "Guinea",
@@ -1418,7 +1433,8 @@
 "gdp_musd": 3051,
 "aliases": [
 "Greenland"
-]
+],
+"sov": "DNK"
 },
 "GTM": {
 "name": "Guatemala",
@@ -1448,7 +1464,8 @@
 "aliases": [
 "Guam",
 "Territory of Guam"
-]
+],
+"sov": "USA"
 },
 "GUY": {
 "name": "Guyana",
@@ -1480,7 +1497,8 @@
 "Hong Kong S.A.R.",
 "Hong Kong SAR, China",
 "Hong Kong Special Administrative Region, PRC"
-]
+],
+"sov": "CHN"
 },
 "HMD": {
 "name": "Heard I. and McDonald Is.",
@@ -1497,7 +1515,8 @@
 "Heard I. and McDonald Islands",
 "Heard Island and McDonald Islands",
 "Territory of Heard Island and McDonald Islands"
-]
+],
+"sov": "AUS"
 },
 "HND": {
 "name": "Honduras",
@@ -1586,7 +1605,8 @@
 "gdp_musd": 7491,
 "aliases": [
 "Isle of Man"
-]
+],
+"sov": "GBR"
 },
 "IND": {
 "name": "India",
@@ -1616,7 +1636,8 @@
 "aliases": [
 "Br. Indian Ocean Ter.",
 "British Indian Ocean Territory"
-]
+],
+"sov": "GBR"
 },
 "IRL": {
 "name": "Ireland",
@@ -1735,7 +1756,8 @@
 "aliases": [
 "Bailiwick of Jersey",
 "Jersey"
-]
+],
+"sov": "GBR"
 },
 "JOR": {
 "name": "Jordan",
@@ -2106,7 +2128,8 @@
 "Macao SAR, China",
 "Macao Special Administrative Region, PRC",
 "Macau"
-]
+],
+"sov": "CHN"
 },
 "MAF": {
 "name": "St-Martin",
@@ -2124,7 +2147,8 @@
 "Saint-Martin (French part)",
 "St-Martin",
 "St. Martin (French part)"
-]
+],
+"sov": "FRA"
 },
 "MAR": {
 "name": "Morocco",
@@ -2336,7 +2360,8 @@
 "Commonwealth of the Northern Mariana Islands",
 "N. Mariana Is.",
 "Northern Mariana Islands"
-]
+],
+"sov": "USA"
 },
 "MOZ": {
 "name": "Mozambique",
@@ -2380,7 +2405,8 @@
 "gdp_musd": 44,
 "aliases": [
 "Montserrat"
-]
+],
+"sov": "GBR"
 },
 "MUS": {
 "name": "Mauritius",
@@ -2453,7 +2479,8 @@
 "gdp_musd": 10770,
 "aliases": [
 "New Caledonia"
-]
+],
+"sov": "FRA"
 },
 "NER": {
 "name": "Niger",
@@ -2483,7 +2510,8 @@
 "aliases": [
 "Norfolk Island",
 "Territory of Norfolk Island"
-]
+],
+"sov": "AUS"
 },
 "NGA": {
 "name": "Nigeria",
@@ -2527,7 +2555,8 @@
 "gdp_musd": 10,
 "aliases": [
 "Niue"
-]
+],
+"sov": "NZL"
 },
 "NLD": {
 "name": "Netherlands",
@@ -2661,7 +2690,8 @@
 "Pitcairn Is.",
 "Pitcairn Islands",
 "Pitcairn, Henderson, Ducie and Oeno Islands"
-]
+],
+"sov": "GBR"
 },
 "PER": {
 "name": "Peru",
@@ -2766,7 +2796,8 @@
 "aliases": [
 "Commonwealth of Puerto Rico",
 "Puerto Rico"
-]
+],
+"sov": "USA"
 },
 "PRK": {
 "name": "North Korea",
@@ -2847,7 +2878,8 @@
 "aliases": [
 "Fr. Polynesia",
 "French Polynesia"
-]
+],
+"sov": "FRA"
 },
 "QAT": {
 "name": "Qatar",
@@ -3009,7 +3041,8 @@
 "aliases": [
 "S. Geo. and the Is.",
 "South Georgia and the Islands"
-]
+],
+"sov": "GBR"
 },
 "SHN": {
 "name": "Saint Helena",
@@ -3025,7 +3058,8 @@
 "Saint Helena",
 "Saint Helena, Ascension, and Tristan da Cunha",
 "St. Helena"
-]
+],
+"sov": "GBR"
 },
 "SLB": {
 "name": "Solomon Is.",
@@ -3144,7 +3178,8 @@
 "aliases": [
 "Saint Pierre and Miquelon",
 "St. Pierre and Miquelon"
-]
+],
+"sov": "FRA"
 },
 "SRB": {
 "name": "Serbia",
@@ -3284,7 +3319,8 @@
 "Sint Maarten",
 "Sint Maarten (Dutch part)",
 "St. Maarten (Dutch part)"
-]
+],
+"sov": "NLD"
 },
 "SYC": {
 "name": "Seychelles",
@@ -3329,7 +3365,8 @@
 "aliases": [
 "Turks and Caicos Is.",
 "Turks and Caicos Islands"
-]
+],
+"sov": "GBR"
 },
 "TCD": {
 "name": "Chad",
@@ -3569,7 +3606,8 @@
 "aliases": [
 "U.S. Minor Outlying Is.",
 "United States Minor Outlying Islands"
-]
+],
+"sov": "USA"
 },
 "URY": {
 "name": "Uruguay",
@@ -3698,7 +3736,8 @@
 "aliases": [
 "British Virgin Is.",
 "British Virgin Islands"
-]
+],
+"sov": "GBR"
 },
 "VIR": {
 "name": "U.S. Virgin Is.",
@@ -3716,7 +3755,8 @@
 "Virgin Islands",
 "Virgin Islands (U.S.)",
 "Virgin Islands of the United States"
-]
+],
+"sov": "USA"
 },
 "VNM": {
 "name": "Vietnam",
@@ -3763,7 +3803,8 @@
 "Wallis and Futuna",
 "Wallis and Futuna Is.",
 "Wallis and Futuna Islands"
-]
+],
+"sov": "FRA"
 },
 "WSB": {
 "name": "Akrotiri",
@@ -3778,7 +3819,8 @@
 "aliases": [
 "Akrotiri",
 "Akrotiri Sovereign Base Area"
-]
+],
+"sov": "GBR"
 },
 "WSM": {
 "name": "Samoa",

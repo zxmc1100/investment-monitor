@@ -131,6 +131,9 @@ test("CONTROL around the cursor: it, then its allies tie by tie, the closest fir
   const jp = focus("JPN", n, ties);
   assert.deepEqual(Object.keys(jp.fill).sort(), ["JPN", "USA"]);  // a holder sees the owner, not the other holders
   assert.equal(focus("XXX", n, ties), null);
+  const dk = focus("DNK", { DNK: { blocs: [] }, GRL: { sov: "DNK", blocs: [] }, ISL: { blocs: [] } }, [], { DNK: 2 });
+  assert.equal(dk.fill.GRL, dk.fill.DNK);                 // a territory wears its state's colour
+  assert.equal(dk.fill.ISL, undefined);
 });
 
 test("bases on the very same point fan round it a flag apart; bases a kilometre apart keep their places", () => {

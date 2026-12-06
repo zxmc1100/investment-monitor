@@ -103,6 +103,7 @@ def areas(p: dict) -> list[dict]:
             for f in control.ucdp_presence(p.get("ucdp_events", {}), p.get("districts"), drawn)]
     if p.get("atlynx_zones"):                   # the owner's reference: where it draws a country, ours goes
         theirs, ground = atlynx_zones(p["atlynx_zones"], (sources.meta().get("atlynx_zones", {}).get("fetched") or "")[:10])
+        out = redrawn(out, theirs)
         out = [b for a in out for b in [_around(a, ground, theirs) if a.get("src") in OURS else a] if b] + theirs
     mc = _map_colours()
     out = [{**a, "state": st, "hmc": mc[st] if st and a.get("kind") == "held" else None,
@@ -116,6 +117,15 @@ OURS = ("wikipedia", "sievcac", "ucdp")      # our own drawing of who holds what
 SLIVER = 0.02                       # ° — a zone's piece in a country thinner than twice this is where borders differ
 SPILL = 0.1                         # ° — a piece beyond its zone's main country is real only thicker than twice this
 MEXICO = {"mexico_zone": "contested", "mexico_influence": "presence", "zapatista_zone": "held"}
+
+
+def redrawn(out: list[dict], theirs: list[dict]) -> list[dict]:
+    """Natural Earth's disputed areas less those an Atlynx dispute archive redraws (a fifth or more of one under
+    theirs: their Kashmir in sectors, Sabah for North Borneo); self-ruled areas stay."""
+    drawn = shapely.union_all([shape(t["geometry"]) for t in theirs if "disputes" in t["module"]])
+    keep = lambda g: shapely.intersection(g, drawn).area < 0.2 * g.area
+    return [a for a in out if a.get("src") != "naturalearth" or a.get("kind") == "self"
+            or keep(shapely.make_valid(shape(a["geometry"])))]
 
 
 def _around(a: dict, ground: dict, theirs: list[dict]) -> dict | None:
@@ -149,7 +159,14 @@ def atlynx_zones(files: dict[str, list[dict]], fetched: str = "") -> tuple[list[
     out, ground = [], {}
     for file, feats in files.items():
         for f in feats:
-            pr, whole = f["props"], shapely.make_valid(shape(f["geometry"]))
+            pr = f["props"]
+            if pr.get("holder") and pr.get("claimant"):     # a dispute archive: who holds it, who claims it — as stated
+                out.append({"name": pr.get("WP_Name") or pr.get("name") or pr["holder"], "kind": "held",
+                            "holder": pr["holder"], "claimants": [pr["claimant"]], "backer": None,
+                            "state": pr["holder"] if pr["holder"] in shapes else None, "src": "atlynx", "module": file,
+                            "rev": f"ATLYNX {fetched}".strip(), "geometry": f["geometry"]})
+                continue
+            whole = shapely.make_valid(shape(f["geometry"]))
             pieces = [(iso, g) for i in tree.query(whole) for iso in [isos[i]]
                       for g in [shapely.intersection(whole, shapes[iso])] if not shapely.buffer(g, -SLIVER).is_empty]
             if not pieces:

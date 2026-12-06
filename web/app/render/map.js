@@ -75,6 +75,7 @@ export function focus(cur, nodes, ties = [], mc = {}) {
     for (const iso of fresh) fill[iso] = colour;
     shown.push([t, name, colour, members.length]);
   }
+  for (const [iso, d] of Object.entries(nodes)) if (d.sov in fill && !(iso in fill)) fill[iso] = fill[d.sov];   // Greenland as Denmark
   return { accent, held: mix(accent, "#ffffff", 0.4), fill, ties: shown };
 }
 const NODATA = "#23272e";
@@ -524,7 +525,8 @@ export function cardHtml(iso, n, view, p = {}) {
     default:
       body = row("ARMED CONFLICT", war);
   }
-  const sub = [n.align && n.align !== "NONE" ? `${n.align} CAMP` : "", ...(n.blocs ?? [])].filter(Boolean).join(" · ");
+  const sub = [n.sov ? `TERRITORY OF ${name(n.sov).toUpperCase()}` : "", n.align && n.align !== "NONE" ? `${n.align} CAMP` : "",
+    ...(n.blocs ?? [])].filter(Boolean).join(" · ");
   return `<h4>${esc(n.name)} <i>${esc(iso)}</i></h4>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}`
     + body + `<small>${esc(VIEW_SRC[view] ?? "")}</small>`;
 }

@@ -55,6 +55,24 @@ def test_neighbours_keep_one_border_simplified_no_gap_no_overlap():
     assert sa.intersection(sb).area == 0 and abs(sa.union(sb).area - shape(a).union(shape(b)).area) < 1e-9  # … together
 
 
+def test_a_country_is_one_shape_and_a_territory_names_its_state_and_wears_its_colour():
+    from shapely.geometry import shape
+    sq = lambda x, y, d: {"type": "Polygon", "coordinates": [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]]}
+    ring = {"type": "Polygon", "coordinates": [sq(0, 0, 4)["coordinates"][0], sq(1, 1, 1)["coordinates"][0][::-1]]}
+    unit = lambda iso, admin, sov, typ, mc, pop, g: {"geometry": g, "properties": {
+        "ISO_A3": iso, "NAME": admin, "ADMIN": admin, "SOVEREIGNT": sov, "SOV_A3": sov[:2].upper() + "1", "TYPE": typ,
+        "MAPCOLOR9": mc, "POP_EST": pop}}
+    w, table = world.build({"features": [
+        unit("KAZ", "Kazakhstan", "Kazakhstan", "Sovereign country", 6, 2e7, ring),
+        unit("KAZ", "Baykonur Cosmodrome", "Kazakhstan", "Lease", 1, 1e4, sq(1, 1, 1)),         # the ring inside it
+        unit("DNK", "Denmark", "Denmark", "Sovereign country", 3, 6e6, sq(10, 0, 1)),
+        unit("GRL", "Greenland", "Denmark", "Country", 9, 6e4, sq(10, 5, 2))]})
+    by = {f["properties"]["iso"]: f for f in w["features"]}
+    assert len(w["features"]) == 3 and shape(by["KAZ"]["geometry"]).equals(shape(sq(0, 0, 4)))  # no ring left
+    assert by["KAZ"]["properties"]["mc"] == 6 and by["GRL"]["properties"]["mc"] == 3            # Denmark's colour
+    assert table["GRL"]["sov"] == "DNK" and "sov" not in table["KAZ"] and "sov" not in table["DNK"]
+
+
 def test_disputed_notes_read_holder_and_claimants():
     assert world._note("Admin. by India; Claimed by China", "SELF") == ("IND", ["CHN"])
     assert world._note("Self admin.; Claimed by Georgia", "SELF") == ("SELF", ["GEO"])
@@ -897,3 +915,18 @@ def test_atlynx_zone_archives_are_read_from_its_own_config_so_a_renamed_file_is_
           '("sahel_polygons_dec2026"),border:(0,a.customBordersUrl)("sahel_borders_dec2026")},ru:{polygon:(0,a.customBordersUrl)'
           '("russian_polygons_dec2026")},again:{polygon:(0,a.customBordersUrl)("mexico_dec2026")}')
     assert parse.atlynx_zone_names(js) == ["mexico_dec2026", "sahel_polygons_dec2026"]
+
+
+def test_atlynx_disputes_name_who_holds_and_who_claims_and_replace_natural_earths_where_they_redraw():
+    js = ('b=(0,t.r2Url)("world_disputes_v3.pmtiles"),w=new s.Frontier({id:"world"});"world_disputes_v2.pmtiles":1,'
+          'sourceUrl:(0,p.customBordersUrl)("ethiopia_eritrea_disputes_oct2026_v3"),x:(0,h.r2Url)("senkaku.pmtiles")')
+    assert parse.atlynx_dispute_names(js) == ["world_disputes_v3", "Custom Borders/ethiopia_eritrea_disputes_oct2026_v3"]
+    sq = lambda x, y, d=0.5: {"type": "Polygon", "coordinates": [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]]}
+    theirs, ground = model.atlynx_zones({"caucasus_disputes": [{"layer": "caucasus_disputes", "geometry": sq(45.3, 39.8, 0.1),
+        "props": {"WP_Name": "Jermuk heights", "holder": "AZE", "claimant": "ARM", "GENC_3": "XJH"}}]}, "2026-12-06")
+    assert [(a["name"], a["kind"], a["state"], a["claimants"], a["src"]) for a in theirs] == [
+        ("Jermuk heights", "held", "AZE", ["ARM"], "atlynx")] and not ground
+    ne = lambda name, kind, g: {"name": name, "kind": kind, "src": "naturalearth", "geometry": g}
+    out = [ne("Under theirs", "held", sq(45.3, 39.8, 0.1)), ne("Elsewhere", "held", sq(10, 10)),
+           ne("Self-ruled", "self", sq(45.3, 39.8, 0.1)), {"name": "Ours", "src": "wikipedia", "geometry": sq(45.3, 39.8, 0.1)}]
+    assert [a["name"] for a in model.redrawn(out, theirs)] == ["Elsewhere", "Self-ruled", "Ours"]

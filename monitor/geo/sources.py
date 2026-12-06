@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 import urllib.request
 from urllib.error import HTTPError
-from urllib.parse import unquote, urlencode
+from urllib.parse import quote, unquote, urlencode
 
 import certifi
 import shapely
@@ -244,25 +244,32 @@ def _flags() -> bytes:
 ATLYNX = "https://atlynxmaps.com"
 
 
-ATLYNX_TILES = "https://tiles.atlynxmaps.com/Custom%20Borders/"
+ATLYNX_ROOT = "https://tiles.atlynxmaps.com/"
+ATLYNX_TILES = ATLYNX_ROOT + "Custom%20Borders/"
+ATLYNX_DISPUTES = ("world_disputes_v3", "himalaya_disputes", "caucasus_disputes",   # when its config names none
+                   "Custom Borders/ethiopia_eritrea_disputes_oct2026_v3")
 ATLYNX_ZONES = ("sahel_polygons_oct2026",                 # when its config names none (as of 2026-12-06) "mexico_nov2026", "congo_polygons_sep2026", "sudan_polygons_nov2026",
                 "ethiopia_eritrea_polygons_oct2026_v3", "ME_polygons11NOV2026b", "yemen_nov2026b", "myanmar_polygons",
                 "somalia_polygons", "libya_polygons_oct2026", "CAR_polygons", "haiti_polygons_oct2026",
                 "colombia_groups_oct2026", "mozambique_ism_oct2026", "ambazonia_nov2026", "npa_nov2026", "papua_nov2026")
 ZONE_Z = 7                      # the zoom read: ~0.01° detail, a second a file (z12 = 4,000× the tiles)
-ZONE_KEYS = ("WP_Name", "MapTint_3", "GENC_3", "Map_Label", "name", "groups", "state", "side_a", "side_b", "as_of",
+ZONE_KEYS = ("holder", "claimant", "WP_Name", "MapTint_3", "GENC_3", "Map_Label", "name", "groups", "state", "side_a", "side_b", "as_of",
              "confidence", "label", "g")
 
 
 def _atlynx_zones() -> bytes:
     """The Atlynx de facto map's own zones (the owner's reference; their drawing, kept local): each Custom Borders
-    archive read at ZONE_Z, a feature's pieces across tiles unioned — who holds it and its codes, no descriptions."""
+    archive read at ZONE_Z, a feature's pieces across tiles unioned — who holds it and its codes, no descriptions —
+    and its dispute archives (who holds, who claims: Kashmir, the Armenia–Azerbaijan heights, Essequibo …)."""
     from monitor.geo import parse, pmtiles, world
-    out, names = {}, []
-    for js in _atlynx_scripts("customBordersUrl"):
+    out, names, disputes = {}, [], []
+    for js in _atlynx_scripts('Url)("'):
         names += parse.atlynx_zone_names(js)
-    for name in dict.fromkeys(names or ATLYNX_ZONES):
-        b = _get(ATLYNX_TILES + name + ".pmtiles")
+        disputes += parse.atlynx_dispute_names(js)
+    urls = {n: ATLYNX_TILES + n for n in names or ATLYNX_ZONES}
+    urls |= {n.split("/")[-1]: ATLYNX_ROOT + quote(n) for n in disputes or ATLYNX_DISPUTES}
+    for name, url in urls.items():
+        b = _get(url + ".pmtiles")
         groups: dict[tuple, list] = {}
         for z, x, y, t in pmtiles.tiles(b, min(pmtiles.header(b)["maxzoom"], ZONE_Z)):
             for f in pmtiles.decode(t, z, x, y):
@@ -533,7 +540,8 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
            "Atlynx (atlynxmaps.com) — the owner's reference map", 24 * 7, "json", _atlynx_bases),
     Source("atlynx_zones", "Atlynx: de facto zones", "the zones drawn on the Atlynx de facto map (Sahel, Mexico, Congo, "
            "Sudan, Ethiopia, the Middle East, Yemen, Myanmar, Somalia, Libya, CAR, Haiti, Colombia …) — who holds each; "
-           "where it covers a country it replaces our own drawing there", "https://atlynxmaps.com/defacto",
+           "where it covers a country it replaces our own drawing there — and its disputed territories (who holds, who "
+           "claims), which replace Natural Earth's where they redraw them", "https://atlynxmaps.com/defacto",
            "Atlynx (atlynxmaps.com) — the owner's reference map; their drawing", 24 * 7, "json", _atlynx_zones),
     Source("flags", "Wikidata + Wikimedia Commons: national flags", "each country's current flag (Wikidata P41) as "
            "Commons draws it, at its own proportions: the bases' markers", "https://www.wikidata.org/wiki/Property:P41",
