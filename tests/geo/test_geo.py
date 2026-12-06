@@ -267,13 +267,29 @@ def test_country_facts_state_only_what_sources_say():
     nodes = {"UKR": {"war_level": 2, "war": {"deaths": 70000}, "sanctions": ["a"], "gpr": {"pct": 88.0},
                      "minerals": [("Titanium", 2.0, 9)]},
              "COD": {"minerals": [("Cobalt", 74.5, 1), ("Copper", 11.0, 2)]}, "CHE": {}}
+    nodes["USA"] = {"war_level": 1}
     found = [{"claimants": ["UKR"], "holder": "RUS"}, {"claimants": ["UKR"], "holder": None, "name": "Unknown status"}]
-    f = model.country_facts(nodes, found, {"ucdp_acd": "2025"})
-    assert f["countries"]["UKR"] == {"war": 2, "deaths": 70000, "sanctions": ["a"], "gpr_pct": 88.0,
+    nodes["GBR"] = {}
+    acd = [{"id": 1, "where": ["UKR"], "a": ["RUS"], "b": ["UKR"], "intensity": 2},
+           {"id": 2, "where": ["SYR"], "a": ["USA"], "b": [], "intensity": 1},
+           {"id": 3, "where": ["GBR", "USA", "YEM"], "a": ["GBR", "USA"], "b": ["YEM"], "intensity": 1}]
+    f = model.country_facts(nodes, found, {"ucdp_acd": "2025"}, acd, {3: ["YEM"]})
+    assert f["countries"]["UKR"] == {"war": 2, "abroad": [], "deaths": 70000, "sanctions": ["a"], "gpr_pct": 88.0,
                                      "contested": ["RUS", "Unknown status"], "top_minerals": []}
     assert f["countries"]["COD"]["top_minerals"] == ["Cobalt"] and "CHE" not in f["countries"]
+    # a side abroad, and an interstate conflict UCDP locates in its parties' countries but fought in Yemen this year
+    assert f["countries"]["USA"]["war"] is None and f["countries"]["USA"]["abroad"] == ["SYR", "YEM"]
+    assert f["countries"]["GBR"]["war"] is None and f["countries"]["GBR"]["abroad"] == ["YEM"]
     assert f["asof"] == {"ucdp_acd": "2025"}
 
 
 def test_facts_are_empty_before_the_first_gather():
     assert model.facts() == {"asof": {}, "countries": {}}
+
+
+def test_the_blocking_statute_is_no_sanction_on_its_country():
+    shield = {"id": 38, "name": "Measures protecting against ... legislation adopted by the US", "by": "EU",
+              "measures": ["Protection against the effects of the extra-territorial application of third-country's legislation"]}
+    embargo = {"id": 10, "name": "Specific restrictive measures", "by": "EU", "measures": ["Arms embargo"]}
+    n = model.network({"eu_sanctions": {"countries": {"USA": [shield], "CHN": [embargo]}}})
+    assert "sanctions" not in n["USA"] and n["CHN"]["sanctions"] == ["Specific restrictive measures"]

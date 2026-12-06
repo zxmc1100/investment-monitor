@@ -91,7 +91,11 @@ def network(p: dict) -> dict[str, dict]:
                 for rank, by in [(list(m["by"]).index(iso) + 1 if iso in m["by"] else 0, m["by"])] if rank]
         if mins:
             n["minerals"] = sorted(mins, key=lambda x: -x[1])        # (mineral, world share %, producer rank)
-        if (s := p.get("eu_sanctions", {}).get("countries", {}).get(iso)):
+        # the EU's blocking statute is filed under the country whose laws it shields EU firms from (the US): its one
+        # measure type, "Protection against ...", says it restricts nothing there
+        s = [r for r in p.get("eu_sanctions", {}).get("countries", {}).get(iso, [])
+             if not r["measures"] or not all(m.startswith("Protection against") for m in r["measures"])]
+        if s:
             n["sanctions"] = [r["name"] for r in s]
             n["measures"] = sorted({m for r in s for m in r["measures"]})
         nodes[iso] = n
@@ -151,9 +155,14 @@ def audit(p: dict, errors: dict) -> list[dict]:
     return out
 
 
-def country_facts(nodes: dict, found: list[dict], asof: dict) -> dict:
+def country_facts(nodes: dict, found: list[dict], asof: dict, acd: list[dict] = (),
+                  fought: dict[int, list[str]] | None = None) -> dict:
     """{iso: facts} — only what a source states, each with that source's date; no score, no threshold:
-    war = UCDP/PRIO intensity (1 = 25-999 battle deaths a year, 2 = 1000+), deaths = UCDP candidate events this
+    war = UCDP/PRIO intensity of armed conflict ON its territory (1 = 25-999 battle deaths a year, 2 = 1000+) —
+    ACD's location of an interstate conflict is its parties' countries (US + UK vs Yemen over the Red Sea lists both),
+    so where this year's georeferenced events of that conflict happened (`fought`, conflict id → countries) decides;
+    a conflict without events this year keeps ACD's location. abroad = where it fights as a side elsewhere.
+    deaths = UCDP candidate events this
     year, sanctions = EU regimes naming the country, gpr_pct = its GPR against its own history, contested = areas
     inside or claimed by it held by another, top_minerals = minerals where it is the world's #1 producer."""
     held: dict[str, list[str]] = {}
@@ -162,7 +171,11 @@ def country_facts(nodes: dict, found: list[dict], asof: dict) -> dict:
             held.setdefault(iso, []).append(a.get("holder") or a.get("name") or "")
     out = {}
     for iso, n in nodes.items():
-        f = {"war": n.get("war_level"), "deaths": (n.get("war") or {}).get("deaths"),
+        ground = {c["id"]: (fought or {}).get(c["id"]) or c["where"] for c in acd}
+        home = [c["intensity"] for c in acd if iso in c["where"] and iso in ground[c["id"]]]
+        away = {w for c in acd if (iso in c["a"] or iso in c["b"]) and iso not in ground[c["id"]]
+                for w in ground[c["id"]]}
+        f = {"war": max(home) if home else None, "abroad": sorted(away), "deaths": (n.get("war") or {}).get("deaths"),
              "sanctions": n.get("sanctions") or [], "gpr_pct": (n.get("gpr") or {}).get("pct"),
              "contested": sorted(set(held.get(iso, []))),
              "top_minerals": [m for m, _, r in n.get("minerals", []) if r == 1]}
@@ -184,7 +197,9 @@ def gather(*, force: bool = False) -> dict:
     found = areas(p)
     nodes, checked = network(p), audit(p, errors)
     write_text_atomic(sources.GEO_DIR / FACTS_FILE, json.dumps(
-        country_facts(nodes, found, {a["id"]: a["asof"] for a in checked}), ensure_ascii=False))
+        country_facts(nodes, found, {a["id"]: a["asof"] for a in checked}, p.get("ucdp_acd", {}).get("conflicts", []),
+                      {c["id"]: c["countries"] for c in p.get("ucdp_events", {}).get("conflicts", [])}),
+        ensure_ascii=False))
     return {"asof": datetime.now(timezone.utc).isoformat(timespec="seconds"), "nodes": nodes, "edges": edges(p),
             "areas": [{k: a.get(k) for k in LIGHT} for a in found], "areas_v": write_areas(found), "acd": p.get("ucdp_acd", {}), "events": p.get("ucdp_events", {}),
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
