@@ -101,6 +101,11 @@ th { color: var(--amber); font-weight: 400; text-align: left; box-shadow: inset 
    the year table keep their own layout. */
 td.tx, th.tx { max-width: 0; min-width: 6ch; overflow: hidden; text-overflow: ellipsis; }
 .grid-table td:not(.tx), .grid-table th:not(.tx) { width: 1%; }
+/* a `whole` table (render/table.js wholeNames): names at their natural width, whole columns give way instead */
+table.natural td.tx, table.natural th.tx { max-width: none; overflow: visible; }
+table.natural th.tx { width: auto !important; }
+.grid-table .gone { display: none; }
+.panel > .h .hid { font-weight: 400; cursor: pointer; }
 /* a column flagged lo (lowest value) gives way before the table would scroll sideways: in a narrow panel,
    and whenever the table is wider than its panel (render/table.js sets .tight) */
 .panel { container-type: inline-size; }
@@ -301,7 +306,7 @@ tr.dn td { color: var(--dn); }
 .panel[data-type="map"] > .body.mapbody { position: relative; overflow: hidden; min-height: calc(var(--row) * 24); }
 .geomap, .geomap .mapbox { position: absolute; inset: 0; }
 .geomap .mapbox { background: #06080b; }
-.geomap .legend { position: absolute; left: 6px; bottom: 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; max-width: 70%;
+.geomap .legend { position: absolute; left: 6px; bottom: 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; width: auto; max-width: 70%;
   background: rgba(0,0,0,.72); padding: 3px 6px; font-size: 10px; color: var(--dim); pointer-events: none; }
 .geomap .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border: 1px solid #333; }
 .geomap .legend i.pat { background: #c0392b repeating-linear-gradient(135deg, rgba(255,255,255,.6) 0 1px, transparent 1px 4px); }
@@ -313,9 +318,11 @@ tr.dn td { color: var(--dn); }
   background: rgba(8,10,14,.9); border: 1px solid var(--amber); padding: 6px 8px; font-size: 11px; box-shadow: 0 0 18px rgba(255,160,40,.18); }
 .geomap .card h4 { margin: 0 0 4px; color: var(--amber); font-size: 12px; } .geomap .card h4 i { color: var(--dim); font-style: normal; font-weight: 400; }
 .geomap .card .kv { display: flex; gap: 8px; white-space: nowrap; line-height: 1.5; }
-.geomap .card .kv span { color: var(--dim); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
-.geomap .card .kv b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.geomap .card .sub, .geomap .card .line, .geomap .card h5, .geomap .card small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the card never cuts a word: a long name wraps, its figure stays whole on the right */
+.geomap .card .kv { align-items: baseline; }
+.geomap .card .kv span { color: var(--dim); flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: break-word; }
+.geomap .card .kv b { flex: none; }
+.geomap .card .sub, .geomap .card .line, .geomap .card h5, .geomap .card small { white-space: normal; }
 .geomap .card .sub { color: var(--dim); margin-bottom: 4px; } .geomap .card .line { color: #cfd3da; line-height: 1.5; } .geomap .card .dim { color: var(--dim); }
 .geomap .card h5 { margin: 6px 0 2px; color: var(--amber); opacity: .75; font-size: 10px; font-weight: 400; }
 .geomap .tip { position: absolute; z-index: 3; pointer-events: none; max-width: 300px; padding: 5px 7px; background: rgba(6,8,11,0.92); border: 1px solid #ffb000; color: #e6e6e6; font-size: 10px; line-height: 1.35; }

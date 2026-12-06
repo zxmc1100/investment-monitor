@@ -53,6 +53,9 @@ test("Option/Alt + an initial picks the ROI chart's view — ROI, MWR, TWR — a
 
 test("a tap: an overlay's title bar closes it, never a question's; a panel's maximizes; the cursor's row opens", () => {
   assert.equal(tapAction({ overlayHead: true, asking: false }), "escape");
+  assert.equal(tapAction({ panelHead: true, mouse: true }), "maximize");               // a click on a panel's title: whole
+  assert.equal(tapAction({ overlayHead: true, mouse: true, asking: false }), null);   // a mouse closes with Esc / the bar
+  assert.equal(tapAction({ onCursor: true, mouse: true }), null);                      // a click on the row stays a click
   assert.equal(tapAction({ overlayHead: true, asking: true, onCursor: true }), null);   // its buttons answer it
   assert.equal(tapAction({ panelHead: true, onCursor: true }), "maximize");
   assert.equal(tapAction({ onCursor: true }), "drill");

@@ -230,7 +230,7 @@ def _countries(nodes: dict, held: bool) -> dict:
             {"k": "tar", "label": "US TARIFFS", "fmt": "int", "vis": PRIV, "align": "r"},
             *([{"k": "held", "label": "HELD %", "fmt": "pct:1", "vis": PRIV, "align": "r"}] if held else []),
             {"k": "univ", "label": "NAMES", "fmt": "int", "vis": PRIV, "align": "r"}]
-    return {"id": "countries", "n": 2, "title": "COUNTRIES", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+    return {"id": "countries", "n": 2, "title": "COUNTRIES", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
             "key": "iso", "sort": ["deaths", "desc"], "cols": cols, "rows": rows, "enter": "UNIV {key}",
             "context": {"text": "ENTER → ITS BROKER NAMES"}}
 
@@ -241,7 +241,7 @@ def _conflicts(d: dict) -> dict:
              f"UNATTRIBUTED · {', '.join(c['countries']) or '?'}", "kind": c["violence"], "deaths": c["deaths"],
              "last": c["last"], "where": " ".join(c["countries"]),
              "trend": list(c["monthly"].values())} for c in allc[:CONFLICT_ROWS]]
-    return {"id": "conflicts", "n": 3, "title": "CONFLICTS", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+    return {"id": "conflicts", "n": 3, "title": "CONFLICTS", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
             "key": "id", "sort": ["deaths", "desc"], "rows": rows,
             "cols": [{"k": "name", "label": "CONFLICT", "fmt": "text", "vis": PRIV},
                      {"k": "deaths", "label": "DEATHS YTD", "fmt": "int", "vis": PRIV, "align": "r"},
@@ -256,7 +256,7 @@ def _chokepoints(d: dict) -> dict:
     cp = d["chokepoints"]
     rows = [{"id": c["id"], "name": c["name"], "day7": c["day7"], "chg": c["chg"], "tanker": c["tanker_share"],
              "trend": c["weekly"]} for c in cp.get("chokepoints", [])]
-    return {"id": "chokepoints", "n": 4, "title": "CHOKEPOINTS", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+    return {"id": "chokepoints", "n": 4, "title": "CHOKEPOINTS", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
             "key": "id", "sort": ["day7", "desc"], "rows": rows,
             "cols": [{"k": "name", "label": "CHOKEPOINT", "fmt": "text", "vis": PRIV},
                      {"k": "day7", "label": "SHIPS/DAY", "fmt": "num:1", "vis": PRIV, "align": "r"},
@@ -283,7 +283,7 @@ def _names(un: dict[str, list[dict]]) -> dict:
               for iso, rows in un.items()}
         if len(json.dumps(by)) <= UNIVERSE_BYTES:
             break
-    return {"id": "side", "n": 5, "title": "UNIVERSE → {key}", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+    return {"id": "side", "n": 5, "title": "UNIVERSE → {key}", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
             "key": "tkr", "follows": "countries", "rows_by_key": by, "rows": [], "sort": ["_i", "asc"],
             "enter": "SEC {key}",
             "cols": [{"k": "tkr", "label": "TICKER", "fmt": "tkr", "vis": PRIV},
@@ -298,7 +298,7 @@ def _macro(d: dict, q: dict | None = None) -> dict:
     rows = [{"id": sid, "name": s["label"], "last": s["last"], "d1m": _chg(s["last"], s["m1"]),
              "d1y": _chg(s["last"], s["y1"]), "trend": s["weekly"][-104:], "day": s["day"]}
             for sid, s in d["fred"].items()]
-    macro = {"id": "side", "n": 5, "title": "MACRO", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+    macro = {"id": "side", "n": 5, "title": "MACRO", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
              "key": "id", "sort": ["i", "asc"], "rows": [{**r, "i": i} for i, r in enumerate(rows)],
              "cols": [{"k": "name", "label": "SERIES", "fmt": "text", "vis": PRIV},
                       {"k": "last", "label": "LAST", "fmt": "num:2", "vis": PRIV, "align": "r"},
@@ -313,7 +313,7 @@ def _macro(d: dict, q: dict | None = None) -> dict:
               "now": _r(v["now"], 2), "pct": _r(v["pct"], 0), "vs12": _r(v["now"] / v["avg12"] * 100 - 100, 0)
               if v.get("avg12") else None, "trend": [x[1] for x in v["series"][-60:]], "month": v["month"]}
              for k, v in g.items()]
-    tension = {"id": "side", "n": 5, "title": "TENSION", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+    tension = {"id": "side", "n": 5, "title": "TENSION", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
                "key": "id", "sort": ["pct", "desc"], "rows": trows,
                "cols": [{"k": "name", "label": "INDEX", "fmt": "text", "vis": PRIV},
                         {"k": "now", "label": "NOW", "fmt": "num:2", "vis": PRIV, "align": "r"},
@@ -336,7 +336,7 @@ def _macro(d: dict, q: dict | None = None) -> dict:
                           ("UNPLACED: " + ", ".join(bad)) if bad else "python -m monitor universe refresh",
                           f"{len(far)} WITH AN ISIN FROM ANOTHER COUNTRY (NOT ADR / OFFSHORE), CHECK: " + ", ".join(far)
                           + " · FIX ONE WITH [countries] IN settings.toml" if far else "") if x)})
-    audit = {"id": "side", "n": 5, "title": "SOURCES", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+    audit = {"id": "side", "n": 5, "title": "SOURCES", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
              "key": "id", "sort": ["i", "asc"], "rows": [{**r, "i": i} for i, r in enumerate(arows)],
              "cols": [{"k": "name", "label": "SOURCE", "fmt": "text", "vis": PRIV},
                       {"k": "state", "label": "STATE", "fmt": "text", "vis": PRIV},
@@ -354,7 +354,7 @@ def _macro(d: dict, q: dict | None = None) -> dict:
                       "n": len(top), "year": m["year"],
                       "who": " · ".join(f"{iso} {v[1]:.0f}" for iso, v in top[1:3]) if top else None})
     years = {str(r["year"]) for r in mrows if r["year"]}
-    mins = {"id": "side", "n": 5, "title": "MINERALS", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+    mins = {"id": "side", "n": 5, "title": "MINERALS", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
             "key": "id", "sort": ["share", "desc"], "rows": sorted(mrows, key=lambda r: -(r["share"] or 0)),
             "cols": [{"k": "name", "label": "MINERAL", "fmt": "text", "vis": PRIV},
                      {"k": "top", "label": "LEADER", "fmt": "tkr", "vis": PRIV},
@@ -369,7 +369,7 @@ def _macro(d: dict, q: dict | None = None) -> dict:
     srows = [{"id": hs, "name": g["label"] + (" *" if g["partial"] else ""), "top": g["x"][0][1] if g["x"] else None,
               "top3": round(sum(s for _, s in g["x"][:3]), 1) if g["x"] else None, "n": g["n"],
               "x": who(g["x"]) or None, "m": who(g["m"]) or None} for hs, g in su.get("goods", {}).items()]
-    supply = {"id": "side", "n": 5, "title": "SUPPLY", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+    supply = {"id": "side", "n": 5, "title": "SUPPLY", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
               "key": "id", "sort": ["top3", "desc"], "rows": srows,
               "cols": [{"k": "name", "label": "GOOD", "fmt": "text", "vis": PRIV},
                        {"k": "top", "label": "TOP %", "fmt": "num:0", "vis": PRIV, "align": "r"},

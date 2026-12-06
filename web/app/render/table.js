@@ -60,6 +60,13 @@ export function textShares(cols, rows) {
   return Object.fromEntries(tx.map((c, i) => [c.k, Math.round((need[i] / sum) * 1000) / 10]));
 }
 
+// A `whole` table's columns that give way, first to last, when its names would not fit whole: from the right, never
+// the first column nor the first text column (what a row is); `lo` columns already went with .tight. Indices. Pure.
+export function dropOrder(cols) {
+  const keep = new Set([0, cols.findIndex(isTextCol)]);
+  return cols.map((_, i) => i).filter((i) => !keep.has(i) && !cols[i].lo).reverse();
+}
+
 // Rows per page and the page the cursor is on: `per` whole rows fit; the cursor's page shows. Pure.
 export function pageOf(n, per, cursorAt) {
   const size = Math.max(1, per), pages = Math.max(1, Math.ceil(n / size));
@@ -94,6 +101,34 @@ function paginate(body, t, st, p, ui) {
     ui.setCursor(p.id, trs[Number(c.dataset.page) * per]?.dataset.key);
   }));
   head.insertBefore(chips, head.querySelector(".ctx"));
+}
+
+// A `whole` table never cuts a name: it takes its natural width (every text whole); wider than its panel, `lo` columns
+// give way (.tight), then whole columns by dropOrder — the title counts them and a click on it maximizes the panel,
+// where they come back. Only when even the essential columns are too wide do names ellipsize again.
+function wholeNames(body, t, cols) {
+  [...t.tBodies[0]?.rows ?? []].forEach((tr) => { tr.hidden = false; });   // every page's rows: no column jumps a page
+  t.classList.add("natural");
+  t.classList.remove("tight");
+  t.querySelectorAll(".gone").forEach((c) => c.classList.remove("gone"));
+  const over = () => t.scrollWidth > body.clientWidth + 1;
+  if (over()) t.classList.add("tight");
+  let gone = t.classList.contains("tight") ? cols.filter((c) => c.lo).length : 0;
+  for (const i of dropOrder(cols)) {
+    if (!over()) break;
+    for (const row of t.rows) row.cells[i]?.classList.add("gone");
+    gone++;
+  }
+  if (over()) t.classList.remove("natural");
+  const head = body.parentElement?.querySelector(":scope > .h");
+  head?.querySelector(".hid")?.remove();
+  if (head && gone) {
+    const hint = document.createElement("span");
+    hint.className = "hid";
+    hint.title = "CLICK THE TITLE: THE PANEL WHOLE, EVERY COLUMN";
+    hint.textContent = `+${gone} COL${gone > 1 ? "S" : ""}`;
+    head.insertBefore(hint, head.querySelector(".ctx"));
+  }
 }
 
 export function table(body, p, ui) {
@@ -135,7 +170,8 @@ export function table(body, p, ui) {
   const t = body.querySelector("table.grid-table");
   if (t) {
     const fit = () => {
-      t.classList.remove("tight"); if (t.scrollWidth > body.clientWidth + 1) t.classList.add("tight");
+      if (p.whole) wholeNames(body, t, cols);
+      else { t.classList.remove("tight"); if (t.scrollWidth > body.clientWidth + 1) t.classList.add("tight"); }
       if (p.fit) paginate(body, t, st, p, ui);
     };
     const ro = new ResizeObserver(fit);

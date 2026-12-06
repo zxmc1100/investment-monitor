@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTextCol, pickCols, pickSort } from "../../web/app/render/table.js";
+import { isTextCol, pickCols, pickSort, dropOrder } from "../../web/app/render/table.js";
 
 test("only free-text columns shrink and ellipsize; numbers, tickers, dates and sparks keep their width", () => {
   assert.equal(isTextCol({ k: "name", fmt: "text" }), true);
@@ -46,4 +46,10 @@ test("a fit table's pages: what fits whole per page, the page the cursor is on â
   assert.deepEqual(pageOf(40, 26, 39), { per: 26, pages: 2, page: 1 });
   assert.deepEqual(pageOf(10, 26, 3), { per: 26, pages: 1, page: 0 });     // it all fits: one page, no chips
   assert.deepEqual(pageOf(40, 0, -1), { per: 1, pages: 40, page: 0 });     // no room measured yet, no cursor
+});
+
+test("a whole table gives way from the right, never its first column nor its name, lo columns already gone", () => {
+  const cols = [{ k: "iso", fmt: "tkr" }, { k: "name" }, { k: "a", fmt: "num" }, { k: "b", fmt: "num", lo: true }, { k: "where" }];
+  assert.deepEqual(dropOrder(cols), [4, 2]);
+  assert.deepEqual(dropOrder([{ k: "name" }, { k: "x", fmt: "num" }]), [1]);
 });

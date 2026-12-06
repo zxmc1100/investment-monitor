@@ -71,6 +71,7 @@ export function keyAction(e, s) {
 // maximizes the panel (again: restores), on the row the table cursor already stood on it opens it, as Enter.
 // `s`: {overlayHead, asking, panelHead, onCursor: the row was the cursor's when pressed}. Pure.
 export function tapAction(s) {
+  if (s.mouse) return s.panelHead ? "maximize" : null;   // a mouse: a panel's title bar maximizes (again: restores)
   if (s.overlayHead) return s.asking ? null : "escape";
   if (s.panelHead) return "maximize";
   return s.onCursor ? "drill" : null;
@@ -88,10 +89,9 @@ function bindTaps(k) {
     if (k.cmd.inputMode !== want) { k.cmd.inputMode = want; k.cmd.blur(); }   // the next focus shows / hides it
   }, true);
   document.addEventListener("click", (e) => {
-    if (!finger) return;
     const head = e.target.closest?.("#overlay > .h, #grid .panel > .h");
     const overlayHead = head?.parentElement.id === "overlay";
-    const act = tapAction({ overlayHead, asking: k.asking(), panelHead: !!head && !overlayHead, onCursor });
+    const act = tapAction({ overlayHead, asking: k.asking(), panelHead: !!head && !overlayHead, onCursor, mouse: !finger });
     if (act) k[act](Number(head?.parentElement.dataset.n));
   });
 }
