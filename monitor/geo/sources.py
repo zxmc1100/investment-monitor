@@ -22,6 +22,7 @@ from urllib.error import HTTPError
 from urllib.parse import unquote, urlencode
 
 import certifi
+import shapely
 
 from monitor import config
 from monitor.data.files import write_bytes_durable, write_text_atomic
@@ -241,6 +242,36 @@ def _flags() -> bytes:
 
 
 ATLYNX = "https://atlynxmaps.com"
+
+
+ATLYNX_TILES = "https://tiles.atlynxmaps.com/Custom%20Borders/"
+ATLYNX_ZONES = ("sahel_polygons_oct2026", "mexico_nov2026", "congo_polygons_sep2026", "sudan_polygons_nov2026",
+                "ethiopia_eritrea_polygons_oct2026_v3", "ME_polygons11NOV2026b", "yemen_nov2026b", "myanmar_polygons",
+                "somalia_polygons", "libya_polygons_oct2026", "CAR_polygons", "haiti_polygons_oct2026",
+                "colombia_groups_oct2026", "mozambique_ism_oct2026", "ambazonia_nov2026", "npa_nov2026", "papua_nov2026")
+ZONE_Z = 7                      # the zoom read: ~0.01° detail, a second a file (z12 = 4,000× the tiles)
+ZONE_KEYS = ("WP_Name", "MapTint_3", "GENC_3", "Map_Label", "name", "groups", "state", "side_a", "side_b", "as_of",
+             "confidence", "label", "g")
+
+
+def _atlynx_zones() -> bytes:
+    """The Atlynx de facto map's own zones (the owner's reference; their drawing, kept local): each Custom Borders
+    archive read at ZONE_Z, a feature's pieces across tiles unioned — who holds it and its codes, no descriptions."""
+    from monitor.geo import pmtiles, world
+    out = {}
+    for name in ATLYNX_ZONES:
+        b = _get(ATLYNX_TILES + name + ".pmtiles")
+        groups: dict[tuple, list] = {}
+        for z, x, y, t in pmtiles.tiles(b, min(pmtiles.header(b)["maxzoom"], ZONE_Z)):
+            for f in pmtiles.decode(t, z, x, y):
+                if f["geometry"].geom_type.endswith("Polygon"):
+                    props = tuple((k, str(f["props"][k]).strip()) for k in ZONE_KEYS if f["props"].get(k) is not None)
+                    groups.setdefault((f["layer"], props), []).append(f["geometry"])
+        out[name] = [{"layer": layer, "props": dict(props), "geometry": g}
+                     for (layer, props), parts in groups.items()
+                     if (g := world._geojson(shapely.union_all(parts).simplify(0.01))) is not None]
+        time.sleep(1)
+    return json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode()
 
 
 def _atlynx_bases() -> bytes:
@@ -491,6 +522,10 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("atlynx_bases", "Atlynx: foreign military bases", "the bases on the Atlynx de facto map — who runs each, "
            "its partners, where; facts only (their descriptions are not kept)", "https://atlynxmaps.com/defacto",
            "Atlynx (atlynxmaps.com) — the owner's reference map", 24 * 7, "json", _atlynx_bases),
+    Source("atlynx_zones", "Atlynx: de facto zones", "the zones drawn on the Atlynx de facto map (Sahel, Mexico, Congo, "
+           "Sudan, Ethiopia, the Middle East, Yemen, Myanmar, Somalia, Libya, CAR, Haiti, Colombia …) — who holds each; "
+           "where it covers a country it replaces our own drawing there", "https://atlynxmaps.com/defacto",
+           "Atlynx (atlynxmaps.com) — the owner's reference map; their drawing", 24 * 7, "json", _atlynx_zones),
     Source("flags", "Wikidata + Wikimedia Commons: national flags", "each country's current flag (Wikidata P41) as "
            "Commons draws it, at its own proportions: the bases' markers", "https://www.wikidata.org/wiki/Property:P41",
            "Wikimedia Commons (national flags, mostly public domain)", 24 * 30, "json", _flags),

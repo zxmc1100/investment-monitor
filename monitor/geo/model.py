@@ -45,6 +45,7 @@ STEPS = {
     "us_retaliation": lambda raw: parse.us_retaliation(raw),
     "bases": lambda raw: parse.bases(raw),
     "atlynx_bases": lambda raw: json.loads(raw),
+    "atlynx_zones": lambda raw: json.loads(raw),
     "sea": lambda raw: parse.sea(raw),
     "sievcac": lambda raw: parse.sievcac(raw),
     "plants": lambda raw: parse.plants(raw),
@@ -100,12 +101,51 @@ def areas(p: dict) -> list[dict]:
     drawn = shapely.union_all([shapely.make_valid(shape(a["geometry"])) for a in out if a.get("src") == "wikipedia"])
     out += [{**f["properties"], "geometry": f["geometry"]}
             for f in control.ucdp_presence(p.get("ucdp_events", {}), p.get("districts"), drawn)]
+    if p.get("atlynx_zones"):                   # the owner's reference: where it draws a country, ours goes
+        theirs, covered = atlynx_zones(p["atlynx_zones"], (sources.meta().get("atlynx_zones", {}).get("fetched") or "")[:10])
+        out = [a for a in out if not (a.get("src") in OURS and set(a.get("claimants") or []) <= covered)] + theirs
     mc = _map_colours()
     out = [{**a, "state": st, "hmc": mc[st] if st and a.get("kind") == "held" else None,
             "label": label(a.get("name") or a.get("holder") or "", a.get("src")), "lp": label_point(a["geometry"]),
             "lps": label_points(a["geometry"], GREY_KM2) if a.get("src") == "deepstate" and a.get("kind") == "contested" else None}
            for a in out for st in [a.get("state") or (a.get("holder") if a.get("holder") in mc else None)]]
     return faction_colours(out)
+
+
+OURS = ("wikipedia", "sievcac", "ucdp")      # our own drawing of who holds what (not DeepStateMap, not disputes)
+MEXICO = {"mexico_zone": "contested", "mexico_influence": "presence", "zapatista_zone": "held"}
+
+
+def atlynx_zones(files: dict[str, list[dict]], fetched: str = "") -> tuple[list[dict], set[str]]:
+    """The Atlynx map's zones as ours: claimants = the countries a zone lies in (≥ 20 % of it, the largest first); a
+    zone named as its main claimant is that state's own ground and draws nothing; else its tint code, when a state
+    other than the main claimant, holds it (Israel in southern Syria, Eritrea's advance), else its owner code when that
+    is (Turkey's zone in Syria carries Syria's tint) — a state within 1° of the zone (their codes reuse ISO ones:
+    ISL = Islamic State, Iceland's code); a zone tinted as its main claimant draws nothing; any other holder is an armed group or a self-ruled area; "(shared)" = contested. Mexico's
+    layers: turf wars contested, cartel influence ACTIVE, the Zapatistas self-ruled. → (areas, countries covered)."""
+    shapes, cs = control._shapes(), world.countries()
+    isos = list(shapes)
+    tree = shapely.STRtree([shapes[i] for i in isos])
+    out, covered = [], set()
+    for file, feats in files.items():
+        for f in feats:
+            g, pr = shapely.make_valid(shape(f["geometry"])), f["props"]
+            near = [(shapely.area(shapely.intersection(g, shapes[isos[i]])), isos[i]) for i in tree.query(g)]
+            claim = [iso for a, iso in sorted(near, reverse=True) if a >= 0.2 * g.area] or [max(near)[1]] if near else []
+            covered |= set(claim)
+            kind = MEXICO.get(f["layer"], "contested" if "(shared)" in (pr.get("WP_Name") or "") else "held")
+            holder = pr.get("WP_Name") or pr.get("Map_Label") or (pr.get("groups") or pr.get("label") if f["layer"] in MEXICO else None) or (
+                "Zapatistas (EZLN)" if f["layer"] == "zapatista_zone" else None)
+            if not holder or not claim or holder.lower() == cs[claim[0]]["name"].lower():
+                continue                        # a state's own ground (Somaliland's too)
+            tint, owner, main = pr.get("MapTint_3"), pr.get("GENC_3"), claim[0]
+            state = lambda c: c in shapes and c != main and shapely.distance(shapes[c], g) < 1   # ISL = their Islamic State, not Iceland
+            st = tint if state(tint) else owner if state(owner) else None
+            if st is None and tint == main:
+                continue
+            out.append({"name": holder, "kind": kind, "holder": holder, "claimants": claim, "backer": None, "state": st,
+                        "src": "atlynx", "module": file, "rev": f"ATLYNX {fetched}".strip(), "geometry": f["geometry"]})
+    return out, covered
 
 
 FACTIONS = 10
@@ -471,6 +511,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
             "wiki_control": min((m["rev"][:10] for m in p.get("wiki_control", {}).values() if m.get("rev")), default=None),
             "districts": min((str(d["year"]) for d in p.get("districts", {}).values() if d.get("year")), default=None),
             "bases": p.get("bases", {}).get("asof"), "atlynx_bases": (m.get("atlynx_bases", {}).get("fetched") or "")[:10] or None,
+            "atlynx_zones": (m.get("atlynx_zones", {}).get("fetched") or "")[:10] or None,
             "sievcac": p.get("sievcac", {}).get("latest"),
             "plants": "2019", "density": "2021"}                              # frozen datasets: the year they end
     count = {"deepstate": len(p.get("deepstate", {}).get("areas", [])),
@@ -494,6 +535,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "bases": len(p.get("bases", {}).get("bases", [])), "sea": len(p.get("sea", {}).get("edges", [])),
              "sievcac": len(p.get("sievcac", {}).get("cases", [])), "plants": len(p.get("plants", {}).get("plants", [])),
              "ports": len(p.get("ports", {}).get("ports", [])), "flags": len(p.get("flags", {})), "atlynx_bases": len(p.get("atlynx_bases") or []),
+             "atlynx_zones": sum(len(v) for v in (p.get("atlynx_zones") or {}).values()),
              "density": int(np.isfinite(p["density"]["grid"]).sum()) if "grid" in p.get("density", {}) else 0}
     out = []
     for sid, s in sources.SOURCES.items():

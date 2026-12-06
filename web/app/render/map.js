@@ -321,7 +321,7 @@ function style(world, src) {
   };
 }
 
-const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS · ATLYNX BASES · DEEPSTATEMAP · CNMH SIEVCAC · UCDP EVENTS · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
+const VIEW_SRC = { CONTROL: "ATLYNX ZONES + BASES · WIKIPEDIA MAPS · DEEPSTATEMAP · CNMH SIEVCAC · UCDP EVENTS · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
   WAR: "UCDP", TENSION: "CALDARA-IACOVIELLO GPR", SANCTIONS: "EU SANCTIONS MAP · US OFAC", TARIFFS: "USITC HTS CHAPTER 99",
   "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "IMF PORTWATCH · WORLD BANK/IMF SHIP DENSITY · UN COMTRADE", MINERALS: "WORLD MINING DATA", ENERGY: "WRI GLOBAL POWER PLANT DATABASE (CC BY 4.0)", EXPOSURE: "YOUR BOOK · Ω" };
 const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED", presence: "ACTIVE" };
@@ -642,7 +642,7 @@ async function create(p, ui) {
       return box;
     }, onRemove() {},
   }, "top-right");
-  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · geoBoundaries · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · US ITA · WTO · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data · WRI Global Power Plant Database (CC BY 4.0) · CNMH SIEVCAC (CC BY-SA 4.0) · Eurostat SeaRoute · World Bank / IMF ship density (CC BY 4.0), via Esri · bases: Atlynx · flags: Wikidata, Wikimedia Commons" }));
+  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · geoBoundaries · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · US ITA · WTO · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data · WRI Global Power Plant Database (CC BY 4.0) · CNMH SIEVCAC (CC BY-SA 4.0) · Eurostat SeaRoute · World Bank / IMF ship density (CC BY 4.0), via Esri · zones and bases: Atlynx · flags: Wikidata, Wikimedia Commons" }));
   el.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");   // folded to its ⓘ (MapLibre opens it until a drag)
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
@@ -751,7 +751,7 @@ async function create(p, ui) {
 const CREATING = new Map();                  // panel id → the newest call while its map loads: { holder, p, ui }
 const AREA_SRC = { deepstate: "DEEPSTATEMAP", naturalearth: "NATURAL EARTH", wikipedia: "WIKIPEDIA CONFLICT MAP (TOWNS → ZONE DRAWN HERE)",
   sievcac: "CNMH SIEVCAC: ITS CASES HERE (ACTIVE, NOT A LINE IT HOLDS)",
-  ucdp: "UCDP: ITS FIGHTING HERE THIS YEAR (ACTIVE, NOT A LINE IT HOLDS)" };
+  ucdp: "UCDP: ITS FIGHTING HERE THIS YEAR (ACTIVE, NOT A LINE IT HOLDS)", atlynx: "ATLYNX DE FACTO MAP (THEIR DRAWING)" };
 
 function loadOnce(m, key, url, done) {    // a served file, fetched once per version; a failure keeps what is drawn
   m.urls ??= {};

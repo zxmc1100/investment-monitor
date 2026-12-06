@@ -1,6 +1,7 @@
 """GEO: country matching, map simplification, every parser on a small sample of its source's real shape, the
 blocs table, the fetch fallback, and the screen end to end offline."""
 import base64
+import struct
 import io
 from urllib.parse import unquote
 import json
@@ -809,3 +810,68 @@ def test_a_countrys_risk_is_the_worst_that_holds():
     assert _risk({"wh": None, "deaths": 2578, "regimes": ["a"]}) == "VIOLENCE"
     assert _risk({"war": None, "regimes": [], "us": [["X", 1]], "gpr": 95}) == "SANCTIONED"
     assert _risk({"regimes": [], "us": [], "gpr": 90.0}) == "TENSE" and _risk({"regimes": [], "us": [], "gpr": 89.9}) is None
+
+
+def _pb_varint(v):
+    out = bytearray()
+    while True:
+        b, v = v & 0x7F, v >> 7
+        out.append(b | (0x80 if v else 0))
+        if not v:
+            return bytes(out)
+
+
+def _pb(field, wt, v):
+    key = _pb_varint(field << 3 | wt)
+    return key + (_pb_varint(v) if wt == 0 else _pb_varint(len(v)) + v)
+
+
+def test_pmtiles_reads_a_vector_tile_square_back_in_degrees_with_its_properties():
+    from monitor.geo import pmtiles
+    zz = lambda v: (v << 1) ^ (v >> 31)
+    # one square, tile units 0..4096 at z0 = the whole Web Mercator world; clockwise with y down = an exterior ring
+    geom = [1 << 3 | 1, zz(1024), zz(1024), 3 << 3 | 2, zz(2048), 0, 0, zz(2048), zz(-2048), 0, 1 << 3 | 7]
+    feat = _pb(2, 2, b"".join(_pb_varint(t) for t in (0, 0))) + _pb(3, 0, 3) + _pb(4, 2, b"".join(_pb_varint(g) for g in geom))
+    layer = _pb(1, 2, b"zones") + _pb(2, 2, feat) + _pb(3, 2, b"WP_Name") + _pb(4, 2, _pb(1, 2, b"JNIM")) + _pb(5, 0, 4096)
+    tile = _pb(3, 2, layer)
+    root = _pb_varint(1) + _pb_varint(0) + _pb_varint(1) + _pb_varint(len(tile)) + _pb_varint(1)   # id 0, run 1, len, offset 0 + 1
+    head = bytearray(127)
+    head[:8] = b"PMTiles\x03"
+    struct.pack_into("<11Q", head, 8, 127, len(root), 0, 0, 0, 0, 127 + len(root), len(tile), 1, 1, 1)
+    head[97], head[98], head[99], head[100], head[101] = 1, 1, 1, 0, 0
+    arc = bytes(head) + root + tile
+    assert [pmtiles._zxy(i) for i in range(5)] == [(0, 0, 0), (1, 0, 0), (1, 0, 1), (1, 1, 1), (1, 1, 0)]
+    (z, x, y, t), = pmtiles.tiles(arc)
+    (f,) = pmtiles.decode(t, z, x, y)
+    assert f["layer"] == "zones" and f["props"] == {"WP_Name": "JNIM"}
+    x0, y0, x1, y1 = f["geometry"].bounds
+    assert (round(x0), round(x1)) == (-90, 90) and round(y0, 1) == -round(y1, 1) and y1 > 60   # Mercator: ±66.5°
+
+
+def test_atlynx_zones_draw_who_holds_ground_never_a_state_on_its_own_and_replace_ours_where_they_cover():
+    sq = lambda x, y, d=0.5: {"type": "Polygon", "coordinates": [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]]}
+    files = {"sahel": [
+        {"layer": "sahel_polygons", "props": {"WP_Name": "Mali", "MapTint_3": "MLI", "GENC_3": "MLI"}, "geometry": sq(-6, 14.5)},
+        {"layer": "sahel_polygons", "props": {"WP_Name": "JNIM (al-Qaeda)", "MapTint_3": "JNI", "GENC_3": "ALQ"}, "geometry": sq(-1.5, 12)}],
+        "me": [{"layer": "me_polygons", "props": {"WP_Name": "Israeli Occupation of Southern Syria", "MapTint_3": "ISR", "GENC_3": "SYR"},
+                "geometry": sq(36.0, 32.8, 0.1)},
+               {"layer": "me_polygons", "props": {"WP_Name": "Turkish Influence in Northern Syria", "MapTint_3": "SYR", "GENC_3": "TUR"},
+                "geometry": sq(37.5, 36.3, 0.3)}],
+        "mexico": [{"layer": "mexico_zone", "props": {"groups": "CJNG vs Sinaloa Cartel", "MapTint_3": "MCZ", "GENC_3": "MEX"}, "geometry": sq(-103.5, 20.5)},
+                   {"layer": "mexico_influence", "props": {"label": "CJNG", "g": "cjng"}, "geometry": sq(-103, 21)}]}
+    out, covered = model.atlynx_zones(files, "2026-12-06")
+    by = {a["holder"]: a for a in out}
+    assert "Mali" not in by and {"MLI", "BFA", "SYR", "MEX"} <= covered
+    assert by["JNIM (al-Qaeda)"]["kind"] == "held" and by["JNIM (al-Qaeda)"]["state"] is None and by["JNIM (al-Qaeda)"]["claimants"] == ["BFA"]
+    assert by["Israeli Occupation of Southern Syria"]["state"] == "ISR" and by["Israeli Occupation of Southern Syria"]["claimants"] == ["SYR"]
+    assert by["Turkish Influence in Northern Syria"]["state"] == "TUR"
+    assert by["CJNG vs Sinaloa Cartel"]["kind"] == "contested" and by["CJNG"]["kind"] == "presence"
+    assert by["CJNG"]["rev"] == "ATLYNX 2026-12-06" and by["CJNG"]["src"] == "atlynx"
+
+
+def test_an_atlynx_code_that_is_also_a_far_countrys_never_makes_it_the_holder():
+    sq = {"type": "Polygon", "coordinates": [[[45, 2], [45.5, 2], [45.5, 2.5], [45, 2.5], [45, 2]]]}
+    out, _ = model.atlynx_zones({"s": [
+        {"layer": "x", "props": {"WP_Name": "Islamic State in Somalia", "MapTint_3": "ISS", "GENC_3": "ISL"}, "geometry": sq},
+        {"layer": "x", "props": {"WP_Name": "Somalia", "MapTint_3": "SOM", "GENC_3": "SOM"}, "geometry": sq}]})
+    assert [(a["holder"], a["state"]) for a in out] == [("Islamic State in Somalia", None)]
