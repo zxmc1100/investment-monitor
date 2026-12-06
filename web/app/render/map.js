@@ -313,11 +313,11 @@ function style(world, src) {
         paint: { "line-color": "#ffffff", "line-opacity": 0.18, "line-width": 0.6, "line-dasharray": [3, 2] } },
       { id: "fronts", type: "line", source: "fronts", paint: { "line-color": "#ff3d3d",
         "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1.2, 7, 2.4] } },
-      { id: "claims-line", type: "line", source: "claims", paint: { "line-color": CLAIM, "line-opacity": 0.85,
+      { id: "claims-line", type: "line", source: "claims", filter: NEVER, paint: { "line-color": "#e8eaed", "line-opacity": 0.85,
         "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1, 6, 1.8], "line-dasharray": [3, 2] } },
       { id: "claims-label", type: "symbol", source: "claims", minzoom: 3, layout: { "symbol-placement": "line", "text-font": FONT,
         "text-field": ["upcase", ["get", "name"]], "text-size": 10, "text-letter-spacing": 0.05 },
-        paint: { "text-color": CLAIM, "text-halo-color": "#06080b", "text-halo-width": 1.2 } },
+        paint: { "text-color": "#e8eaed", "text-halo-color": "#06080b", "text-halo-width": 1.2 } },
       { id: "edges", type: "line", source: "edges", filter: ["==", ["get", "a"], ""], layout: { visibility: "none" }, paint: {
         "line-color": ["match", ["get", "kind"], "war", "#ff3d3d", "#ffb000"], "line-width": 1.2, "line-opacity": 0.7,
         "line-dasharray": ["match", ["get", "kind"], "war", ["literal", [1, 0]], ["literal", [2, 2]]] } },
@@ -593,7 +593,7 @@ export function cardHtml(iso, n, view, p = {}, bases = []) {
 }
 
 function legendHtml(view, legend, world = false) {
-  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER, DOTTED)", "active"], ["CONTESTED · GREY ZONE", "hatch"], ["BUFFER ZONE", BUFFER], ["CLAIM AT SEA (NINE-DASH LINE) · UNSETTLED SEA BORDER", CLAIM], ["SEA BORDER (EEZ) · 200 NM LIMIT DASHED", SEA_LINE], ["FLAG: WHOSE BASE (ITS OWN · ON ITS SOIL · SHARED)", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
+  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER, DOTTED)", "active"], ["CONTESTED · GREY ZONE", "hatch"], ["BUFFER ZONE", BUFFER], ["UNSETTLED SEA BORDER", CLAIM], ["SEA BORDER (EEZ) · 200 NM LIMIT DASHED", SEA_LINE], ["FLAG: WHOSE BASE (ITS OWN · ON ITS SOIL · SHARED)", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
     ENERGY: [["PIPELINE: OIL", PIPE.o], ["GAS", PIPE.g], ["NGL", PIPE.n], ["DASHED: BEING BUILT · PROPOSED", "#e8eaed"],
       ["LNG TERMINAL", LNG], ["OIL EXPORT TERMINAL", OILT], ["PLANT: COAL", FUEL.Coal], ["GAS", FUEL.Gas], ["OIL", FUEL.Oil], ["NUCLEAR", FUEL.Nuclear], ["HYDRO", FUEL.Hydro], ["WIND · SOLAR", FUEL.Wind]] }[view] ?? [];
   const sw = (c) => (c.startsWith("claim:") ? `class="pat claim" style="--c:${c.slice(6)}"`      // hatched in a colour
@@ -613,7 +613,10 @@ function paint(m, p, view, iso) {
   map.setPaintProperty("land", "fill-color", fill ? matchExpr(Object.fromEntries(Object.entries(fill).map(([k, c]) => [k, nd(c)])), nd(NODATA))
     : night ? (f ? matchExpr({ [iso]: f.accent }, DARK_LAND) : DARK_LAND) : f ? matchExpr(f.fill, controlColour()) : controlColour(pal));
   map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held, zoneFill(MC_HELD, factionsBeside(f.accent))] : zoneFill(pal));
-  map.setPaintProperty("areas-fill", "fill-opacity", night && world ? 0 : zoneOpacity(m.sat, f ? iso : null, groups));
+  // WAR: every country in the deaths' colour, zones as lines (still hovered, picked); DARK: no colour but a picked
+  // country's own zones
+  map.setPaintProperty("areas-fill", "fill-opacity", view === "WAR" || m.sat || (night && world) ? 0
+    : night ? ["case", mine(iso, groups), ZONE_OPACITY(true), 0] : zoneOpacity(m.sat, f ? iso : null, groups));
   m.data = Boolean(fill);                       // a view whose colours are its data keeps them thin over the imagery
   map.setPaintProperty("land", "fill-opacity", landOpacity(m));
   if (map.getLayer("claim-hatch")) {
@@ -633,12 +636,14 @@ function paint(m, p, view, iso) {
   map.setFilter("group-line", g ?? NEVER);
   if (g && !m.sat) map.setPaintProperty("areas-fill", "fill-opacity", ["case", g, 0.9, ["!=", ["get", "hmc"], null], 1, 0.22]);
   map.setFilter("fronts", f ? lineOf(iso) : world ? NEVER : null);
+  for (const id of ["claims-line", "claims-label"]) map.setFilter(id, f ? ["==", ["get", "by"], iso] : NEVER);   // a claim at sea: its claimant's
   // its bases abroad and the bases on its soil, every one drawn (WAR: every base, colliding: fewer when far)
   map.setFilter("bases", f ? ["any", ["==", ["get", "op"], iso], ["==", ["get", "host"], iso],     // its, on it, shared by it
     ["in", iso, ["to-string", ["get", "partners"]]]] : null);
   map.setLayoutProperty("bases", "icon-allow-overlap", !!f);
   const show = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");   // density: once loaded
-  for (const id of ["areas-fill", "areas-pattern", "active-dots", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held", "claims-line", "claims-label"]) show(id, view === "CONTROL" || view === "WAR");
+  for (const id of ["areas-fill", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held", "claims-line", "claims-label"]) show(id, view === "CONTROL" || view === "WAR");
+  for (const id of ["areas-pattern", "active-dots", "claim-hatch"]) show(id, view === "CONTROL");     // patterns are fills too
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
   show("bases", view === "WAR" || (view === "CONTROL" && !!f));     // the whole world: no flags (a few colliding said nothing)
   show("trade-lines", view === "TRADE");
