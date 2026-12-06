@@ -2,9 +2,12 @@
 
 Source: Wikipedia's conflict "detailed map" modules (CC BY-SA 4.0, Wikipedia contributors) — every town a mark at
 its coordinates, its file name saying who holds it (the module's own legend names each), every edit dated. Drawn
-here, never traced: each country is cut into a grid, each grid cell goes to the nearest town's holder, and the edge
-of each holder's cells becomes its zone (simplified). The recognised state's own towns draw nothing (the country is
-already on the map); every other holder's zone is drawn and says how many towns it rests on and the module's date.
+here, never traced, on the country's official districts (geoBoundaries, sources.py): a district whose towns all have
+one holder is that holder's whole; one whose towns have several holders is split between them, each point of it
+going to its nearest town (exact cells); a district without a town goes to its nearest town's holder. No districts:
+the whole country is split by nearest town. Cut to the country's map shape, so a zone never spills over a border.
+The recognised state's own ground draws nothing (the country is already on the map); every other holder's zone is
+drawn and says how many towns it rests on, the module's date and the districts' level and year.
 
 `MODULES` is ours: per module, the countries it is read for and the legend entry that is the state there (None:
 every holder drawn — Palestine). Pure (no network): sources.py fetches the modules.
@@ -14,9 +17,12 @@ from __future__ import annotations
 import json
 import math
 import re
+from functools import lru_cache
 
 import numpy as np
+import shapely
 from scipy.spatial import cKDTree
+from shapely.geometry import MultiPoint, shape
 
 from monitor.geo import world
 
@@ -33,7 +39,7 @@ MODULES = {
     "Ethiopian wars and insurgencies detailed map": {"ETH": "location dot red"},
     "Israeli-Palestinian conflict detailed map": {"ISR": "location dot blue", "PSE": None, "LBN": "map-dot-grey-68a"},
 }
-CELLS = 200                     # grid cells along a country's longer side: the drawing's resolution, not a rule
+DISTRICTS_OF = {"SOL": "SOM"}   # Somaliland: Somalia's districts, cut to its own shape
 COLOURS = {"red": "#e74c3c", "darkred": "#8b1a1a", "lime": "#7cd34a", "green": "#2e8b57", "yellow": "#f1c40f",
            "blue": "#3b82f6", "grey": "#9aa0a6", "lightgrey": "#c8c8c8", "black": "#5a5f66", "purple": "#9b59b6",
            "orange": "#e67e22", "teal": "#14b8a6", "cyan": "#22d3ee", "magenta": "#d946ef", "deeppink": "#ff1493",
@@ -146,114 +152,71 @@ def parse(raw: bytes) -> dict:
 
 # ── drawing ──────────────────────────────────────────────────────────────────
 
-def _rings(iso: str) -> list[list[list[float]]]:
-    shapes = json.loads(world.WORLD_JSON.read_text(encoding="utf-8"))["features"]
-    g = next((f["geometry"] for f in shapes if f["properties"]["iso"] == iso), None)
-    if g is None:
-        return []
-    polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
-    return [ring for poly in polys for ring in poly]
+@lru_cache(maxsize=1)
+def _shapes() -> dict:
+    return {f["properties"]["iso"]: shape(f["geometry"])
+            for f in json.loads(world.WORLD_JSON.read_text(encoding="utf-8"))["features"]}
 
 
-def _inside(px: np.ndarray, py: np.ndarray, rings) -> np.ndarray:
-    """Even-odd point-in-polygon for many points at once (holes and islands alike)."""
-    inside = np.zeros(px.shape, bool)
-    for ring in rings:
-        r = np.asarray(ring, float)
-        for (a, b), (c, d) in zip(r[:-1], r[1:]):
-            if b == d:
-                continue
-            inside ^= ((b > py) != (d > py)) & (px < (c - a) * (py - b) / (d - b) + a)
-    return inside
+def _units(districts: dict | None, iso: str, country) -> tuple[list, str | None]:
+    """The country's districts cut to its map shape, and their level and year; none: the country itself."""
+    d = (districts or {}).get(DISTRICTS_OF.get(iso, iso))
+    units = [g for g in (world._poly(world._poly(shapely.make_valid(shape(s))).intersection(country))
+                         for s in (d or {}).get("shapes", [])) if not g.is_empty]
+    return (units, f"{d['level']} {d.get('year') or ''}".strip()) if units else ([country], None)
 
 
-def _area(ring) -> float:
-    return 0.5 * sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring[:-1], ring[1:]))
+def _cells(unit, here: list) -> dict[str, list]:
+    """A district its towns' holders share: each point of it to its nearest town (Voronoi cells, cut to it)."""
+    at: dict[tuple, str] = {}
+    for p in here:
+        at.setdefault((p[0], p[1]), p[2])               # two marks on one spot: the first one's holder
+    if len(at) == 1:
+        return {next(iter(at.values())): [unit]}
+    cells = shapely.voronoi_polygons(MultiPoint(list(at)), extend_to=unit, ordered=True)
+    out: dict[str, list] = {}
+    for xy, cell in zip(at, cells.geoms):
+        if not (g := cell.intersection(unit)).is_empty:
+            out.setdefault(at[xy], []).append(g)
+    return out
 
 
-def trace(mask: np.ndarray) -> list[list[tuple[int, int]]]:
-    """The boundary of a grid mask (rows = y up, cols = x) as closed lattice rings: outer rings counter-clockwise,
-    holes clockwise (interior always on the left); at a pinch the walk turns left, keeping touching cells apart."""
-    h, w = mask.shape
-    m = np.pad(mask, 1)
-    nxt: dict[tuple[int, int], list[tuple[int, int]]] = {}
-
-    def edge(a, b):
-        nxt.setdefault(a, []).append(b)
-    for r, c in zip(*np.nonzero(mask)):
-        R, C = r + 1, c + 1
-        if not m[R - 1, C]:
-            edge((c, r), (c + 1, r))
-        if not m[R, C + 1]:
-            edge((c + 1, r), (c + 1, r + 1))
-        if not m[R + 1, C]:
-            edge((c + 1, r + 1), (c, r + 1))
-        if not m[R, C - 1]:
-            edge((c, r + 1), (c, r))
-    rings = []
-    while nxt:
-        start = next(iter(nxt))
-        ring, cur, d = [start], start, None
-        while cur in nxt:
-            outs = nxt[cur]
-            if d is not None and len(outs) > 1:     # pinch: prefer the left turn
-                outs.sort(key=lambda p: -(d[0] * (p[1] - cur[1]) - d[1] * (p[0] - cur[0])))
-            b = outs.pop(0)
-            if not outs:
-                del nxt[cur]
-            d = (b[0] - cur[0], b[1] - cur[1])
-            ring.append(b)
-            cur = b
-            if cur == start:
-                break
-        rings.append(ring)
-    return rings
-
-
-def zones(title: str, mod: dict) -> list[dict]:
+def zones(title: str, mod: dict, districts: dict | None = None) -> list[dict]:
     """GeoJSON features: per country MODULES reads this module for, each non-state holder's ground."""
     feats = []
     for iso, state in MODULES.get(title, {}).items():
-        rings = _rings(iso)
-        if not rings:
+        country = _shapes().get(iso)
+        if country is None or not mod["marks"]:
             continue
-        pts = [p for p in mod["marks"] if _inside(np.array([p[0]]), np.array([p[1]]), rings)[0]]
+        xy = np.array([p[:2] for p in mod["marks"]], float)
+        pts = [p for p, ok in zip(mod["marks"], shapely.contains_xy(country, xy[:, 0], xy[:, 1])) if ok]
         if not pts or all(p[2] == state for p in pts):
             continue
-        xs = [x for ring in rings for x, _ in ring]
-        ys = [y for ring in rings for _, y in ring]
-        x0, y0 = min(xs), min(ys)
-        res = max(max(xs) - x0, max(ys) - y0) / CELLS
-        W, H = int((max(xs) - x0) / res) + 1, int((max(ys) - y0) / res) + 1
-        gx, gy = np.meshgrid(x0 + (np.arange(W) + 0.5) * res, y0 + (np.arange(H) + 0.5) * res)
-        ins = _inside(gx, gy, rings)
-        k = math.cos(math.radians((y0 + max(ys)) / 2))
+        units, edges = _units(districts, iso, country)
+        k = math.cos(math.radians(country.centroid.y))
         tree = cKDTree([(p[0] * k, p[1]) for p in pts])
-        _, idx = tree.query(np.column_stack([gx[ins] * k, gy[ins]]))
-        owner = np.full(gx.shape, -1)
-        keys = sorted({p[2] for p in pts})
-        owner[ins] = [keys.index(pts[i][2]) for i in idx]
-        for n, key in enumerate(keys):
-            if key == state:
+        px, py = np.array([p[0] for p in pts]), np.array([p[1] for p in pts])
+        ground: dict[str, list] = {}
+        for u in units:
+            here = [pts[i] for i in np.nonzero(shapely.contains_xy(u, px, py))[0]]
+            if len({p[2] for p in here}) > 1:
+                for key, parts in _cells(u, here).items():
+                    ground.setdefault(key, []).extend(parts)
                 continue
-            polys = []
-            for ring in trace(owner == n):
-                if (lonlat := world._ring([[x0 + c * res, y0 + r * res] for c, r in ring], res * 0.6)):
-                    polys.append(lonlat)
-            outer = [p for p in polys if _area(p) > 0]
-            holes = [p for p in polys if _area(p) < 0]
-            geo = [[o] for o in outer]
-            for hole in holes:
-                for g in geo:
-                    if _inside(np.array([hole[0][0]]), np.array([hole[0][1]]), [g[0]])[0]:
-                        g.append(hole)
-                        break
-            if not geo:
+            if here:
+                key = here[0][2]
+            else:
+                c = u.representative_point()
+                key = pts[tree.query((c.x * k, c.y))[1]][2]
+            ground.setdefault(key, []).append(u)
+        for key, parts in sorted(ground.items()):
+            if key == state or (geo := world._geojson(shapely.union_all(parts))) is None:
                 continue
             c = colour(key)
-            feats.append({"type": "Feature", "geometry": {"type": "MultiPolygon", "coordinates": geo},
+            feats.append({"type": "Feature", "geometry": geo,
                           "properties": {"name": mod["legend"].get(key, key), "kind": "contested" if _shared_mark(key) else "held",
                                          "holder": mod["legend"].get(key, key), "claimants": [iso], "backer": None,
                                          "src": "wikipedia", "module": title, "rev": (mod.get("rev") or "")[:10],
-                                         "towns": sum(p[2] == key for p in pts), "color": COLOURS.get(c or "", "#c0392b")}})
+                                         "towns": sum(p[2] == key for p in pts), "edges": edges,
+                                         "color": COLOURS.get(c or "", "#c0392b")}})
     return feats

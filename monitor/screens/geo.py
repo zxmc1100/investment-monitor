@@ -27,7 +27,6 @@ DEPS = ("monitor.screens.geo", "monitor.screens.common", "monitor.screens.base",
         "monitor.geo.parse", "monitor.geo.sources", "monitor.geo.world", "monitor.geo.blocs", "monitor.geo.control")
 VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "TARIFFS", "TRADE WAR", "TRADE", "SHIPPING", "MINERALS",
          "EXPOSURE")
-CAMP = {"WESTERN": "WEST", "EASTERN": "EAST", "BOTH": "BOTH", "NONE": "—"}
 CONFLICT_ROWS = 150                 # UCDP lists ~500 this year; the deadliest shown, labelled "n OF m"
 
 HELP = [
@@ -164,6 +163,7 @@ def _nodes(d: dict, q: dict) -> dict:
                     # WTO anti-dumping + countervailing measures since 1995: [on its goods, its own], top 3 imposers on it
                     "tw": [(n.get("defence") or {}).get("on"), (n.get("defence") or {}).get("by")] if n.get("defence") else None,
                     "twho": [list(x) for x in (n.get("defence") or {}).get("who", [])],
+                    "tweu": bool((n.get("defence") or {}).get("as_eu")) or None,     # its own = the EU's measures
                     # its retaliatory tariffs against US actions (ITA): [in force, listed]
                     "ret": [sum(m["state"] == "IN FORCE" for m in n["retaliation"]), len(n["retaliation"])]
                     if n.get("retaliation") else None,
@@ -179,7 +179,7 @@ def _lean(row: dict, *drop: str) -> dict:
 
 
 def _map(d: dict, q: dict, nodes: dict) -> dict:
-    chokes = [{k: c[k] for k in ("id", "name", "lon", "lat", "chg", "day7", "tanker_share")}
+    chokes = [{**{k: c[k] for k in ("id", "name", "lon", "lat", "chg", "day7", "tanker_share")}, "goods": ", ".join(c["goods"])}
               for c in d["chokepoints"].get("chokepoints", [])]
     picks = [v for v in VIEWS if v != "EXPOSURE" or q.get("exposure")]
     ev = d["events"]
@@ -194,60 +194,55 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
             "mineral_names": list(d.get("minerals", {}).get("minerals", {})), "mineral_year": d.get("minerals", {}).get("year"),
             "blocs": {b: [name, kind, len(m)] for b, (name, kind, m, _, _) in blocs.BLOCS.items()},
-            "context": {"text": f"EVENTS TO {ev.get('last', '—')} · {len(d['areas'])} AREAS · {len(chokes)} CHOKEPOINTS"}}
+            "context": {"text": f"EVENTS TO {ev.get('last', '—')}"}}
 
 
 def _countries(nodes: dict, held: bool) -> dict:
-    rows = [{"iso": iso, "name": n["name"], "camp": CAMP[n["align"]], "blocs": " ".join(n["blocs"]) or "—",
-             "gpr": n["gpr"], "deaths": n["deaths"], "d90": n["d90"], "regimes": len(n["regimes"]) or None,
+    # one line a country, its name whole: camp, blocs and the last 90 days are on the map's card
+    rows = [{"iso": iso, "name": n["name"], "gpr": n["gpr"], "deaths": n["deaths"], "regimes": len(n["regimes"]) or None,
              "us": len(n["us"]) or None, "tar": (n["tar"] or [None])[0], "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()]
     cols = [{"k": "iso", "label": "ISO", "fmt": "tkr", "vis": PRIV},
             {"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
-            {"k": "camp", "label": "CAMP", "fmt": "text", "vis": PRIV},
             {"k": "gpr", "label": "GPR %ILE", "fmt": "num:0", "vis": PRIV, "align": "r"},
             {"k": "deaths", "label": "DEATHS YTD", "fmt": "int", "vis": PRIV, "align": "r"},
-            {"k": "d90", "label": "90D", "fmt": "int", "vis": PRIV, "align": "r"},
-            {"k": "regimes", "label": "EU REGIMES", "fmt": "int", "vis": PRIV, "align": "r"},
-            {"k": "us", "label": "US PROGRAMS", "fmt": "int", "vis": PRIV, "align": "r"},
-            {"k": "tar", "label": "US TARIFF LINES", "fmt": "int", "vis": PRIV, "align": "r"},
+            {"k": "regimes", "label": "EU SANCT", "fmt": "int", "vis": PRIV, "align": "r", "lo": True},
+            {"k": "us", "label": "US SANCT", "fmt": "int", "vis": PRIV, "align": "r", "lo": True},
+            {"k": "tar", "label": "US TARIFFS", "fmt": "int", "vis": PRIV, "align": "r"},
             *([{"k": "held", "label": "HELD %", "fmt": "pct:1", "vis": PRIV, "align": "r"}] if held else []),
-            {"k": "univ", "label": "UNIVERSE", "fmt": "int", "vis": PRIV, "align": "r"},
-            {"k": "blocs", "label": "BLOCS", "fmt": "text", "vis": PRIV}]
+            {"k": "univ", "label": "NAMES", "fmt": "int", "vis": PRIV, "align": "r"}]
     return {"id": "countries", "n": 2, "title": "COUNTRIES", "type": "table", "span": 4, "vis": PRIV, "fit": True,
             "key": "iso", "sort": ["deaths", "desc"], "cols": cols, "rows": rows, "enter": "UNIV {key}",
-            "context": {"text": f"{len(rows)} · CLICK THE MAP OR MOVE THE CURSOR · ENTER → ITS BROKER NAMES"}}
+            "context": {"text": "ENTER → ITS BROKER NAMES"}}
 
 
 def _conflicts(d: dict) -> dict:
     allc = d["events"].get("conflicts", [])
     rows = [{"id": c["id"], "name": c["name"] if not c["name"].startswith("XXX") else
              f"UNATTRIBUTED · {', '.join(c['countries']) or '?'}", "kind": c["violence"], "deaths": c["deaths"],
-             "d90": c["deaths_90d"], "last": c["last"], "where": " ".join(c["countries"]),
+             "last": c["last"], "where": " ".join(c["countries"]),
              "trend": list(c["monthly"].values())} for c in allc[:CONFLICT_ROWS]]
     return {"id": "conflicts", "n": 3, "title": "CONFLICTS", "type": "table", "span": 4, "vis": PRIV, "fit": True,
             "key": "id", "sort": ["deaths", "desc"], "rows": rows,
             "cols": [{"k": "name", "label": "CONFLICT", "fmt": "text", "vis": PRIV},
-                     {"k": "kind", "label": "KIND", "fmt": "text", "vis": PRIV},
                      {"k": "deaths", "label": "DEATHS YTD", "fmt": "int", "vis": PRIV, "align": "r"},
-                     {"k": "d90", "label": "90D", "fmt": "int", "vis": PRIV, "align": "r"},
                      {"k": "trend", "label": "BY MONTH", "fmt": "spark", "vis": PRIV},
-                     {"k": "where", "label": "WHERE", "fmt": "text", "vis": PRIV},
-                     {"k": "last", "label": "LAST", "fmt": "date", "vis": PRIV}],
+                     {"k": "where", "label": "WHERE", "fmt": "tkr", "vis": PRIV},
+                     {"k": "kind", "label": "KIND", "fmt": "text", "vis": PRIV, "lo": True},
+                     {"k": "last", "label": "LAST", "fmt": "date", "vis": PRIV, "lo": True}],
             "context": {"text": f"UCDP · SHOWING {len(rows)} OF {len(allc)} · TO {d['events'].get('last', '—')}"}}
 
 
 def _chokepoints(d: dict) -> dict:
     cp = d["chokepoints"]
     rows = [{"id": c["id"], "name": c["name"], "day7": c["day7"], "chg": c["chg"], "tanker": c["tanker_share"],
-             "trend": c["weekly"], "goods": ", ".join(c["goods"])} for c in cp.get("chokepoints", [])]
+             "trend": c["weekly"]} for c in cp.get("chokepoints", [])]
     return {"id": "chokepoints", "n": 4, "title": "CHOKEPOINTS", "type": "table", "span": 4, "vis": PRIV, "fit": True,
             "key": "id", "sort": ["day7", "desc"], "rows": rows,
             "cols": [{"k": "name", "label": "CHOKEPOINT", "fmt": "text", "vis": PRIV},
                      {"k": "day7", "label": "SHIPS/DAY", "fmt": "num:1", "vis": PRIV, "align": "r"},
                      {"k": "chg", "label": "VS YEAR AGO", "fmt": "pct+:1", "vis": PRIV, "align": "r"},
                      {"k": "trend", "label": "52 WEEKS", "fmt": "spark", "vis": PRIV},
-                     {"k": "tanker", "label": "TANKERS", "fmt": "pct:0", "vis": PRIV, "align": "r"},
-                     {"k": "goods", "label": "WHAT PASSES", "fmt": "text", "vis": PRIV}],
+                     {"k": "tanker", "label": "TANKERS", "fmt": "pct:0", "vis": PRIV, "align": "r"}],
             "context": {"text": f"IMF PORTWATCH · 7 DAYS TO {cp.get('last') or '—'}"}}
 
 
@@ -328,7 +323,7 @@ def _macro(d: dict, q: dict | None = None) -> dict:
                       {"k": "asof", "label": "DATA TO", "fmt": "text", "vis": PRIV},
                       {"k": "records", "label": "RECORDS", "fmt": "int", "vis": PRIV, "align": "r"},
                       {"k": "unmatched", "label": "UNMATCHED", "fmt": "int", "vis": PRIV, "align": "r"},
-                      {"k": "fetched", "label": "FETCHED (UTC)", "fmt": "text", "vis": PRIV},
+                      {"k": "fetched", "label": "FETCHED (UTC)", "fmt": "text", "vis": PRIV, "lo": True},
                       {"k": "note", "label": "LICENCE · ISSUE", "fmt": "text", "vis": PRIV}],
              "context": {"text": "EVERY NODE NAMES ONE OF THESE · " + " · ".join(f"{s[0]} ({s[3]})" for s in sources.STATIC)}}
     mrows = []
@@ -337,18 +332,20 @@ def _macro(d: dict, q: dict | None = None) -> dict:
         mrows.append({"id": name, "name": name, "top": top[0][0] if top else None,
                       "share": top[0][1][1] if top else None, "top3": round(sum(v[1] for _, v in top[:3]), 1) if top else None,
                       "n": len(top), "year": m["year"],
-                      "who": " · ".join(f"{iso} {v[1]:.0f}%" for iso, v in top[:3]) if top else None})
+                      "who": " · ".join(f"{iso} {v[1]:.0f}" for iso, v in top[1:3]) if top else None})
+    years = {str(r["year"]) for r in mrows if r["year"]}
     mins = {"id": "side", "n": 5, "title": "MINERALS", "type": "table", "span": 4, "vis": PRIV, "fit": True,
             "key": "id", "sort": ["share", "desc"], "rows": sorted(mrows, key=lambda r: -(r["share"] or 0)),
             "cols": [{"k": "name", "label": "MINERAL", "fmt": "text", "vis": PRIV},
-                     {"k": "share", "label": "TOP %", "fmt": "num:0", "vis": PRIV, "align": "r"},
-                     {"k": "top3", "label": "TOP 3 %", "fmt": "num:0", "vis": PRIV, "align": "r"},
-                     {"k": "n", "label": "PRODUCERS", "fmt": "int", "vis": PRIV, "align": "r"},
-                     {"k": "who", "label": "LEADERS", "fmt": "text", "vis": PRIV},
-                     {"k": "year", "label": "YEAR", "fmt": "text", "vis": PRIV}],
-            "context": {"text": "WORLD MINING DATA · SHARE OF WORLD PRODUCTION"}}
+                     {"k": "top", "label": "LEADER", "fmt": "tkr", "vis": PRIV},
+                     {"k": "share", "label": "%", "fmt": "num:0", "vis": PRIV, "align": "r"},
+                     {"k": "who", "label": "NEXT %", "fmt": "text", "vis": PRIV},
+                     {"k": "top3", "label": "TOP 3 %", "fmt": "num:0", "vis": PRIV, "align": "r", "lo": True},
+                     {"k": "n", "label": "PRODUCERS", "fmt": "int", "vis": PRIV, "align": "r", "lo": True},
+                     *([{"k": "year", "label": "YEAR", "fmt": "text", "vis": PRIV, "lo": True}] if len(years) > 1 else [])],
+            "context": {"text": f"WORLD MINING DATA {' / '.join(sorted(years)) or ''} · SHARE OF WORLD PRODUCTION"}}
     su = d.get("supply") or {}
-    who = lambda xs: " · ".join(f"{iso} {s:.0f}%" for iso, s in xs[:5])      # display limit: the first 5, labelled
+    who = lambda xs: " · ".join(f"{iso} {s:.0f}" for iso, s in xs[:3])       # display limit: the first 3, labelled
     srows = [{"id": hs, "name": g["label"] + (" *" if g["partial"] else ""), "top": g["x"][0][1] if g["x"] else None,
               "top3": round(sum(s for _, s in g["x"][:3]), 1) if g["x"] else None, "n": g["n"],
               "x": who(g["x"]) or None, "m": who(g["m"]) or None} for hs, g in su.get("goods", {}).items()]
@@ -356,10 +353,10 @@ def _macro(d: dict, q: dict | None = None) -> dict:
               "key": "id", "sort": ["top3", "desc"], "rows": srows,
               "cols": [{"k": "name", "label": "GOOD", "fmt": "text", "vis": PRIV},
                        {"k": "top", "label": "TOP %", "fmt": "num:0", "vis": PRIV, "align": "r"},
-                       {"k": "top3", "label": "TOP 3 %", "fmt": "num:0", "vis": PRIV, "align": "r"},
-                       {"k": "n", "label": "EXPORTERS", "fmt": "int", "vis": PRIV, "align": "r"},
-                       {"k": "x", "label": "TOP 5 EXPORTERS", "fmt": "text", "vis": PRIV},
-                       {"k": "m", "label": "TOP 5 IMPORTERS", "fmt": "text", "vis": PRIV}],
+                       {"k": "top3", "label": "TOP 3 %", "fmt": "num:0", "vis": PRIV, "align": "r", "lo": True},
+                       {"k": "n", "label": "EXPORTERS", "fmt": "int", "vis": PRIV, "align": "r", "lo": True},
+                       {"k": "x", "label": "TOP 3 EXPORT %", "fmt": "text", "vis": PRIV},
+                       {"k": "m", "label": "TOP 3 IMPORT %", "fmt": "text", "vis": PRIV, "lo": True}],
               "context": {"text": f"UN COMTRADE {su.get('year') or ''} · SHARE OF WHAT REPORTING COUNTRIES DECLARE · "
                                   "RUSSIA, IRAN, UAE, TAIWAN REPORT NOTHING · HUBS (HKG SGP NLD) INCLUDE RE-EXPORTS · "
                                   "* = ANSWER CUT SHORT"}}

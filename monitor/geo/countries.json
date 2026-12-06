@@ -208,7 +208,7 @@
 ]
 },
 "AUS": {
-"name": "Australia",
+"name": "Christmas Island",
 "iso2": "AU",
 "lon": 134.05,
 "lat": -24.13,
@@ -221,7 +221,11 @@
 "Ashmore and Cartier Is.",
 "Ashmore and Cartier Islands",
 "Australia",
+"Christmas Island",
 "Commonwealth of Australia",
+"Coral Sea Is.",
+"Coral Sea Islands",
+"Coral Sea Islands Territory",
 "Indian Ocean Ter.",
 "Indian Ocean Territories",
 "Territory of Ashmore and Cartier Islands"
@@ -394,6 +398,22 @@
 "Bosnia-Herzegovina"
 ]
 },
+"BJN": {
+"name": "Bajo Nuevo Bank",
+"iso2": null,
+"lon": -79.85,
+"lat": 15.79,
+"rank": 8,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 0,
+"gdp_musd": 0,
+"aliases": [
+"Bajo Nuevo Bank",
+"Bajo Nuevo Bank (Petrel Is.)",
+"Bajo Nuevo Bank (Petrel Islands)"
+]
+},
 "BLM": {
 "name": "St-Barthélemy",
 "iso2": "BL",
@@ -481,6 +501,9 @@
 "gdp_musd": 1839758,
 "aliases": [
 "Brazil",
+"Brazil (Brazilian I.)",
+"Brazilian I.",
+"Brazilian Island",
 "Federative Republic of Brazil"
 ]
 },
@@ -512,6 +535,20 @@
 "Brunei",
 "Brunei Darussalam",
 "Negara Brunei Darussalam"
+]
+},
+"BRT": {
+"name": "Bir Tawil",
+"iso2": null,
+"lon": 33.67,
+"lat": 21.86,
+"rank": 8,
+"continent": "Africa",
+"region": "Northern Africa",
+"pop": 0,
+"gdp_musd": 0,
+"aliases": [
+"Bir Tawil"
 ]
 },
 "BTN": {
@@ -652,6 +689,22 @@
 "Republic of Cameroon"
 ]
 },
+"CNM": {
+"name": "Cyprus U.N. Buffer Zone",
+"iso2": null,
+"lon": 33.29,
+"lat": 35.14,
+"rank": 9,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 10000,
+"gdp_musd": 280,
+"aliases": [
+"Cyprus No Mans Area",
+"Cyprus No Mans Land",
+"Cyprus U.N. Buffer Zone"
+]
+},
 "COD": {
 "name": "DR Congo",
 "iso2": "CD",
@@ -663,6 +716,7 @@
 "pop": 86790567,
 "gdp_musd": 50400,
 "aliases": [
+"Congo, D.R.",
 "Congo, Dem. Rep.",
 "Congo, Democratic Republic of the",
 "Congo-Kinshasa",
@@ -995,6 +1049,21 @@
 "State of Eritrea"
 ]
 },
+"ESB": {
+"name": "Dhekelia",
+"iso2": null,
+"lon": 33.79,
+"lat": 35.01,
+"rank": 3,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 7850,
+"gdp_musd": 314,
+"aliases": [
+"Dhekelia",
+"Dhekelia Sovereign Base Area"
+]
+},
 "ESH": {
 "name": "W. Sahara",
 "iso2": "EH",
@@ -1105,7 +1174,7 @@
 ]
 },
 "FRA": {
-"name": "France",
+"name": "French Guiana",
 "iso2": "FR",
 "lon": 2.55,
 "lat": 46.7,
@@ -1115,7 +1184,10 @@
 "pop": 67059887,
 "gdp_musd": 2715518,
 "aliases": [
+"Clipperton I.",
+"Clipperton Island",
 "France",
+"French Guiana",
 "French Republic"
 ]
 },
@@ -1226,6 +1298,20 @@
 "aliases": [
 "Ghana",
 "Republic of Ghana"
+]
+},
+"GIB": {
+"name": "Gibraltar",
+"iso2": "GI",
+"lon": -5.35,
+"lat": 36.13,
+"rank": 5,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 33701,
+"gdp_musd": 2044,
+"aliases": [
+"Gibraltar"
 ]
 },
 "GIN": {
@@ -1706,6 +1792,10 @@
 "pop": 18513930,
 "gdp_musd": 181665,
 "aliases": [
+"Baikonur",
+"Baikonur Cosmodrome",
+"Baykonur",
+"Baykonur Cosmodrome",
 "Kazakhstan",
 "Republic of Kazakhstan"
 ]
@@ -1891,7 +1981,8 @@
 "pop": 6777452,
 "gdp_musd": 52091,
 "aliases": [
-"Libya"
+"Libya",
+"Libyan Arab Jamahiriya"
 ]
 },
 "LCA": {
@@ -2587,6 +2678,21 @@
 "Republic of Peru"
 ]
 },
+"PGA": {
+"name": "Spratly Is.",
+"iso2": null,
+"lon": 115.82,
+"lat": 10.73,
+"rank": 6,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 100,
+"gdp_musd": 0,
+"aliases": [
+"Spratly Is.",
+"Spratly Islands"
+]
+},
 "PHL": {
 "name": "Philippines",
 "iso2": "PH",
@@ -2817,6 +2923,20 @@
 "Saudi Arabia"
 ]
 },
+"SCR": {
+"name": "Scarborough Reef",
+"iso2": null,
+"lon": 117.75,
+"lat": 15.15,
+"rank": 6,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 0,
+"gdp_musd": 0,
+"aliases": [
+"Scarborough Reef"
+]
+},
 "SDN": {
 "name": "Sudan",
 "iso2": "SD",
@@ -2845,6 +2965,20 @@
 "aliases": [
 "Republic of Senegal",
 "Senegal"
+]
+},
+"SER": {
+"name": "Serranilla Bank",
+"iso2": null,
+"lon": -78.64,
+"lat": 15.86,
+"rank": 5,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 0,
+"gdp_musd": 0,
+"aliases": [
+"Serranilla Bank"
 ]
 },
 "SGP": {
@@ -2981,6 +3115,20 @@
 "aliases": [
 "Federal Republic of Somalia",
 "Somalia"
+]
+},
+"SPI": {
+"name": "Southern Patagonian Ice Field",
+"iso2": null,
+"lon": -73.31,
+"lat": -49.51,
+"rank": 9,
+"continent": "South America",
+"region": "South America",
+"pop": 0,
+"gdp_musd": 0,
+"aliases": [
+"Southern Patagonian Ice Field"
 ]
 },
 "SPM": {
@@ -3360,6 +3508,7 @@
 "pop": 23568378,
 "gdp_musd": 1127000,
 "aliases": [
+"Chinese Taipei",
 "Taiwan"
 ]
 },
@@ -3407,6 +3556,21 @@
 "Ukraine"
 ]
 },
+"UMI": {
+"name": "U.S. Minor Outlying Is.",
+"iso2": "UM",
+"lon": 166.64,
+"lat": 19.29,
+"rank": 5,
+"continent": "North America",
+"region": "Seven seas (open ocean)",
+"pop": 300,
+"gdp_musd": 0,
+"aliases": [
+"U.S. Minor Outlying Is.",
+"United States Minor Outlying Islands"
+]
+},
 "URY": {
 "name": "Uruguay",
 "iso2": "UY",
@@ -3437,6 +3601,23 @@
 "USA",
 "United States",
 "United States of America"
+]
+},
+"USG": {
+"name": "USNB Guantanamo Bay",
+"iso2": null,
+"lon": -75.12,
+"lat": 19.92,
+"rank": 10,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 6000,
+"gdp_musd": 240,
+"aliases": [
+"Gitmo, GTMO",
+"Guantanamo Bay USNB",
+"US Naval Base Guantanamo Bay",
+"USNB Guantanamo Bay"
 ]
 },
 "UZB": {
@@ -3582,6 +3763,21 @@
 "Wallis and Futuna",
 "Wallis and Futuna Is.",
 "Wallis and Futuna Islands"
+]
+},
+"WSB": {
+"name": "Akrotiri",
+"iso2": null,
+"lon": 32.98,
+"lat": 34.6,
+"rank": 3,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 7850,
+"gdp_musd": 314,
+"aliases": [
+"Akrotiri",
+"Akrotiri Sovereign Base Area"
 ]
 },
 "WSM": {

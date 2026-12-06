@@ -7,11 +7,18 @@ import { esc } from "../dom.js";
 
 const GLYPHS = "app/vendor/maplibre/glyphs/{fontstack}/{range}.pbf";
 const FONT = ["Open Sans Semibold"];
+// OpenStreetMap under our layers (OpenFreeMap's vector tiles: no key, no limit, OpenMapTiles schema): its water cuts
+// the coasts and lakes out of our country fills, rivers, main roads, regions and towns add the detail as you zoom
+const OSM = "https://tiles.openfreemap.org/planet";
+const OSM_NAME = ["coalesce", ["get", "name:latin"], ["get", "name"]];     // the glyphs we ship are Latin only
 const MAPS = new Map();                      // panel id → { el, map, card, ready, p, sel, pick }
 let ML = null, WORLD = null;
 
 // political colours for CONTROL, by Natural Earth's map-colour index (neighbours differ): muted, dark-mode
-const MC = ["#3a3f47", "#5b4a6b", "#4a6b5b", "#6b5b4a", "#4a5b6b", "#6b4a55", "#556b4a", "#4a6b6b", "#6b674a", "#5a4a6b"];
+// Natural Earth's map colours (neighbours differ) as dark, muted tones: the ground reads, the data stands out on it
+const MC = ["#2a2d33", "#34303c", "#2c3530", "#38322d", "#2c323b", "#372e35", "#30362c", "#2b3437", "#36352b", "#322e3a"];
+const MC_HELD = MC;   // ground a state holds against a claim: painted as its holder (the claim line dashed over it)
+const ZONE = ["!=", ["get", "kind"], "front"];
 const CAMP = { WESTERN: "#2f6fb3", EASTERN: "#b3402f", BOTH: "#8a55b3", NONE: "#3a3f47" };
 const NODATA = "#23272e";
 
@@ -106,14 +113,33 @@ function style(world, src) {
   const geo = (data) => ({ type: "geojson", data });
   return {
     version: 8, glyphs: GLYPHS,
-    sources: { world: geo(world), areas: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
+    sources: { osm: { type: "vector", url: OSM, attribution: "© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap" }, world: geo(world), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
     layers: [
       { id: "bg", type: "background", paint: { "background-color": "#06080b" } },
       { id: "land", type: "fill", source: "world", paint: { "fill-color": controlColour(), "fill-opacity": 0.92, "fill-color-transition": { duration: 400 } } },
       { id: "land-hover", type: "fill", source: "world", paint: { "fill-color": "#ffffff", "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.12, 0] } },
-      { id: "borders", type: "line", source: "world", paint: { "line-color": "#06080b", "line-width": 0.7 } },
-      { id: "areas-fill", type: "fill", source: "areas", paint: { "fill-color": ["coalesce", ["get", "color"], "#c0392b"], "fill-opacity": 0.55 } },
-      { id: "areas-line", type: "line", source: "areas", paint: { "line-color": "#ffd2c8", "line-width": 0.8, "line-dasharray": [2, 1.5], "line-opacity": 0.8 } },
+      { id: "osm-water", type: "fill", source: "osm", "source-layer": "water", minzoom: 4, paint: { "fill-color": "#06080b" } },
+      { id: "osm-rivers", type: "line", source: "osm", "source-layer": "waterway", minzoom: 5, filter: ["==", ["get", "class"], "river"],
+        paint: { "line-color": "#0b1622", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.6, 10, 2] } },
+      { id: "osm-roads", type: "line", source: "osm", "source-layer": "transportation", minzoom: 5,
+        filter: ["match", ["get", "class"], ["motorway", "trunk", "primary"], true, false],
+        paint: { "line-color": "#ffffff", "line-opacity": 0.14, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.4, 10, 1.4] } },
+      { id: "osm-regions", type: "line", source: "osm", "source-layer": "boundary", minzoom: 4,
+        filter: ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
+        paint: { "line-color": "#ffffff", "line-opacity": 0.18, "line-width": 0.6, "line-dasharray": [3, 2] } },
+      { id: "borders", type: "line", source: "world", paint: { "line-color": "#8b919a", "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 1] } },
+      // a state's ground: its colour, the claim line dashed, the front solid · an armed group's / self-ruled: its own
+      // colour, solid edge · contested: hatched, dashed
+      { id: "areas-fill", type: "fill", source: "areas", filter: ZONE, paint: {
+        "fill-color": ["case", ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...MC_HELD.flatMap((c, i) => [i, c]).slice(2), MC_HELD[0]],
+          ["coalesce", ["get", "color"], "#c0392b"]],
+        "fill-opacity": ["case", ["!=", ["get", "hmc"], null], 1, ["==", ["get", "kind"], "contested"], 0, 0.6] } },
+      { id: "areas-edge", type: "line", source: "areas", filter: ["all", ZONE, ["==", ["get", "hmc"], null], ["!=", ["get", "kind"], "contested"]],
+        paint: { "line-color": "#06080b", "line-width": 0.8, "line-opacity": 0.8 } },
+      { id: "areas-line", type: "line", source: "areas", filter: ["all", ZONE, ["any", ["!=", ["get", "hmc"], null], ["==", ["get", "kind"], "contested"]]],
+        paint: { "line-color": "#e8eaed", "line-width": 1, "line-dasharray": [3, 2], "line-opacity": 0.75 } },
+      { id: "fronts", type: "line", source: "fronts", paint: { "line-color": ["case", ["get", "war"], "#ff3d3d", "#e8eaed"],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1.2, 7, 2.4] } },
       { id: "edges", type: "line", source: "edges", filter: ["==", ["get", "a"], ""], layout: { visibility: "none" }, paint: {
         "line-color": ["match", ["get", "kind"], "war", "#ff3d3d", "#ffb000"], "line-width": 1.2, "line-opacity": 0.7,
         "line-dasharray": ["match", ["get", "kind"], "war", ["literal", [1, 0]], ["literal", [2, 2]]] } },
@@ -130,33 +156,107 @@ function style(world, src) {
       { id: "chokes-label", type: "symbol", source: "chokes", layout: { visibility: "none", "text-field": ["get", "name"], "text-font": FONT, "text-size": 10, "text-offset": [0, 1.2], "text-anchor": "top" },
         paint: { "text-color": "#e6e6e6", "text-halo-color": "#06080b", "text-halo-width": 1.2 } },
       { id: "selected", type: "line", source: "world", filter: ["==", ["get", "iso"], ""], paint: { "line-color": "#ffb000", "line-width": 2.2, "line-blur": 0.6 } },
-      { id: "labels", type: "symbol", source: "labels", layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 1, 9, 5, 13], "text-max-width": 7 },
+      { id: "selected-held", type: "line", source: "areas", filter: ["==", ["get", "holder"], ""], paint: { "line-color": "#ffb000", "line-width": 1.6, "line-blur": 0.6 } },
+      { id: "osm-towns", type: "symbol", source: "osm", "source-layer": "place", minzoom: 4.5,
+        filter: ["match", ["get", "class"], ["city", "town"], true, false],
+        layout: { "text-field": OSM_NAME, "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 4.5, 9, 10, 12],
+          "symbol-sort-key": ["get", "rank"] },
+        paint: { "text-color": "#9aa0a6", "text-halo-color": "#06080b", "text-halo-width": 1 } },
+      // above the towns: a zone's name wins a collision with a town's
+      { id: "areas-label", type: "symbol", source: "area-labels", minzoom: 2.5, filter: ["!=", ["get", "kind"], "contested"],
+        layout: { "text-field": ["coalesce", ["get", "label"], ["get", "name"]], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 2.5, 9, 7, 12],
+          "text-transform": "uppercase", "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 4 },
+        paint: { "text-color": "#ffe3d9", "text-halo-color": "#06080b", "text-halo-width": 1.3 } },
+      { id: "labels", type: "symbol", source: "labels", layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 1, 9, 5, 13], "text-max-width": 7,
+        "text-transform": "uppercase", "text-letter-spacing": 0.15 },
         paint: { "text-color": "#cfd3da", "text-halo-color": "#06080b", "text-halo-width": 1.2, "text-opacity": ["interpolate", ["linear"], ["zoom"], 1.5, 0, 2.2, 0.9] } },
     ],
   };
 }
 
-function cardHtml(iso, n, year, minNames) {
+const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS · DEEPSTATEMAP · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
+  WAR: "UCDP", TENSION: "CALDARA-IACOVIELLO GPR", SANCTIONS: "EU SANCTIONS MAP · US OFAC", TARIFFS: "USITC HTS CHAPTER 99",
+  "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "UN COMTRADE", MINERALS: "WORLD MINING DATA", EXPOSURE: "YOUR BOOK · BROKER UNIVERSE" };
+const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED" };
+const CARD_ROWS = 8;                       // a list's rows on the card: a display limit, the rest counted
+
+// The card on the cursor's country: what the shown view is about, one line a fact (the whole line on hover). Pure.
+export function cardHtml(iso, n, view, p = {}) {
   if (!n) return "";
-  const row = (k, v) => (v === null || v === undefined || v === "" ? "" : `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`);
-  return `<h4>${esc(n.name)} <i>${esc(iso)}</i></h4>`
-    + row("CAMP", n.align) + row("BLOCS", n.blocs?.join(" ") || "—")
-    + row("GPR %ILE", n.gpr ?? null) + row("DEATHS YTD", n.deaths?.toLocaleString("en-US") ?? null)
-    + row("LAST 90D", n.d90?.toLocaleString("en-US") ?? null) + row(`ARMED CONFLICT ${year ?? ""}`.trim(), n.war ? (n.war === 2 ? "WAR (1000+/YR)" : "MINOR (25-999/YR)") : null)
-    + row("EU REGIMES", n.regimes?.length || null) + row("US PROGRAMS", n.us?.length || null)
-    + row("TRADE DEFENCE ON IT", n.tw?.[0] ? `${n.tw[0]} SINCE 1995 · ${(n.twho ?? []).map(([q, k]) => `${esc(q)} ${k}`).join(" · ")}` : null)
-    + row("ITS OWN (WTO)", n.tw?.[1] || null) + row("RETALIATES VS US", n.ret ? `${n.ret[0]} OF ${n.ret[1]} IN FORCE (ITA)` : null)
-    + row("US TARIFF LINES", n.tar ? [n.tar[0], n.tar[1] != null ? `+${n.tar[1]}–${n.tar[2]} %` : "", n.tar[3] != null ? `FLAT ${n.tar[3]}–${n.tar[4]} %` : ""].filter(Boolean).join(" · ") : null) + row("HELD", n.held != null ? `${n.held.toFixed(1)} %` : null)
-    + row("UNIVERSE", n.univ ?? null)
-    + (n.tx?.length ? `<p>EXPORTS ${n.ty ?? ""} → ${n.tx.map(([q, s]) => `${esc(q)} <b>${s.toFixed(1)} %</b>`).join(" · ")}<br>IMPORTS ← ${(n.tm ?? []).map(([q, s]) => `${esc(q)} <b>${s.toFixed(1)} %</b>`).join(" · ")}</p>` : "")
-    + (n.min?.length ? `<p>${n.min.slice(0, 6).map(([i, s, r]) => `${esc(minNames?.[i] ?? "?")} <b>${s.toFixed(1)} %</b> #${r}`).join("<br>")}${n.min.length > 6 ? `<br>+${n.min.length - 6} MORE` : ""}</p>` : "")
-    + (n.regimes?.length ? `<p>${n.regimes.map((r) => esc(r)).join("<br>")}</p>` : "")
-    + (n.us?.length ? `<p>${n.us.map(([t, k]) => `US ${esc(t)} <b>${k.toLocaleString("en-US")}</b>`).join("<br>")}</p>` : "")
-    + `<small>UCDP · CALDARA-IACOVIELLO · EU SANCTIONS MAP · US OFAC · USITC · ITA · WTO · UN COMTRADE · WORLD MINING DATA · BLOCS: OWN LISTS</small>`;
+  const row = (k, v) => (v === null || v === undefined || v === "" ? "" : `<div class="kv" title="${esc(`${k} · ${v}`)}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`);
+  const head = (t) => `<h5>${esc(t)}</h5>`;
+  const list = (xs, f) => xs.slice(0, CARD_ROWS).map(f).join("") + (xs.length > CARD_ROWS ? `<div class="kv"><span>+${xs.length - CARD_ROWS} MORE</span></div>` : "");
+  const num = (v) => (v == null ? null : v.toLocaleString("en-US"));
+  const name = (q) => p.nodes?.[q]?.name ?? q;
+  const span = (lo, hi, pre = "") => (lo == null ? null : lo === hi ? `${pre}${lo} %` : `${pre}${lo}–${hi} %`);
+  const war = n.war ? (n.war === 2 ? "WAR · 1,000+/YR" : "MINOR · <1,000/YR") : "NONE";
+  const grouped = (xs, f) => Object.values(xs.reduce((o, a) => { const [k, v] = f(a); (o[`${k}|${v}`] ??= [k, v, 0])[2] += 1; return o; }, {}))
+    .map(([k, v, c]) => row(c > 1 ? `${k} ×${c}` : k, v));
+  const edges = (p.edges ?? []);
+  let body;
+  switch (view) {
+    case "CONTROL": {
+      const on = (p.areas ?? []).filter((a) => a.claimants?.includes(iso) && a.holder !== iso);
+      const its = (p.areas ?? []).filter((a) => a.holder === iso);
+      const zones = grouped(on, (a) => [a.label ?? a.name ?? name(a.holder),
+        a.towns ? `${a.towns} TOWNS` : a.kind === "held" && /^[A-Z]{3}$/.test(a.holder ?? "") ? `BY ${a.holder}` : KIND[a.kind]]);
+      body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war)
+        + (zones.length ? head("GROUND HELD AGAINST ITS CLAIM") + list(zones, (r) => r) : row("GROUND HELD AGAINST ITS CLAIM", "NONE"))
+        + (its.length ? head("IT HOLDS, OTHERS CLAIM") + list(grouped(its, (a) => [a.label ?? a.name ?? "?", `CLAIMED BY ${(a.claimants ?? []).join(" ")}`]), (r) => r) : "");
+      break;
+    }
+    case "BLOCS":
+      body = row("CAMP", n.align) + (n.blocs?.length ? head("MEMBER OF") + list(n.blocs, (b) => row(b, p.blocs?.[b]?.[0] ?? "")) : row("MEMBER OF", "NONE LISTED"));
+      break;
+    case "WAR": {
+      const foes = edges.filter((e) => e[2] === "war" && (e[0] === iso || e[1] === iso)).map((e) => (e[0] === iso ? e[1] : e[0]));
+      const backers = edges.filter((e) => e[2] !== "war" && e[1] === iso).map((e) => e[0]);
+      const backs = edges.filter((e) => e[2] !== "war" && e[0] === iso).map((e) => e[1]);
+      const uniq = (xs) => [...new Set(xs)].join(" ");
+      body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war) + row("DEATHS THIS YEAR", num(n.deaths) ?? "0")
+        + row("LAST 90 DAYS", num(n.d90) ?? "0") + row("FIGHTING", uniq(foes) || null) + row("BACKED BY", uniq(backers) || null)
+        + row("BACKS", uniq(backs) || null);
+      break;
+    }
+    case "TENSION":
+      body = row("GEOPOLITICAL RISK", n.gpr != null ? `${Math.round(n.gpr)} %ILE OF ITS PAST` : "NOT AMONG GPR'S 44 COUNTRIES")
+        + row("DEATHS THIS YEAR", num(n.deaths) ?? "0");
+      break;
+    case "SANCTIONS":
+      body = head(`EU REGIMES · ${n.regimes?.length ?? 0}`) + list(n.regimes ?? [], (r) => `<div class="line" title="${esc(r)}">${esc(r)}</div>`)
+        + head(`US OFAC PROGRAMS · ${n.us?.length ?? 0}`) + list(n.us ?? [], ([t, k]) => row(t, `${num(k)} LISTED`));
+      break;
+    case "TARIFFS":
+      body = n.tar ? row("US HEADINGS NAMING IT", n.tar[0]) + row("DUTY ADDED", span(n.tar[1], n.tar[2], "+")) + row("FLAT DUTY", span(n.tar[3], n.tar[4]))
+        + `<div class="line dim">IN FORCE, SUPERSEDED OR SCHEDULED: NO ONE RATE</div>` : row("US HEADINGS NAMING IT", "NONE");
+      break;
+    case "TRADE WAR":
+      body = head(`WTO TRADE DEFENCE SINCE ${p.defence_since ?? 1995}`) + row("MEASURES ON ITS GOODS", num(n.tw?.[0]) ?? "NONE")
+        + list(n.twho ?? [], ([q, k]) => row(`  BY ${name(q)}`, num(k)))
+        + row(n.tweu ? "BY THE EU (FOR IT)" : "ITS OWN MEASURES", num(n.tw?.[1]) ?? "NONE")
+        + head("RETALIATION VS US TARIFFS") + row("IN FORCE", n.ret ? `${n.ret[0]} OF ${n.ret[1]} LISTED` : "NONE LISTED");
+      break;
+    case "TRADE": case "SHIPPING":
+      body = n.tx?.length ? head(`EXPORTS ${n.ty ?? ""} · TOP MARKETS`) + list(n.tx, ([q, v]) => row(name(q), `${v.toFixed(1)} %`))
+        + head("IMPORTS · TOP SUPPLIERS") + list(n.tm ?? [], ([q, v]) => row(name(q), `${v.toFixed(1)} %`)) : row("UN COMTRADE", "NOTHING REPORTED");
+      break;
+    case "MINERALS":
+      body = n.min?.length ? head(`SHARE OF WORLD OUTPUT ${p.mineral_year ?? ""} · RANK`) + list(n.min, ([i, v, r]) => row(p.mineral_names?.[i] ?? "?", `${v.toFixed(1)} % · #${r}`))
+        : row("WORLD MINING DATA", "NO LISTED OUTPUT");
+      break;
+    case "EXPOSURE":
+      body = row("HELD", n.held != null ? `${n.held.toFixed(1)} % OF YOUR BOOK` : "NOTHING") + row("BROKER NAMES", n.univ ? `${n.univ} · ENTER → UNIV` : "NONE");
+      break;
+    default:
+      body = row("ARMED CONFLICT", war);
+  }
+  const sub = [n.align && n.align !== "NONE" ? `${n.align} CAMP` : "", ...(n.blocs ?? [])].filter(Boolean).join(" · ");
+  return `<h4>${esc(n.name)} <i>${esc(iso)}</i></h4>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}`
+    + body + `<small>${esc(VIEW_SRC[view] ?? "")}</small>`;
 }
 
 function legendHtml(view, legend) {
-  const extra = { CONTROL: [["HELD vs CLAIM", "stripes"], ["SELF-RULED", "dots"], ["CONTESTED", "hatch"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"]] }[view] ?? [];
+  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["CONTESTED", "hatch"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"]] }[view] ?? [];
   return [...legend, ...extra].map(([k, c]) => `<span><i class="${c.startsWith("#") || c.startsWith("rgb") ? "" : `pat ${c}`}" style="${c.startsWith("#") || c.startsWith("rgb") ? `background:${c}` : ""}"></i>${esc(k)}</span>`).join("");
 }
 
@@ -165,7 +265,7 @@ function paint(m, p, view, iso) {
   const { fill, legend } = viewPaint(view, p.nodes, view === "TRADE WAR" ? m.defence : m.trade, iso);
   map.setPaintProperty("land", "fill-color", fill ? matchExpr(fill, NODATA) : controlColour());
   const show = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-  for (const id of ["areas-fill", "areas-pattern", "areas-line"]) show(id, view === "CONTROL" || view === "WAR");
+  for (const id of ["areas-fill", "areas-pattern", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held"]) show(id, view === "CONTROL" || view === "WAR");
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
   for (const id of ["chokes", "chokes-label"]) show(id, view === "SHIPPING");
   m.legend.innerHTML = legendHtml(view, legend);
@@ -173,10 +273,9 @@ function paint(m, p, view, iso) {
 
 function select(m, p, iso, fly) {
   m.map.setFilter("selected", ["==", ["get", "iso"], iso ?? ""]);
+  m.map.setFilter("selected-held", ["all", ZONE, ["==", ["get", "holder"], iso ?? ""]]);   // its border around the ground it holds
   m.map.setFilter("edges", ["any", ["==", ["get", "a"], iso ?? ""], ["==", ["get", "b"], iso ?? ""]]);
   const n = iso ? p.nodes?.[iso] : null;
-  m.card.innerHTML = cardHtml(iso, n, p.acd_year, p.mineral_names);
-  m.card.hidden = !n;
   if (!n || !fly) return;
   const box = m.boxes?.[iso];                  // the whole country in view, clear of the card; across the antimeridian: its label point
   if (box && box[2] - box[0] < 180) {
@@ -211,11 +310,12 @@ async function create(p, ui) {
     attributionControl: false, renderWorldCopies: false, dragRotate: false, maxPitch: 0 });
   m.map.addControl(new ML.NavigationControl({ showCompass: false }), "top-right");
   m.map.addControl(new ML.GlobeControl(), "top-right");
-  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · US ITA · WTO · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data" }));
+  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · geoBoundaries · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · US ITA · WTO · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data" }));
+  el.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");   // folded to its ⓘ (MapLibre opens it until a drag)
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
-    m.map.addLayer({ id: "areas-pattern", type: "fill", source: "areas",
-      paint: { "fill-pattern": ["match", ["get", "kind"], "held", "stripes", "self", "dots", "hatch"] } }, "areas-line");
+    m.map.addLayer({ id: "areas-pattern", type: "fill", source: "areas", filter: ["==", ["get", "kind"], "contested"],
+      paint: { "fill-pattern": "hatch" } }, "areas-edge");
     res();
   }));
   m.map.on("mousemove", "land", (e) => {
@@ -237,12 +337,21 @@ async function create(p, ui) {
     const claim = (() => { try { return JSON.parse(a.claimants ?? "[]").join(" "); } catch { return ""; } })();
     m.tip.innerHTML = `<b>${esc(a.holder || (a.kind === "contested" ? "CONTESTED" : "SELF-RULED"))}</b>`
       + `<span>${esc([a.kind?.toUpperCase(), claim && `IN / CLAIMED BY ${claim}`].filter(Boolean).join(" · "))}</span>`
-      + `<small>${esc([AREA_SRC[a.src] ?? a.src, a.rev, a.towns ? `${a.towns} TOWNS` : ""].filter(Boolean).join(" · "))}</small>`;
+      + `<small>${esc([AREA_SRC[a.src] ?? a.src, a.rev, a.towns ? `${a.towns} TOWNS` : "", a.edges ? `EDGES: ${a.edges} DISTRICTS` : ""].filter(Boolean).join(" · "))}</small>`;
     m.tip.style.left = `${e.point.x + 14}px`;
     m.tip.style.top = `${e.point.y + 14}px`;
     m.tip.hidden = false;
   });
   m.map.on("mouseleave", "areas-fill", () => { m.tip.hidden = true; });
+  m.map.on("mousemove", "chokes", (e) => {      // a chokepoint: its traffic and what passes
+    const c = e.features?.[0]?.properties;
+    if (!c) return;
+    m.tip.innerHTML = `<b>${esc(c.name)}</b><span>${esc(`${Number(c.day7).toFixed(1)} SHIPS/DAY · ${c.chg >= 0 ? "+" : ""}${Number(c.chg).toFixed(1)} % VS A YEAR AGO · TANKERS ${Math.round(c.tanker_share ?? 0)} %`)}</span><small>${esc(c.goods ?? "")}</small>`;
+    m.tip.style.left = `${e.point.x + 14}px`;
+    m.tip.style.top = `${e.point.y + 14}px`;
+    m.tip.hidden = false;
+  });
+  m.map.on("mouseleave", "chokes", () => { m.tip.hidden = true; });
   m.map.on("click", "land", (e) => {
     const iso = e.features?.[0]?.properties?.iso;
     if (iso && m.p.nodes?.[iso] && m.ui) m.ui.setCursor(m.p.follows, iso);
@@ -271,12 +380,25 @@ async function apply(m, p, ui) {
     for (const k of Object.keys(src)) m.map.getSource(k)?.setData(src[k]);
     m.p = p;
     m.pick = null;
+    m.cardFor = null;
   }
-  loadOnce(m, "areas", p.areas_url, (fc) => m.map.getSource("areas")?.setData(fc));
+  loadOnce(m, "areas", p.areas_url, (fc) => {
+    m.map.getSource("areas")?.setData(fc);
+    m.map.getSource("fronts")?.setData({ type: "FeatureCollection", features: fc.features.filter((f) => f.properties.kind === "front")
+      .map((f) => ({ ...f, properties: { ...f.properties, war: !!m.p.nodes?.[f.properties.claimant]?.war } })) });
+    m.map.getSource("area-labels")?.setData({ type: "FeatureCollection", features: fc.features.filter((f) => f.properties.lp)
+      .map((f) => ({ type: "Feature", properties: f.properties, geometry: { type: "Point", coordinates: f.properties.lp } })) });
+  });
   loadOnce(m, "cells", p.cells_url, (c) => m.map.getSource("cells")?.setData(pts(c.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: c.names?.[r[4]] ?? "" }))));
   if (view === "TRADE") loadOnce(m, "trade", p.trade_url, (t) => { m.trade = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
   if (view === "TRADE WAR") loadOnce(m, "defence", p.defence_url, (t) => { m.defence = t; if (m.pick === "TRADE WAR") paint(m, m.p, "TRADE WAR", m.sel); });
   if (m.pick !== view || ((view === "TRADE" || view === "TRADE WAR") && m.sel !== iso)) { paint(m, p, view, iso); m.pick = view; }
+  if (m.cardFor !== `${view}|${iso}`) {        // the card follows the view and the cursor (before select: it pads by it)
+    const n = iso ? p.nodes?.[iso] : null;
+    m.card.innerHTML = cardHtml(iso, n, view, p);
+    m.card.hidden = !n;
+    m.cardFor = `${view}|${iso}`;
+  }
   if (m.sel !== iso) { select(m, p, iso, true); m.sel = iso; }
 }
 

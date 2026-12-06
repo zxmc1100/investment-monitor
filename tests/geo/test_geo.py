@@ -5,6 +5,7 @@ import json
 import zipfile
 
 import pytest
+from shapely.geometry import mapping, shape
 
 from monitor.geo import blocs, model, parse, sources, world
 from monitor.screens import SCREENS
@@ -35,6 +36,18 @@ def test_simplify_keeps_rings_closed_and_small_islands():
     out = world.simplify(square)
     ring = out["coordinates"][0]
     assert ring[0] == ring[-1] and len(ring) >= 4
+
+
+def test_neighbours_keep_one_border_simplified_no_gap_no_overlap():
+    from shapely.geometry import shape
+    edge = [[1 + (0.004 if i % 2 else 0), i / 20] for i in range(21)]          # a wiggle under the tolerance
+    a = {"type": "Polygon", "coordinates": [[[0, 0], *edge, [0, 1], [0, 0]]]}
+    b = {"type": "Polygon", "coordinates": [[[2, 0], [2, 1], *edge[::-1], [2, 0]]]}
+    w, _ = world.build({"features": [{"properties": {"ISO_A3": "AAA", "NAME": "A"}, "geometry": a},
+                                     {"properties": {"ISO_A3": "BBB", "NAME": "B"}, "geometry": b}]})
+    sa, sb = (shape(f["geometry"]) for f in w["features"])
+    assert len(sa.exterior.coords) < len(edge)                                  # simplified …
+    assert sa.intersection(sb).area == 0 and abs(sa.union(sb).area - shape(a).union(shape(b)).area) < 1e-9  # … together
 
 
 def test_disputed_notes_read_holder_and_claimants():
@@ -111,12 +124,40 @@ def test_eu_sanctions_by_country_and_thematic():
 
 def test_deepstate_keeps_occupied_and_contested_only():
     sq = [[[37, 48, 0], [37.5, 48, 0], [37.5, 48.5, 0], [37, 48.5, 0], [37, 48, 0]]]
-    feats = [{"geometry": {"type": "Polygon", "coordinates": sq}, "properties": {"name": n, "fill": f}} for n, f in
-             (("Окуповано /// Occupied /// x", "#a52714"), ("Статус невідомий /// Unknown status /// x", "#bcaaa4"),
-              ("Окупована Карелія /// Temporarily occupied Karelia", "#ff5252"))]
+    far = [[[x + 1, y, z] for x, y, z in sq[0]]]
+    feats = [{"geometry": {"type": "Polygon", "coordinates": c}, "properties": {"name": n, "fill": f}} for n, f, c in
+             (("Окуповано /// Occupied /// x", "#a52714", sq), ("Статус невідомий /// Unknown status /// x", "#bcaaa4", sq),
+              ("Окупована Карелія /// Temporarily occupied Karelia", "#ff5252", sq), ("Окуповано /// Occupied /// y", "#a52714", far))]
     out = parse.deepstate(json.dumps({"id": 1796507524, "map": {"features": feats}}).encode())
-    assert [(a["kind"], a["holder"]) for a in out["areas"]] == [("held", "RUS"), ("contested", None)]
-    assert out["asof"] == "2026-12-05" and len(out["areas"][0]["geometry"]["coordinates"][0][0]) == 2
+    assert [(a["kind"], a["holder"]) for a in out["areas"]] == [("held", "RUS"), ("contested", None)]   # Occupied: one area
+    occ = out["areas"][0]["geometry"]
+    assert out["asof"] == "2026-12-05" and occ["type"] == "MultiPolygon" and len(occ["coordinates"][0][0][0]) == 2
+
+
+def test_ground_a_state_holds_takes_its_colour_and_its_front_is_traced(monkeypatch):
+    from shapely.geometry import box
+    monkeypatch.setattr(model.control, "_shapes", lambda: {"AAA": box(0, 0, 10, 10), "BBB": box(10, 0, 20, 10)})
+    zone = {"kind": "held", "holder": "BBB", "claimants": ["AAA"], "hmc": 3, "geometry": mapping(box(6, 0, 10, 10))}
+    gone = {"kind": "contested", "holder": None, "claimants": ["AAA"], "geometry": mapping(box(5, 8, 6, 10))}
+    (f,) = model.fronts([zone, gone])
+    line = shape(f["geometry"])
+    assert (f["holder"], f["claimant"]) == ("BBB", "AAA")
+    assert line.length == pytest.approx(8, abs=0.1)          # x = 6 from y 0 to 8: beside the rest of AAA, not the
+    assert line.bounds[0] == pytest.approx(6) and line.bounds[2] == pytest.approx(6, abs=0.02)  # grey zone, not BBB's old border
+    assert model.fronts([{**zone, "hmc": None}, gone]) == []    # an armed group's ground has no front of a state
+
+
+def test_an_area_is_named_once_inside_its_largest_piece():
+    big = [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]]]
+    x, y = model.label_point({"type": "MultiPolygon", "coordinates": [[[[9, 9], [9.1, 9], [9.1, 9.1], [9, 9]]], big]})
+    assert 0 < x < 4 and 0 < y < 4
+
+
+def test_an_area_is_labelled_by_its_common_name():
+    assert model.label("Ansarullah (Houthis) and allies") == "Houthis"
+    assert model.label("Sunni jihadists, including al-Qaeda (AQAP), Ansar al-Sharia") == "Sunni jihadists"
+    assert model.label("Puntland regional Government and allied groups") == "Puntland regional Government"
+    assert model.label("Sudan People's Liberation Movement–North (al-Hilu)") == "Sudan People's Liberation Movement–North"
 
 
 def test_chokepoints_week_against_the_same_week_a_year_before():
@@ -173,7 +214,8 @@ def test_the_screen_draws_offline_with_every_source_missing(tmp_path):
     assert m["areas"] and all(a["src"] == "naturalearth" and "geometry" not in a for a in m["areas"])
     assert m["areas_url"].startswith("api/geo/areas?v=")                     # the shapes: a file beside the sources
     shapes = json.loads((sources.GEO_DIR / model.AREAS_FILE).read_text(encoding="utf-8"))["features"]
-    assert len(shapes) == len(m["areas"]) and shapes[0]["geometry"]["coordinates"]
+    zones = [f for f in shapes if f["properties"]["kind"] != "front"]
+    assert len(zones) == len(m["areas"]) and zones[0]["geometry"]["coordinates"]
     side = pay["panels"][-1]["views"]["SOURCES"]
     fetched = [r for r in side["rows"] if r["id"] != "universe"]       # the broker universe is a tracked file
     assert {r["state"] for r in fetched} == {"MISSING"} and "NOT CURRENT" in pay["context"]["text"]

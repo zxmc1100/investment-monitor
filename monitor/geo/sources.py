@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 import urllib.request
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 
 import certifi
@@ -245,6 +246,38 @@ def _wiki_control() -> bytes:
     return json.dumps(out).encode()
 
 
+GEOBOUNDARIES = "https://www.geoboundaries.org/api/current/gbOpen/{}/ADM{}/"
+
+
+def _districts() -> bytes:
+    """Official district borders (geoBoundaries gbOpen, its simplified files) of every country a conflict map is
+    read for — the finest level it has: ADM3, else 2, else 1. A country that does not answer keeps its last good."""
+    from monitor.geo import control
+    old = json.loads(path("districts").read_text(encoding="utf-8")) if path("districts").is_file() else {}
+    out = {}
+    for iso in sorted({control.DISTRICTS_OF.get(i, i) for m in control.MODULES.values() for i in m}):
+        try:
+            for lvl in (3, 2, 1):
+                try:
+                    d = json.loads(_get(GEOBOUNDARIES.format(iso, lvl)))
+                except HTTPError as e:
+                    if e.code == 404:           # no such level for it: the next coarser one
+                        continue
+                    raise
+                out[iso] = {"level": f"ADM{lvl}", "year": d.get("boundaryYearRepresented"),
+                            "source": d.get("boundarySource"), "licence": d.get("boundaryLicense"),
+                            "shapes": [f["geometry"] for f in json.loads(_get(d["simplifiedGeometryGeoJSON"],
+                                                                                timeout=300))["features"]]}
+                break
+            time.sleep(1)
+        except OSError:
+            if iso in old:
+                out[iso] = old[iso]
+    if not out:
+        raise OSError("geoBoundaries answered no country")
+    return json.dumps(out).encode()
+
+
 @dataclass(frozen=True)
 class Source:
     id: str
@@ -286,6 +319,9 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("wiki_control", "Wikipedia conflict maps", "who holds each town in ten wars (zones drawn here from them)",
            "https://en.wikipedia.org", "CC BY-SA 4.0 (Wikipedia contributors)", 24,
            "json", _wiki_control),
+    Source("districts", "geoBoundaries districts", "official district borders the conflict zones follow (the finest "
+           "level each country has)", "https://www.geoboundaries.org", "per country as geoBoundaries states it "
+           "(CC BY 3.0 IGO, CC BY 4.0, ODbL …)", 24 * 90, "json", _districts),
     Source("minerals", "World Mining Data", "production of 65 minerals and fuels by country, latest year",
            "https://www.world-mining-data.info", "free with citation (Reichl & Schatz, World Mining Data, Austrian "
            "Federal Ministry of Finance)", 24 * 30, "xlsx",

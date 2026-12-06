@@ -1,4 +1,4 @@
-"""The world map the GEO screen draws: Natural Earth admin-0 countries (public domain), simplified GeoJSON the
+"""The world map the GEO screen draws: Natural Earth 1:10m admin-0 countries (public domain), simplified GeoJSON the
 browser's map engine (vendored MapLibre GL) projects (web/app/geo/world.json, tracked: users never build it), plus
 the country table every source is matched against (monitor/geo/countries.json, tracked).
 
@@ -7,74 +7,46 @@ the country table every source is matched against (monitor/geo/countries.json, t
 from __future__ import annotations
 
 import json
-import math
 import re
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
+import shapely
+from shapely.geometry import MultiPolygon, Polygon, mapping, shape
+
 from monitor import config
 
 WORLD_JSON = config.WEB_DIR / "app" / "geo" / "world.json"
 COUNTRIES_JSON = Path(__file__).with_name("countries.json")
-TOL = 0.1                                  # Douglas-Peucker tolerance in degrees (~10 km) for a big shape …
-TOL_SHARE = 0.1                            # … and at most this share of a small one's extent: islands and
-                                           # micro-states keep their shape instead of vanishing
-DP = 2                                     # decimals kept (~1 km)
+TOL = 0.02                                 # simplifying tolerance in degrees (~2 km)
+ND = 3                                     # decimals kept (~100 m)
 
 
-def _dp(pts: list, tol: float) -> list:
-    """Douglas-Peucker, iterative (a long coast would overflow recursion)."""
-    if len(pts) < 3:
-        return pts
-    keep = [False] * len(pts)
-    keep[0] = keep[-1] = True
-    stack = [(0, len(pts) - 1)]
-    while stack:
-        a, b = stack.pop()
-        (ax, ay), (bx, by) = pts[a][:2], pts[b][:2]
-        dx, dy = bx - ax, by - ay
-        n = math.hypot(dx, dy)
-        far, at = -1.0, -1
-        for i in range(a + 1, b):
-            px, py = pts[i][:2]
-            d = abs(dy * (px - ax) - dx * (py - ay)) / n if n else math.hypot(px - ax, py - ay)
-            if d > far:
-                far, at = d, i
-        if far > tol:
-            keep[at] = True
-            stack += [(a, at), (at, b)]
-    return [p for p, k in zip(pts, keep) if k]
+def _poly(g):
+    """The polygonal parts of a geometry (make_valid may hand back lines beside them), as one geometry."""
+    parts = [x for x in shapely.get_parts(shapely.get_parts(g)) if isinstance(x, Polygon) and x.area > 0]
+    return MultiPolygon(parts) if len(parts) != 1 else parts[0]
 
 
-def _ring(ring: list, tol_max: float = TOL) -> list | None:
-    """A ring simplified and rounded, closed; None when it shrinks below a triangle."""
-    xs, ys = [p[0] for p in ring], [p[1] for p in ring]
-    extent = max(max(xs) - min(xs), max(ys) - min(ys))
-    tol = min(tol_max, TOL_SHARE * extent)
-    nd = DP if extent >= 1 else DP + 1          # a small island keeps a decimal more, or rounding erases it
-    q = []
-    for x, y in ((round(p[0], nd), round(p[1], nd)) for p in _dp(ring, tol)):
-        if not q or [x, y] != q[-1]:
-            q.append([x, y])
-    if len(q) < 3:
+def _geojson(g) -> dict | None:
+    """A geometry rounded to ND decimals as GeoJSON lists (a part that rounds to nothing goes); None when empty."""
+    g = shapely.transform(g, lambda a: a.round(ND))
+    g = _poly(g if g.is_valid else shapely.make_valid(g))      # a coast that rounding folded onto itself
+    if g.is_empty:
         return None
-    if q[0] != q[-1]:
-        q.append(q[0])
-    return q if len(q) >= 4 else None
+    return json.loads(json.dumps(mapping(g)))
+
+
+def _geojson_lines(g) -> dict | None:
+    """Lines as GeoJSON at the map's precision (ND decimals), simplified like the borders."""
+    g = shapely.simplify(shapely.transform(g, lambda a: a.round(ND)), TOL / 4)
+    return None if g.is_empty else json.loads(json.dumps(mapping(g)))
 
 
 def simplify(geometry: dict, tol: float = TOL) -> dict | None:
-    """A Polygon / MultiPolygon simplified for the map (a polygon whose outer ring vanishes goes). Pure."""
-    polys = geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]
-    out = []
-    for poly in polys:
-        rings = [_ring(r, tol) for r in poly]
-        if rings and rings[0]:
-            out.append([r for r in rings if r])
-    if not out:
-        return None
-    return {"type": "Polygon", "coordinates": out[0]} if len(out) == 1 else {"type": "MultiPolygon", "coordinates": out}
+    """One Polygon / MultiPolygon simplified for the map (rings never collapse or cross). Pure."""
+    return _geojson(shapely.simplify(_poly(shapely.make_valid(shape(geometry))), tol, preserve_topology=True))
 
 
 def _iso3(p: dict) -> str:
@@ -118,11 +90,14 @@ ALIASES = {
 
 def build(countries_geojson: dict) -> tuple[dict, dict]:
     """(web/app/geo/world.json, monitor/geo/countries.json) from Natural Earth admin-0 countries. Pure."""
+    src = [f for f in countries_geojson["features"] if f.get("geometry")]
+    # simplified as one coverage: a border two countries share is simplified once, so they never gap or overlap
+    shapes = shapely.coverage_simplify([_poly(shapely.make_valid(shape(f["geometry"]))) for f in src], TOL)
     feats, table = [], {}
-    for f in countries_geojson["features"]:
+    for f, g in zip(src, shapes):
         p = f["properties"]
         iso = _iso3(p)
-        geom = simplify(f["geometry"]) if f.get("geometry") else None
+        geom = _geojson(g)
         if geom is None:
             continue
         feats.append({"type": "Feature", "id": len(feats), "geometry": geom,   # mc: Natural Earth's map colour
@@ -141,7 +116,7 @@ def build(countries_geojson: dict) -> tuple[dict, dict]:
                       "lon": round(p.get("LABEL_X") or 0, 2), "lat": round(p.get("LABEL_Y") or 0, 2),
                       "rank": p.get("LABELRANK"), "continent": p.get("CONTINENT"), "region": p.get("SUBREGION"),
                       "pop": p.get("POP_EST"), "gdp_musd": p.get("GDP_MD"), "aliases": sorted(names)}
-    return ({"type": "FeatureCollection", "source": "Natural Earth 1:50m admin-0 countries (public domain)",
+    return ({"type": "FeatureCollection", "source": "Natural Earth 1:10m admin-0 countries (public domain)",
              "features": feats}, dict(sorted(table.items())))
 
 
@@ -208,15 +183,22 @@ def _note(note: str, own: str) -> tuple[str | None, list[str]]:
     return holder, claimants
 
 
-def build_disputed(geojson: dict) -> list[dict]:
-    """Natural Earth's breakaway and disputed areas as map features: who holds the ground, who claims it. Pure."""
+def land(world_geojson: dict):
+    """Every country's shape as one geometry (they form a coverage: no overlaps to resolve)."""
+    return shapely.coverage_union_all([shape(f["geometry"]) for f in world_geojson["features"]])
+
+
+def build_disputed(geojson: dict, land=None) -> list[dict]:
+    """Natural Earth's breakaway and disputed areas as map features: who holds the ground, who claims it — cut to
+    `land` (the map's countries) so an area's edge on a border is that border. Pure."""
     out = []
     for f in geojson["features"]:
         p = f["properties"]
         name = p.get("BRK_NAME") or p.get("NAME")
         if name in DROP or not f.get("geometry"):
             continue
-        geom = simplify(f["geometry"], tol=0.02)
+        g = _poly(shapely.make_valid(shape(f["geometry"])))
+        geom = _geojson(shapely.simplify(g if land is None else g.intersection(land), TOL / 4, preserve_topology=True))
         if geom is None:
             continue
         holder, claimants = FIX.get(name) or _note(p.get("NOTE_BRK"), "SELF")

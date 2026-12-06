@@ -65,3 +65,21 @@ test("TRADE WAR paints who imposed measures on the cursor's goods; the EU's coun
   assert.notEqual(de.USA, "#23272e");
   assert.equal(de.FRA, "#23272e");                        // a fellow member never imposes on it
 });
+
+test("the card follows the view: one fact a line, a single rate once", async () => {
+  const { cardHtml } = await import("../../web/app/render/map.js");
+  const n = { name: "Spain", align: "WESTERN", blocs: ["NATO", "EU"], tar: [7, 20, 20, 15, 15], tw: [191, 463], tweu: true,
+    twho: [["IND", 59], ["CHN", 33]], ret: [0, 4], tx: [["FRA", 14.1]], tm: [["CHN", 11.1]], ty: 2025, deaths: 4, war: 0 };
+  const p = { nodes: { FRA: { name: "France" }, CHN: { name: "China" }, IND: { name: "India" } }, blocs: { NATO: ["North Atlantic Treaty Organization"] } };
+  const tariffs = cardHtml("ESP", n, "TARIFFS", p);
+  assert.match(tariffs, /DUTY ADDED<\/span><b>\+20 %/);           // not "+20–20 %"
+  assert.match(tariffs, /FLAT DUTY<\/span><b>15 %/);
+  assert.doesNotMatch(tariffs, /EXPORTS/);                          // another view's facts stay off
+  const tw = cardHtml("ESP", n, "TRADE WAR", p);
+  assert.match(tw, /BY India<\/span><b>59/);
+  assert.match(tw, /BY THE EU \(FOR IT\)<\/span><b>463/);
+  assert.match(tw, /IN FORCE<\/span><b>0 OF 4 LISTED/);
+  assert.match(cardHtml("ESP", n, "TRADE", p), /France<\/span><b>14\.1 %/);
+  assert.match(cardHtml("ESP", n, "BLOCS", p), /NATO<\/span><b>North Atlantic Treaty Organization/);
+  assert.equal(cardHtml("ESP", null, "TRADE", p), "");
+});

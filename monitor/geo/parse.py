@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
+import shapely
+from shapely.geometry import shape
 import xlrd
 
 from monitor.geo import blocs, world
@@ -60,6 +62,10 @@ def deepstate(raw: bytes) -> dict:
         name = str(p.get("name") or "").split("///")
         areas.append({"kind": kind, "holder": "RUS" if kind == "held" else None, "claimant": "UKR",
                       "name": (name[1] if len(name) > 1 else name[0]).strip() or "Occupied", "geometry": geom})
+    by: dict[tuple, list] = {}                  # its pieces of one status (26 "Occupied" ones) as one area
+    for a in areas:
+        by.setdefault((a["kind"], a["name"]), []).append(a)
+    areas = [{**g[0], "geometry": world._geojson(shapely.union_all([shape(x["geometry"]) for x in g]))} for g in by.values()]
     ts = j.get("id")
     asof = datetime.fromtimestamp(ts, timezone.utc).date().isoformat() if isinstance(ts, int) and ts > 1e9 else None
     return {"asof": asof, "areas": areas}
