@@ -142,3 +142,10 @@ test("bases on the very same point fan round it a flag apart; bases a kilometre 
   const pts = [a, b, c].map((r) => off.get(r));
   for (let i = 0; i < 3; i++) for (let k = i + 1; k < 3; k++) assert.ok(Math.hypot(pts[i][0] - pts[k][0], pts[i][1] - pts[k][1]) >= 25);
 });
+
+test("a faction coloured near the picked country's own colour takes the palette's farthest instead", async () => {
+  const { factionsBeside } = await import("../../web/app/render/map.js");
+  const pal = factionsBeside("#d0703a");
+  assert.notEqual(pal[6], "#b0703a");              // JNIM's orange beside Burkina's
+  assert.equal(pal[2], "#6f9fbf");                 // a far one keeps its own
+});

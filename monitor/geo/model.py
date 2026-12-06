@@ -257,6 +257,8 @@ def label(name: str, src: str | None = None) -> str:
     """An area's name as the map writes it: its first clause, the common name a parenthesis gives, no allies.
     'Ansarullah (Houthis) and allies' → 'Houthis'; 'Sunni jihadists, including al-Qaeda (AQAP), …' → 'Sunni jihadists'.
     UCDP's parenthesis names a place, not the group: 'Kuluna (Kinshasa)' → 'Kuluna'."""
+    if src == "atlynx":                         # their names are already the map's: whole ('SLM (Al-Nur)')
+        return re.sub(r"\s*\(shared\)", "", name).strip()
     s = re.split(r"[,;]", name)[0]
     if src != "ucdp" and (m := re.search(r"\(([A-Z][^)]{1,24})\)", s)):
         return m.group(1)

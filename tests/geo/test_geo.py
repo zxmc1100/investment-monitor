@@ -808,6 +808,7 @@ def test_a_countrys_risk_is_the_worst_that_holds():
     assert _risk({"wh": 1, "regimes": ["a"]}) == "CONFLICT"
     assert _risk({"war": 2, "wh": None, "deaths": 9, "regimes": [], "us": []}) is None      # it fights abroad only
     assert _risk({"wh": None, "deaths": 2578, "regimes": ["a"]}) == "VIOLENCE"
+    assert _risk({"wh": None, "sb": 3859, "deaths": 23723}) == "WAR" and _risk({"wh": None, "sb": 30}) == "CONFLICT"
     assert _risk({"war": None, "regimes": [], "us": [["X", 1]], "gpr": 95}) == "SANCTIONED"
     assert _risk({"regimes": [], "us": [], "gpr": 90.0}) == "TENSE" and _risk({"regimes": [], "us": [], "gpr": 89.9}) is None
 
@@ -877,3 +878,8 @@ def test_an_atlynx_code_that_is_also_a_far_countrys_never_makes_it_the_holder():
         {"layer": "x", "props": {"WP_Name": "Islamic State in Somalia", "MapTint_3": "ISS", "GENC_3": "ISL"}, "geometry": sq},
         {"layer": "x", "props": {"WP_Name": "Somalia", "MapTint_3": "SOM", "GENC_3": "SOM"}, "geometry": sq}]})
     assert [(a["holder"], a["state"]) for a in out] == [("Islamic State in Somalia", None)]
+
+
+def test_atlynx_names_stay_whole_on_the_map():
+    assert model.label("Rapid Support Forces (Sudan)", "atlynx") == "Rapid Support Forces (Sudan)"
+    assert model.label("Clan del Golfo (EGC) / ELN (shared)", "atlynx") == "Clan del Golfo (EGC) / ELN"

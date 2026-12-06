@@ -31,7 +31,7 @@ CONFLICT_ROWS = 150                 # UCDP lists ~500 this year; the deadliest s
 
 HELP = [
     {"h": "COUNTRIES", "vis": PRIV, "body": "RISK = the worst that holds: WAR (a state's armed conflict on its soil, "
-     "1,000+ battle deaths a year, UCDP) · CONFLICT (a smaller one) · VIOLENCE (no such conflict, but 100+ killed this "
+     "1,000+ battle deaths last year or so far this year, UCDP) · CONFLICT (a smaller one) · VIOLENCE (no such conflict, but 100+ killed this "
      "year: cartels, militias, attacks on civilians) · SANCTIONED (EU or US sanctions on it) · TENSE (its geopolitical "
      "risk index in the top 10 % of its own history). KILLED YTD = UCDP's count this year. YOU HOLD = your money there. "
      "STOCKS = broker names listed there (Enter lists them). Sanctions, tariffs, blocs and trade are on the map's card."},
@@ -165,7 +165,7 @@ def _nodes(d: dict, q: dict) -> dict:
         # rk: Natural Earth's label rank, micro-territories (< 200k people) named last
         out[iso] = {"name": n["name"], "lon": c["lon"], "lat": c["lat"], "rk": (c.get("rank") or 6) + (2 if (c.get("pop") or 0) < 200_000 else 0), "align": n["align"], "blocs": n["blocs"],
                     "gpr": _r((n.get("gpr") or {}).get("pct")), "deaths": w.get("deaths"),
-                    "d90": w.get("deaths_90d"), "war": n.get("war_level"), "wh": n.get("war_home"), "regimes": n.get("sanctions", []),
+                    "d90": w.get("deaths_90d"), "war": n.get("war_level"), "wh": n.get("war_home"), "sb": w.get("state"), "regimes": n.get("sanctions", []),
                     "us": [list(x) for x in n.get("us", [])],
                     # whose bases it hosts {operator: sites}, how many sites it keeps abroad (Wikipedia's list)
                     "bi": n.get("bases_in"), "bo": n.get("bases_out"), "bs": n.get("bases_shared"),
@@ -224,13 +224,14 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
 
 
 def _risk(n: dict) -> str | None:
-    """One word, the worst that holds: WAR = a state's armed conflict on its soil with 1,000+ battle deaths a year
-    (UCDP), CONFLICT = a smaller one, VIOLENCE = no such conflict but 100+ killed this year in organised violence
+    """One word, the worst that holds: WAR = a state's armed conflict on its soil with 1,000+ battle deaths, last
+    year (UCDP/PRIO) or so far this year (UCDP's events), CONFLICT = a smaller one, VIOLENCE = no such conflict but 100+ killed this year in organised violence
     (cartels, militias, attacks on civilians), SANCTIONED = EU or US sanctions on it, TENSE = its GPR index at or above
     the 90th percentile of its own history. Fighting abroad (the US and UK over the Red Sea) is not its risk."""
-    if n.get("wh") == 2:
+    now = n.get("sb") or 0                      # this year's deaths in fighting with a state, on its soil (UCDP events)
+    if n.get("wh") == 2 or now >= 1000:
         return "WAR"
-    if n.get("wh"):
+    if n.get("wh") or now >= 25:
         return "CONFLICT"
     if (n.get("deaths") or 0) >= 100:
         return "VIOLENCE"

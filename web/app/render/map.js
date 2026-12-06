@@ -31,8 +31,16 @@ const ZONE = ["!=", ["get", "kind"], "front"];
 const LINES = { "areas-edge": ["all", ZONE, ["==", ["get", "hmc"], null], ["!=", ["get", "kind"], "contested"]],
   "areas-line": ["all", ZONE, ["any", ["!=", ["get", "hmc"], null], ["==", ["get", "kind"], "contested"]]],
   "areas-pattern": ["==", ["get", "kind"], "contested"] };
-const zoneFill = (pal = MC_HELD) => ["case", ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...pal.flatMap((c, i) => [i, c]).slice(2), pal[0]],
-  ["!=", ["get", "fc"], null], ["match", ["get", "fc"], ...FACTION.flatMap((c, i) => [i, c]).slice(2), FACTION[0]], "#000000"];
+const zoneFill = (pal = MC_HELD, fac = FACTION) => ["case", ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...pal.flatMap((c, i) => [i, c]).slice(2), pal[0]],
+  ["!=", ["get", "fc"], null], ["match", ["get", "fc"], ...fac.flatMap((c, i) => [i, c]).slice(2), fac[0]], "#000000"];
+// the factions' colours beside a picked country: one near its own colour (JNIM's orange on Burkina's) gives way to
+// the palette's farthest from it. Pure.
+export function factionsBeside(accent, near = 70) {
+  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const d = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+  const far = FACTION.reduce((x, c) => (d(c, accent) > d(x, accent) ? c : x));
+  return FACTION.map((c) => (d(c, accent) < near ? far : c));
+}
 const ZONE_FILL = zoneFill();
 const NEVER = ["==", ["literal", 1], 0];      // no feature (["==", 1, 0] reads as a legacy filter and is refused)
 // a zone's fill: solid on the dark map, see-through over the satellite imagery
@@ -537,7 +545,7 @@ function paint(m, p, view, iso) {
   const f = view === "CONTROL" ? focus(iso, p.nodes, p.ties, m.mc) : null;
   const world = view === "CONTROL" && !f, pal = world ? WORLD_MC : MC;    // no country: every one in its colour, no lines
   map.setPaintProperty("land", "fill-color", fill ? matchExpr(fill, NODATA) : f ? matchExpr(f.fill, controlColour()) : controlColour(pal));
-  map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held, ZONE_FILL] : zoneFill(pal));
+  map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held, zoneFill(MC_HELD, factionsBeside(f.accent))] : zoneFill(pal));
   map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(m.sat, f ? iso : null));
   if (map.getLayer("claim-hatch")) {
     map.setFilter("claim-hatch", f ? ["all", ZONE, ["!=", ["get", "kind"], "presence"], ["!=", ["get", "state"], iso],   // active ≠ held
