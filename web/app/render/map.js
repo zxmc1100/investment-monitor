@@ -36,12 +36,13 @@ const zoneFill = (pal = MC_HELD) => ["case", ["!=", ["get", "hmc"], null], ["mat
 const ZONE_FILL = zoneFill();
 const NEVER = ["==", ["literal", 1], 0];      // no feature (["==", 1, 0] reads as a legacy filter and is refused)
 // a zone's fill: solid on the dark map, see-through over the satellite imagery
-const ZONE_OPACITY = (sat) => ["case", ["!=", ["get", "hmc"], null], sat ? 0.35 : 1, ["==", ["get", "kind"], "presence"], sat ? 0.3 : 0.45,
-  ["!=", ["get", "fc"], null], sat ? 0.55 : 0.82, 0];      // a group ACTIVE (cases, not a front): lighter
+// a group ACTIVE (cases, not a front): lighter — less so over a picked country's own strong colour, or it vanishes
+const ZONE_OPACITY = (sat, focus = false) => ["case", ["!=", ["get", "hmc"], null], sat ? 0.35 : 1,
+  ["==", ["get", "kind"], "presence"], focus ? (sat ? 0.45 : 0.7) : sat ? 0.3 : 0.45, ["!=", ["get", "fc"], null], sat ? 0.55 : 0.82, 0];
 const mine = (cur) => ["any", ["==", ["get", "state"], cur], ["in", cur, ["to-string", ["get", "claimants"]]]];
 const lineOf = (cur) => ["any", ["==", ["get", "holder"], cur], ["==", ["get", "claimant"], cur]];   // a front: its two sides
 // with a country under the cursor: zones on its ground (or held by it) as above, the rest faint (named, not painted)
-const zoneOpacity = (sat, cur = null) => (cur ? ["case", mine(cur), ZONE_OPACITY(sat),
+const zoneOpacity = (sat, cur = null) => (cur ? ["case", mine(cur), ZONE_OPACITY(sat, true),
   ["!=", ["get", "hmc"], null], sat ? 0.35 : 1, ["!=", ["get", "fc"], null], sat ? 0.15 : 0.22, 0] : ZONE_OPACITY(sat));
 const CAMP = { WESTERN: "#2f6fb3", EASTERN: "#b3402f", BOTH: "#8a55b3", NONE: "#3a3f47" };
 // CONTROL around the cursor's country: its colour (by its map-colour index), its allies' tints (one a tie)
