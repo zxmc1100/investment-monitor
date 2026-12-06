@@ -217,7 +217,7 @@ function style(world, src) {
         "line-width": ["interpolate", ["linear"], ["get", "share"], 0, 0.8, 10, 3, 30, 6],
         "line-offset": ["interpolate", ["linear"], ["get", "share"], 0, 0.8, 10, 2, 30, 3.5] } },     // two lanes: out, in
       { id: "bases", type: "symbol", source: "bases", layout: { visibility: "none", "icon-image": ["concat", "flag-", ["get", "o2"]],
-        "icon-size": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 0.8], "icon-allow-overlap": true, "icon-ignore-placement": true } },
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 0.8], "icon-padding": 1, "icon-ignore-placement": true } },   // flags collide: fewer when far, all when near
       { id: "labels", type: "symbol", source: "labels",
         // Natural Earth's label rank: the big countries named first, a micro-state only when near (no GUERNSEY at world zoom)
         filter: ["<=", ["get", "rk"], ["step", ["zoom"], 3, 2.5, 4, 3.5, 5, 4.5, 6, 5.5, 10]], layout: { "symbol-sort-key": ["get", "rk"], "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 1, 9, 5, 13], "text-max-width": 7,
