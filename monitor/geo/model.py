@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import zlib
 from datetime import datetime, timezone
@@ -55,7 +56,8 @@ SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), 
           "plants": ("plants_map.json", {"fuels": [], "plants": []}), "ports": ("ports_map.json", {"types": [], "ports": []})}
 COAST_DEG = 0.5                         # a lane end this near a country's main piece is on its coast
 FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
-LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "lp", "hmc", "state", "fc")
+LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "lp", "lps", "hmc", "state", "fc")
+GREY_KM2 = 25                           # a grey-zone piece this large is named where it lies (Kherson's bank, each front)
 CARD = ("name", "label", "kind", "holder", "claimants", "backer", "src", "rev", "towns", "state")   # the payload's: card + TUI
 
 
@@ -87,7 +89,8 @@ def areas(p: dict) -> list[dict]:
     out += [{**f["properties"], "geometry": f["geometry"]} for f in control.presence(p.get("sievcac", {}), p.get("districts"))]
     mc = _map_colours()
     out = [{**a, "state": st, "hmc": mc[st] if st and a.get("kind") == "held" else None,
-            "label": label(a.get("name") or a.get("holder") or ""), "lp": label_point(a["geometry"])}
+            "label": label(a.get("name") or a.get("holder") or ""), "lp": label_point(a["geometry"]),
+            "lps": label_points(a["geometry"], GREY_KM2) if a.get("src") == "deepstate" and a.get("kind") == "contested" else None}
            for a in out for st in [a.get("state") or (a.get("holder") if a.get("holder") in mc else None)]]
     return faction_colours(out)
 
@@ -149,6 +152,13 @@ def label_point(geometry: dict) -> list | None:
     big = max(shapely.get_parts(g), key=lambda x: x.area)
     p = big.representative_point()
     return [round(p.x, 2), round(p.y, 2)]
+
+
+def label_points(geometry: dict, km2: float) -> list:
+    """A name for each piece of at least `km2` (a grey zone along several fronts is named on each)."""
+    g = shape(geometry)
+    return [[round(p.x, 2), round(p.y, 2)] for q in shapely.get_parts(g)
+            if q.area * 111 ** 2 * math.cos(math.radians(q.centroid.y)) >= km2 for p in [q.representative_point()]]
 
 
 def label(name: str) -> str:

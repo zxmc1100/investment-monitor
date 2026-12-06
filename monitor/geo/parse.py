@@ -61,8 +61,9 @@ def deepstate(raw: bytes) -> dict:
         if geom is None:
             continue
         name = str(p.get("name") or "").split("///")
-        areas.append({"kind": kind, "holder": "RUS" if kind == "held" else None, "claimant": "UKR",
-                      "name": (name[1] if len(name) > 1 else name[0]).strip() or "Occupied", "geometry": geom})
+        name = (name[1] if len(name) > 1 else name[0]).strip() or "Occupied"
+        areas.append({"kind": kind, "holder": "RUS" if kind == "held" else None, "claimant": "UKR",   # its "unknown
+                      "name": "Grey zone" if kind == "contested" else name, "geometry": geom})          # status": no one's
     by: dict[tuple, list] = {}                  # its pieces of one status (26 "Occupied" ones) as one area
     for a in areas:
         by.setdefault((a["kind"], a["name"]), []).append(a)

@@ -5,6 +5,7 @@ import json
 import zipfile
 
 import pytest
+import shapely
 from shapely.geometry import mapping, shape
 
 from monitor.geo import blocs, model, parse, sources, world
@@ -129,7 +130,7 @@ def test_deepstate_keeps_occupied_and_contested_only():
              (("Окуповано /// Occupied /// x", "#a52714", sq), ("Статус невідомий /// Unknown status /// x", "#bcaaa4", sq),
               ("Окупована Карелія /// Temporarily occupied Karelia", "#ff5252", sq), ("Окуповано /// Occupied /// y", "#a52714", far))]
     out = parse.deepstate(json.dumps({"id": 1796507524, "map": {"features": feats}}).encode())
-    assert [(a["kind"], a["holder"]) for a in out["areas"]] == [("held", "RUS"), ("contested", None)]   # Occupied: one area
+    assert [(a["kind"], a["holder"], a["name"]) for a in out["areas"]] == [("held", "RUS", "Occupied"), ("contested", None, "Grey zone")]
     occ = out["areas"][0]["geometry"]
     assert out["asof"] == "2026-12-05" and occ["type"] == "MultiPolygon" and len(occ["coordinates"][0][0][0]) == 2
 
@@ -671,3 +672,9 @@ def test_ports_busiest_first_with_their_main_kind_of_ship():
     assert [x[3] for x in d["ports"]] == ["Big", "Small"] and d["types"][d["ports"][1][5]] == "TANKER"
     assert d["ports"][0][5:] == [0, 61.2, 0, "Machinery"]
     assert model.network({"ports": d})["NLD"]["ports"] == [["Big", 900], ["Small", 10]]
+
+
+def test_a_grey_zone_is_named_on_each_piece_big_enough():
+    from shapely.geometry import box
+    g = mapping(shapely.union_all([box(32.6, 46.6, 33.0, 46.7), box(37, 48, 37.3, 48.2), box(36, 49, 36.01, 49.01)]))
+    assert len(model.label_points(g, model.GREY_KM2)) == 2                  # the ~1 km² sliver: no name of its own

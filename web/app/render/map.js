@@ -207,7 +207,8 @@ function style(world, src) {
         paint: { "text-color": "#9aa0a6", "text-halo-color": "#06080b", "text-halo-width": 1 } },
       // above the towns: a zone's name wins a collision with a town's
       { id: "areas-label", type: "symbol", source: "area-labels", minzoom: 2.5,   // a state's ground: named only when the place has a name of its own
-        filter: ["all", ["!=", ["get", "kind"], "contested"], ["any", ["==", ["get", "hmc"], null], ["!=", ["get", "src"], "wikipedia"]]],
+        filter: ["all", ["any", ["!=", ["get", "kind"], "contested"], ["==", ["get", "src"], "deepstate"]],   // a grey zone: named
+          ["any", ["==", ["get", "hmc"], null], ["!=", ["get", "src"], "wikipedia"]]],
         layout: { "text-field": ["coalesce", ["get", "label"], ["get", "name"]], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 2.5, 9, 7, 12],
           "text-transform": "uppercase", "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 4 },
         paint: { "text-color": "#ffe3d9", "text-halo-color": "#06080b", "text-halo-width": 1.3 } },
@@ -636,7 +637,8 @@ async function apply(m, p, ui) {
     m.map.getSource("fronts")?.setData({ type: "FeatureCollection", features: fc.features.filter((f) => f.properties.kind === "front")
       .map((f) => ({ ...f, properties: { ...f.properties, war: !!m.p.nodes?.[f.properties.claimant]?.war } })) });
     m.map.getSource("area-labels")?.setData({ type: "FeatureCollection", features: fc.features.filter((f) => f.properties.lp)
-      .map((f) => ({ type: "Feature", properties: f.properties, geometry: { type: "Point", coordinates: f.properties.lp } })) });
+      .flatMap((f) => (f.properties.lps?.length ? f.properties.lps : [f.properties.lp])      // a grey zone: on each piece
+        .map((c) => ({ type: "Feature", properties: f.properties, geometry: { type: "Point", coordinates: c } }))) });
   });
   if (view === "CONTROL" || view === "WAR") loadOnce(m, "bases", p.bases_url, (b) => m.map.getSource("bases")?.setData(pts(b.bases ?? [], (r) => r)));
   loadOnce(m, "cells", p.cells_url, (c) => m.map.getSource("cells")?.setData(pts(c.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: c.names?.[r[4]] ?? "" }))));
