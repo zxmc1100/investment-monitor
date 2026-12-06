@@ -92,7 +92,8 @@ function paginate(body, t, st, p, ui) {
   trs.forEach((tr) => { tr.hidden = false; });
   const h = (el) => el?.getBoundingClientRect().height ?? 0;  // fractional: a 15.17px row is not 15 (offsetHeight)
   const room = body.getBoundingClientRect().height - h(t.tHead) - h(t.tFoot) - h(body.querySelector(".more"));
-  const { per, pages, page } = pageOf(trs.length, Math.floor((room + 0.01) / (h(trs[0]) || 1)),
+  // a twentieth of a row's slack: 44 rows of 15.17 px measured 43.99 and a whole row stood empty (GEO's COUNTRIES)
+  const { per, pages, page } = pageOf(trs.length, Math.floor(room / (h(trs[0]) || 1) + 0.05),
     trs.findIndex((tr) => tr.classList.contains("cur")));
   st.per = per;
   trs.forEach((tr, i) => { tr.hidden = Math.floor(i / per) !== page; });
