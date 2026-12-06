@@ -740,11 +740,12 @@ def map_lines(p: dict, w: int, ui) -> list:
     nodes = p.get("nodes") or {}
     out = [line(seg(f" {view}", AMBER, bold=True), seg("  · the browser draws this map; here, what paints it", DIM))]
     if view == "CONTROL":
-        for f in (p.get("areas") or {}).get("features", []):
-            a = f["properties"]
-            who = ("contested" if a.get("kind") == "contested" else f"held by {a.get('holder') or 'self-rule'}"
+        for a in p.get("areas") or []:
+            who = (a.get("holder") or "contested" if a.get("kind") == "contested" else f"held by {a.get('holder') or 'self-rule'}"
                    + (f", backed by {a['backer']}" if a.get("backer") else ""))
-            out.append(line(seg(" " + clip(f"{a['name']:<26} {who} · claimed by {', '.join(a.get('claimants') or []) or '—'}", w - 1), TEXT)))
+            src = " · ".join(str(x) for x in (a.get("src"), a.get("rev"), a.get("towns") and f"{a['towns']} towns") if x)
+            out.append(line(seg(" " + clip(f"{', '.join(a.get('claimants') or []) or '—':<4} {who}", w - 30), TEXT),
+                            seg("  " + clip(src, 28), DIM)))
         return out
     if view == "SHIPPING":
         for c in sorted(p.get("chokepoints") or [], key=lambda c: -(c.get("day7") or 0)):

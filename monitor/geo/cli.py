@@ -29,6 +29,7 @@ def main(argv: list[str]) -> int:
         return 2
     part = model.gather(force="--force" in argv)
     for a in part["audit"]:
-        issue = a["error"] or (f"unmatched: {', '.join(a['unmatched'])}" if a["unmatched"] else "")
+        more = f" +{len(a['unmatched']) - 6} more" if len(a["unmatched"]) > 6 else ""
+        issue = a["error"] or (f"unmatched: {', '.join(a['unmatched'][:6])}{more}" if a["unmatched"] else "")
         print(f"{a['title']:<30} {a['state']:<8} data to {a['asof'] or '—':<11} {a['records']:>7} records  {issue}")
     return 0 if all(a["state"] in ("OK", "STALE") for a in part["audit"]) else 1

@@ -169,7 +169,10 @@ def test_the_screen_draws_offline_with_every_source_missing(tmp_path):
     assert len(text) < 300_000
     m = pay["panels"][0]
     assert m["type"] == "map" and "EXPOSURE" not in m["picks"] and len(m["nodes"]) == len(world.countries())
-    assert m["areas"]["features"] and all(f["properties"]["src"] == "naturalearth" for f in m["areas"]["features"])
+    assert m["areas"] and all(a["src"] == "naturalearth" and "geometry" not in a for a in m["areas"])
+    assert m["areas_url"].startswith("api/geo/areas?v=")                     # the shapes: a file beside the sources
+    shapes = json.loads((sources.GEO_DIR / model.AREAS_FILE).read_text(encoding="utf-8"))["features"]
+    assert len(shapes) == len(m["areas"]) and shapes[0]["geometry"]["coordinates"]
     side = pay["panels"][-1]["views"]["SOURCES"]
     assert {r["state"] for r in side["rows"]} == {"MISSING"} and "NOT CURRENT" in pay["context"]["text"]
 

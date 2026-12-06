@@ -119,6 +119,30 @@ def _fred() -> bytes:
     return json.dumps(out).encode()
 
 
+def _wiki_control() -> bytes:
+    """The conflict map modules monitor.geo.control reads ({title: {text, rev}}), one at a time as Wikipedia asks;
+    a module that does not answer keeps its last good text."""
+    from monitor.geo import control
+    wiki = "https://en.wikipedia.org/w/"
+    q = {"action": "query", "prop": "revisions", "rvprop": "timestamp", "format": "json", "formatversion": "2",
+         "titles": "|".join(f"Module:{t}" for t in control.MODULES)}
+    revs = {p["title"].removeprefix("Module:"): p["revisions"][0]["timestamp"]
+            for p in json.loads(_get(wiki + "api.php?" + urlencode(q)))["query"]["pages"] if p.get("revisions")}
+    old = json.loads(path("wiki_control").read_text(encoding="utf-8")) if path("wiki_control").is_file() else {}
+    out = {}
+    for t in control.MODULES:
+        try:
+            out[t] = {"text": _get(wiki + "index.php?" + urlencode({"title": f"Module:{t}", "action": "raw"})).decode("utf-8"),
+                      "rev": revs.get(t)}
+            time.sleep(1)
+        except OSError:
+            if t in old:
+                out[t] = old[t]
+    if not out:
+        raise OSError("Wikipedia answered no conflict map")
+    return json.dumps(out).encode()
+
+
 @dataclass(frozen=True)
 class Source:
     id: str
@@ -154,6 +178,9 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("transits", "IMF PortWatch daily transits", "ships through each chokepoint, day by day",
            "https://portwatch.imf.org", "IMF PortWatch (UN Global Platform AIS), free with attribution", 24, "json",
            _portwatch_daily),
+    Source("wiki_control", "Wikipedia conflict maps", "who holds each town in ten wars (zones drawn here from them)",
+           "https://en.wikipedia.org", "CC BY-SA 4.0 (Wikipedia contributors)", 24,
+           "json", _wiki_control),
     Source("fred", "FRED", "rates, spreads, dollar, oil, gas, copper, stress and policy uncertainty",
            "https://fred.stlouisfed.org", "public data (Federal Reserve Bank of St. Louis and its sources)", 12,
            "json", _fred),

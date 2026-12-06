@@ -21,3 +21,11 @@ test("WAR ramps deaths on a log scale; no deaths is NO DATA", () => {
 test("CONTROL keeps the political colours (no fill map)", () => {
   assert.equal(viewPaint("CONTROL", nodes).fill, null);
 });
+
+test("a country's box spans all its shapes", async () => {
+  const { boxes } = await import("../../web/app/render/map.js");
+  const world = { features: [
+    { properties: { iso: "AAA" }, geometry: { type: "Polygon", coordinates: [[[1, 2], [3, 2], [3, 4], [1, 2]]] } },
+    { properties: { iso: "AAA" }, geometry: { type: "MultiPolygon", coordinates: [[[[-5, 0], [-4, 0], [-4, 1], [-5, 0]]]] } }] };
+  assert.deepEqual(boxes(world).AAA, [-5, 0, 3, 4]);
+});

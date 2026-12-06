@@ -114,12 +114,6 @@ def _nodes(d: dict, q: dict) -> dict:
     return out
 
 
-def _areas(d: dict) -> dict:
-    return {"type": "FeatureCollection", "features": [
-        {"type": "Feature", "properties": {k: a.get(k) for k in ("name", "kind", "holder", "claimants", "backer", "src")},
-         "geometry": a["geometry"]} for a in d["areas"]]}
-
-
 def _cells(d: dict) -> tuple[list, list]:
     names, idx, out = [], {}, []
     for c in d["events"].get("cells", []):
@@ -130,6 +124,11 @@ def _cells(d: dict) -> tuple[list, list]:
     return out, names
 
 
+def _lean(row: dict, *drop: str) -> dict:
+    """Without empty fields (and `drop`): the map reads a missing key as no data."""
+    return {k: v for k, v in row.items() if k not in drop and v not in (None, [], "")}
+
+
 def _map(d: dict, q: dict, nodes: dict) -> dict:
     cells, cell_names = _cells(d)
     chokes = [{k: c[k] for k in ("id", "name", "lon", "lat", "chg", "day7", "tanker_share")}
@@ -137,7 +136,9 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
     picks = [v for v in VIEWS if v != "EXPOSURE" or q.get("exposure")]
     ev = d["events"]
     return {"id": "map", "n": 1, "title": "WORLD · {key}", "type": "map", "span": 8, "vis": PRIV, "follows": "countries",
-            "picks": picks, "pick": "CONTROL", "world": "app/geo/world.json", "nodes": nodes, "areas": _areas(d),
+            "picks": picks, "pick": "CONTROL", "world": "app/geo/world.json",
+            "nodes": {iso: _lean(n, "measures") for iso, n in nodes.items()},
+            "areas": [_lean({**a, "name": None} if a.get("name") == a.get("holder") else a) for a in d["areas"]], "areas_url": f"api/geo/areas?v={d.get('areas_v', '')}",
             "cells": cells, "cell_names": cell_names, "chokepoints": chokes,
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
             "blocs": {b: [name, kind, len(m)] for b, (name, kind, m, _, _) in blocs.BLOCS.items()},

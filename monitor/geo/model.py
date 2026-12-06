@@ -7,9 +7,12 @@ screen's daily part; `audit` says per source what came in, how fresh it is and w
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import datetime, timezone
 
-from monitor.geo import blocs, parse, sources, world
+from monitor.data.files import write_text_atomic
+from monitor.geo import blocs, control, parse, sources, world
 
 # The parsers each source feeds (a parse error is recorded like a fetch error: the rest still draws)
 STEPS = {
@@ -20,7 +23,10 @@ STEPS = {
     "gpr": lambda raw: parse.gpr(raw),
     "gpr_daily": lambda raw: parse.gpr_daily(raw),
     "fred": lambda raw: parse.fred(raw, sources.FRED),
+    "wiki_control": lambda raw: control.parse(raw),
 }
+AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
+LIGHT = ("name", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "color")
 
 
 def _parsed(raw: dict[str, bytes | None]) -> tuple[dict, dict]:
@@ -46,7 +52,20 @@ def areas(p: dict) -> list[dict]:
     live = p.get("deepstate", {}).get("areas", [])
     out = [{**a, "claimants": [a["claimant"]], "backer": None, "src": "deepstate"} for a in live]
     out += [a for a in world.disputed() if not (live and a.get("superseded_by") == "deepstate")]
+    for title, mod in p.get("wiki_control", {}).items():
+        out += [{**f["properties"], "geometry": f["geometry"]} for f in control.zones(title, mod)]
     return out
+
+
+def write_areas(found: list[dict]) -> str:
+    """The areas' shapes to local/geo/areas.geojson (when changed); their version for the map's URL."""
+    text = json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {k: a.get(k) for k in LIGHT}, "geometry": a["geometry"]} for a in found]},
+        separators=(",", ":"), ensure_ascii=False)
+    f = sources.GEO_DIR / AREAS_FILE
+    if not f.is_file() or f.read_text(encoding="utf-8") != text:
+        write_text_atomic(f, text)
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
 
 
 def network(p: dict) -> dict[str, dict]:
@@ -95,7 +114,8 @@ def audit(p: dict, errors: dict) -> list[dict]:
             "gpr": (p.get("gpr", {}).get("WORLD") or {}).get("month"),
             "gpr_daily": (p.get("gpr_daily", {}).get("x") or [None])[-1],
             "transits": p.get("chokepoints", {}).get("last"),
-            "fred": max((s["day"] for s in p.get("fred", {}).values()), default=None)}
+            "fred": max((s["day"] for s in p.get("fred", {}).values()), default=None),
+            "wiki_control": min((m["rev"][:10] for m in p.get("wiki_control", {}).values() if m.get("rev")), default=None)}
     count = {"deepstate": len(p.get("deepstate", {}).get("areas", [])),
              "ucdp_events": sum(c["events"] for c in p.get("ucdp_events", {}).get("countries", {}).values()),
              "ucdp_acd": len(p.get("ucdp_acd", {}).get("conflicts", [])),
@@ -103,12 +123,19 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "gpr": len(p.get("gpr", {})), "gpr_daily": len(p.get("gpr_daily", {}).get("x", [])),
              "chokepoints": len(p.get("chokepoints", {}).get("chokepoints", [])),
              "transits": sum(len(c["weekly"]) for c in p.get("chokepoints", {}).get("chokepoints", [])),
-             "fred": len(p.get("fred", {}))}
+             "fred": len(p.get("fred", {})),
+             "wiki_control": sum(len(m["marks"]) for m in p.get("wiki_control", {}).values())}
     out = []
     for sid, s in sources.SOURCES.items():
         rec = m.get(sid, {})
         err = errors.get(sid) or (rec.get("error") if rec.get("error_at", "") > rec.get("fetched", "") else None)
         unmatched = p.get(sid, {}).get("unmatched", []) if isinstance(p.get(sid), dict) else []
+        if sid == "wiki_control":               # per module: the mark files its legend does not name
+            tally: dict[str, int] = {}
+            for m in p.get(sid, {}).values():
+                for f, n in m["unmatched"].items():
+                    tally[f] = tally.get(f, 0) + n
+            unmatched = [f"{f} ×{n}" for f, n in sorted(tally.items(), key=lambda x: -x[1])]
         state = "MISSING" if not count.get(sid) else "STALE" if err else "OK"   # STALE: the last good file
         out.append({"id": sid, "title": s.title, "what": s.what, "url": s.url, "licence": s.licence,
                     "state": state, "fetched": rec.get("fetched"), "asof": asof.get(sid),
@@ -120,8 +147,9 @@ def gather(*, force: bool = False) -> dict:
     """The GEO screen's daily part (picklable)."""
     raw = sources.fetch_all(force=force)
     p, errors = _parsed(raw)
+    found = areas(p)
     return {"asof": datetime.now(timezone.utc).isoformat(timespec="seconds"), "nodes": network(p), "edges": edges(p),
-            "areas": areas(p), "acd": p.get("ucdp_acd", {}), "events": p.get("ucdp_events", {}),
+            "areas": [{k: a.get(k) for k in LIGHT} for a in found], "areas_v": write_areas(found), "acd": p.get("ucdp_acd", {}), "events": p.get("ucdp_events", {}),
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
             "audit": audit(p, errors)}

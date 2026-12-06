@@ -319,6 +319,15 @@ def create_app(engine: Engine | None = None, *, web_dir: Path = config.WEB_DIR,
     def lookup_route(q: str = ""):
         return lookup.search(q)
 
+    @app.get("/api/geo/areas")
+    def geo_areas():
+        """GEO's area shapes (public geography, written by the screen's daily part): too big for its payload."""
+        from monitor.geo import model, sources as geo_sources
+        f = geo_sources.GEO_DIR / model.AREAS_FILE
+        if not f.is_file():
+            return JSONResponse({"type": "FeatureCollection", "features": []})
+        return FileResponse(f, media_type="application/json", headers={"Cache-Control": "no-cache"})
+
     @app.get("/api/watchlist")
     def get_watchlist():
         return watchlist.load(engine.ctx.watchlist)

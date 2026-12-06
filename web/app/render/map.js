@@ -82,20 +82,20 @@ function sourcesOf(p) {
   const chokes = pts((p.chokepoints ?? []).map((c) => [c.lon, c.lat, c]), (r) => ({ ...r[2], chg: r[2].chg ?? 0 }));
   const edges = { type: "FeatureCollection", features: (p.edges ?? []).flatMap(([a, b, kind]) => (nodes[a] && nodes[b]
     ? [{ type: "Feature", properties: { kind, a, b }, geometry: { type: "LineString", coordinates: [[nodes[a].lon, nodes[a].lat], [nodes[b].lon, nodes[b].lat]] } }] : [])) };
-  return { labels, cells, chokes, edges, areas: p.areas ?? { type: "FeatureCollection", features: [] } };
+  return { labels, cells, chokes, edges };      // the areas' shapes come from p.areas_url (too big for the payload)
 }
 
 function style(world, src) {
   const geo = (data) => ({ type: "geojson", data });
   return {
     version: 8, glyphs: GLYPHS,
-    sources: { world: geo(world), areas: geo(src.areas), cells: geo(src.cells), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
+    sources: { world: geo(world), areas: geo({ type: "FeatureCollection", features: [] }), cells: geo(src.cells), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
     layers: [
       { id: "bg", type: "background", paint: { "background-color": "#06080b" } },
       { id: "land", type: "fill", source: "world", paint: { "fill-color": controlColour(), "fill-opacity": 0.92, "fill-color-transition": { duration: 400 } } },
       { id: "land-hover", type: "fill", source: "world", paint: { "fill-color": "#ffffff", "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.12, 0] } },
       { id: "borders", type: "line", source: "world", paint: { "line-color": "#06080b", "line-width": 0.7 } },
-      { id: "areas-fill", type: "fill", source: "areas", paint: { "fill-color": "#c0392b", "fill-opacity": 0.55 } },
+      { id: "areas-fill", type: "fill", source: "areas", paint: { "fill-color": ["coalesce", ["get", "color"], "#c0392b"], "fill-opacity": 0.55 } },
       { id: "areas-line", type: "line", source: "areas", paint: { "line-color": "#ffd2c8", "line-width": 0.8, "line-dasharray": [2, 1.5], "line-opacity": 0.8 } },
       { id: "edges", type: "line", source: "edges", filter: ["==", ["get", "a"], ""], layout: { visibility: "none" }, paint: {
         "line-color": ["match", ["get", "kind"], "war", "#ff3d3d", "#ffb000"], "line-width": 1.2, "line-opacity": 0.7,
@@ -154,7 +154,23 @@ function select(m, p, iso, fly) {
   const n = iso ? p.nodes?.[iso] : null;
   m.card.innerHTML = cardHtml(iso, n, p.acd_year);
   m.card.hidden = !n;
-  if (n && fly) m.map.flyTo({ center: [n.lon, n.lat], zoom: Math.max(m.map.getZoom(), 3), speed: 1.2, curve: 1.6, essential: true });
+  if (!n || !fly) return;
+  const box = m.boxes?.[iso];                  // the whole country in view, clear of the card; across the antimeridian: its label point
+  if (box && box[2] - box[0] < 180) {
+    m.map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: { top: 50, bottom: 50, left: m.card.offsetWidth + 40, right: 70 }, maxZoom: 6.5, duration: 1600, essential: true });
+  } else m.map.flyTo({ center: [n.lon, n.lat], zoom: 2.4, speed: 1.2, curve: 1.6, essential: true });
+}
+
+// iso → [west, south, east, north] of its shapes. Pure.
+export function boxes(world) {
+  const out = {};
+  for (const f of world?.features ?? []) {
+    const g = f.geometry, polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+    const b = out[f.properties.iso] ?? [180, 90, -180, -90];
+    for (const ring of polys.flat()) for (const [x, y] of ring) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); }
+    out[f.properties.iso] = b;
+  }
+  return out;
 }
 
 async function create(p, ui) {
@@ -165,8 +181,9 @@ async function create(p, ui) {
   WORLD ??= fetch("app/geo/world.json").then((r) => r.json());
   const el = document.createElement("div");
   el.className = "geomap";
-  el.innerHTML = `<div class="mapbox"></div><div class="legend"></div><div class="card" hidden></div>`;
-  const m = { el, card: el.querySelector(".card"), legend: el.querySelector(".legend"), p, sel: null, pick: null, hover: null };
+  el.innerHTML = `<div class="mapbox"></div><div class="legend"></div><div class="card" hidden></div><div class="tip" hidden></div>`;
+  const m = { el, card: el.querySelector(".card"), legend: el.querySelector(".legend"), tip: el.querySelector(".tip"), p, sel: null, pick: null, hover: null, areas: null };
+  m.boxes = boxes(await WORLD);
   m.map = new ML.Map({ container: el.querySelector(".mapbox"), style: style(await WORLD, sourcesOf(p)), center: [20, 25], zoom: 1.3,
     attributionControl: false, renderWorldCopies: false, dragRotate: false, maxPitch: 0 });
   m.map.addControl(new ML.NavigationControl({ showCompass: false }), "top-right");
@@ -191,6 +208,18 @@ async function create(p, ui) {
     m.hover = null;
     m.map.getCanvas().style.cursor = "";
   });
+  m.map.on("mousemove", "areas-fill", (e) => {   // who holds it, by which source, as of when
+    const a = e.features?.[0]?.properties;
+    if (!a) return;
+    const claim = (() => { try { return JSON.parse(a.claimants ?? "[]").join(" "); } catch { return ""; } })();
+    m.tip.innerHTML = `<b>${esc(a.holder || (a.kind === "contested" ? "CONTESTED" : "SELF-RULED"))}</b>`
+      + `<span>${esc([a.kind?.toUpperCase(), claim && `IN / CLAIMED BY ${claim}`].filter(Boolean).join(" · "))}</span>`
+      + `<small>${esc([AREA_SRC[a.src] ?? a.src, a.rev, a.towns ? `${a.towns} TOWNS` : ""].filter(Boolean).join(" · "))}</small>`;
+    m.tip.style.left = `${e.point.x + 14}px`;
+    m.tip.style.top = `${e.point.y + 14}px`;
+    m.tip.hidden = false;
+  });
+  m.map.on("mouseleave", "areas-fill", () => { m.tip.hidden = true; });
   m.map.on("click", "land", (e) => {
     const iso = e.features?.[0]?.properties?.iso;
     if (iso && m.p.nodes?.[iso] && m.ui) m.ui.setCursor(m.p.follows, iso);
@@ -200,6 +229,14 @@ async function create(p, ui) {
 }
 
 const CREATING = new Map();                  // panel id → the newest call while its map loads: { holder, p, ui }
+const AREA_SRC = { deepstate: "DEEPSTATEMAP", naturalearth: "NATURAL EARTH", wikipedia: "WIKIPEDIA CONFLICT MAP (TOWNS → ZONE DRAWN HERE)" };
+
+function loadAreas(m, url) {                 // fetched once per version; a failure keeps what is drawn
+  if (!url || m.areas === url) return;
+  m.areas = url;
+  fetch(url).then((r) => (r.ok ? r.json() : null)).then((fc) => { if (fc && m.areas === url) m.map.getSource("areas")?.setData(fc); })
+    .catch(() => { if (m.areas === url) m.areas = null; });
+}
 
 async function apply(m, p, ui) {
   m.ui = ui;
@@ -211,6 +248,7 @@ async function apply(m, p, ui) {
     m.p = p;
     m.pick = null;
   }
+  loadAreas(m, p.areas_url);
   if (m.pick !== view) { paint(m, p, view); m.pick = view; }
   if (m.sel !== iso) { select(m, p, iso, true); m.sel = iso; }
 }
