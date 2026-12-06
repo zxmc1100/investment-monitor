@@ -427,7 +427,7 @@ export function cardHtml(iso, n, view, p = {}) {
 }
 
 function legendHtml(view, legend) {
-  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER)", "#8e6c3a73"], ["CONTESTED", "hatch"], ["FLAG: WHOSE BASE", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
+  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER)", "#8e6c3a73"], ["CONTESTED · GREY ZONE", "hatch"], ["FLAG: WHOSE BASE", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
     ENERGY: [["COAL", FUEL.Coal], ["GAS", FUEL.Gas], ["OIL", FUEL.Oil], ["NUCLEAR", FUEL.Nuclear], ["HYDRO", FUEL.Hydro], ["WIND · SOLAR", FUEL.Wind]] }[view] ?? [];
   return [...legend, ...extra].map(([k, c]) => `<span><i class="${c.startsWith("#") || c.startsWith("rgb") ? "" : `pat ${c}`}" style="${c.startsWith("#") || c.startsWith("rgb") ? `background:${c}` : ""}"></i>${esc(k)}</span>`).join("");
 }
