@@ -33,7 +33,9 @@ HELP = [
     {"h": "COUNTRIES", "vis": PRIV, "body": "RISK = the worst that holds: WAR (a state's armed conflict on its soil, "
      "1,000+ battle deaths last year or so far this year, UCDP) · CONFLICT (a smaller one) · VIOLENCE (no such conflict, but 100+ killed this "
      "year: cartels, militias, attacks on civilians) · SANCTIONED (EU or US sanctions on it) · TENSE (its geopolitical "
-     "risk index in the top 10 % of its own history). KILLED YTD = UCDP's count this year. YOU HOLD = your money there. "
+     "risk index in the top 10 % of its own history). KILLED YTD = UCDP's count this year of deaths ON ITS SOIL, whoever died: Russian soldiers killed in "
+     "Ukraine count in Ukraine, Russia's own figure is the fighting inside Russia. UCDP counts deaths it can confirm "
+     "(best estimate): far below other estimates for big wars. YOU HOLD = your money there. "
      "STOCKS = broker names listed there (Enter lists them). Sanctions, tariffs, blocs and trade are on the map's card."},
     {"h": "MAP", "vis": PRIV, "body": "Drag to pan, wheel or pinch to zoom, G toggles the globe. Hover a country for "
      "its card, click it to move the COUNTRIES cursor there (and the cursor flies the map). The title's chips pick "
