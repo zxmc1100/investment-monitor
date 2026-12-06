@@ -7,6 +7,7 @@ import ast
 import csv
 import io
 import json
+import math
 import re
 import zipfile
 from datetime import datetime, timezone
@@ -681,3 +682,44 @@ def _num(v) -> float | None:
         return float(v)
     except (TypeError, ValueError):
         return None
+
+
+SEA_SKIP = {"northwest"}               # the Arctic passages: ice most of the year (SeaRoute leaves them out by default)
+PASSAGES = {"babalmandab": "BAB-EL-MANDEB", "bering": "BERING STRAIT", "bosporus": "BOSPORUS", "chili": "CAPE HORN",
+            "dardanelles": "DARDANELLES", "don-volga": "VOLGA-DON CANAL", "gibraltar": "GIBRALTAR", "malacca": "MALACCA",
+            "ormuz": "HORMUZ", "panama": "PANAMA CANAL", "south_africa": "CAPE OF GOOD HOPE", "suez": "SUEZ CANAL",
+            "sunda": "SUNDA STRAIT"}
+
+
+def km(a, b) -> float:
+    """Great-circle km between two [lon, lat]."""
+    r = math.pi / 180
+    h = math.sin((b[1] - a[1]) * r / 2) ** 2 + math.cos(a[1] * r) * math.cos(b[1] * r) * math.sin((b[0] - a[0]) * r / 2) ** 2
+    return 12742 * math.asin(min(1.0, math.sqrt(h)))
+
+
+def sea(raw: bytes) -> dict:
+    """SeaRoute's lanes as a graph: nodes [[lon, lat]] (the lanes' ends, one across the antimeridian), edges
+    [[a, b, km, passage index or -1, [[lon, lat] …] from a to b, simplified]] and the passages' names. Pure."""
+    nodes, at, edges, names = [], {}, [], []
+
+    def node(c) -> int:
+        k = (round((c[0] + 180) % 360 - 180, 3), round(c[1], 3))
+        if k not in at:
+            at[k] = len(nodes)
+            nodes.append(list(k))
+        return at[k]
+
+    for f in json.loads(raw)["features"]:
+        g, ps = f["geometry"], (f.get("properties") or {}).get("passage")
+        if ps in SEA_SKIP:
+            continue
+        for line in g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]:
+            a, b = node(line[0]), node(line[-1])
+            if a == b:
+                continue
+            if ps and ps not in names:
+                names.append(ps)
+            edges.append([a, b, round(sum(km(p, q) for p, q in zip(line, line[1:]))), names.index(ps) if ps else -1,
+                          shapely.get_coordinates(shapely.simplify(shapely.linestrings(line), 0.05)).round(2).tolist()])
+    return {"nodes": nodes, "edges": edges, "passages": [PASSAGES.get(n, n.upper()) for n in names]}

@@ -196,7 +196,8 @@ function style(world, src) {
         paint: { "text-color": "#ffe3d9", "text-halo-color": "#06080b", "text-halo-width": 1.3 } },
       { id: "trade-lines", type: "line", source: "trade-lines", layout: { visibility: "none", "line-cap": "round" }, paint: {
         "line-color": ["match", ["get", "dir"], "x", "#ffb000", "#4fc3f7"], "line-opacity": 0.75,
-        "line-width": ["interpolate", ["linear"], ["get", "share"], 0, 0.8, 10, 3, 30, 6] } },
+        "line-width": ["interpolate", ["linear"], ["get", "share"], 0, 0.8, 10, 3, 30, 6],
+        "line-offset": ["interpolate", ["linear"], ["get", "share"], 0, 0.8, 10, 2, 30, 3.5] } },     // two lanes: out, in
       { id: "bases", type: "symbol", source: "bases", layout: { visibility: "none", "icon-image": ["concat", "flag-", ["get", "o2"]],
         "icon-size": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 0.8], "icon-allow-overlap": true, "icon-ignore-placement": true } },
       { id: "labels", type: "symbol", source: "labels",
@@ -230,15 +231,94 @@ function arc(a, b, n = 32) {
   return out;
 }
 
-// TRADE's lines: from `cur` to its top markets (exports) and suppliers (imports), each a share of its goods trade.
-// Pure: GeoJSON lines {dir: "x" | "m", partner, share}.
-export function tradeLines(cur, nodes, trade, top = 10) {
+const km = (a, b) => {
+  const r = Math.PI / 180, h = Math.sin((b[1] - a[1]) * r / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin((b[0] - a[0]) * r / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+};
+const LAND = 2;      // a km overland weighs two at sea: a country ships from the coast near it (not Alaska for Kansas)
+const DETOUR = 4;    // a sea way over 4× the straight distance goes overland (Germany–Italy; Germany–China, ~2.7×, by sea)
+
+// every lane end's shortest way from `cur`'s coast (Dijkstra on the served lanes, a binary heap). Pure.
+export function seaTree(net, cur, here) {
+  const n = net.nodes.length, dist = new Float64Array(n).fill(Infinity), via = new Int32Array(n).fill(-1), h = [];
+  if (!net.out) {
+    net.out = Array.from({ length: n }, () => []);
+    net.edges.forEach(([a, b], e) => { net.out[a].push(e); net.out[b].push(e); });
+  }
+  const push = (d, v) => {
+    h.push([d, v]);
+    for (let i = h.length - 1, q; i > 0 && h[q = (i - 1) >> 1][0] > h[i][0]; i = q) [h[q], h[i]] = [h[i], h[q]];
+  };
+  const pop = () => {
+    const top = h[0], last = h.pop();
+    if (h.length) {
+      h[0] = last;
+      for (let i = 0; ;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < h.length && h[l][0] < h[m][0]) m = l;
+        if (r < h.length && h[r][0] < h[m][0]) m = r;
+        if (m === i) break;
+        [h[m], h[i]] = [h[i], h[m]];
+        i = m;
+      }
+    }
+    return top;
+  };
+  for (const v of net.coast?.[cur] ?? []) {
+    const d = LAND * km(here, net.nodes[v]);
+    if (d < dist[v]) { dist[v] = d; push(d, v); }
+  }
+  while (h.length) {
+    const [d, v] = pop();
+    if (d > dist[v]) continue;
+    for (const e of net.out[v]) {
+      const [a, b, k] = net.edges[e], w = a === v ? b : a;
+      if (d + k < dist[w]) { dist[w] = d + k; via[w] = e; push(d + k, w); }
+    }
+  }
+  return { dist, via };
+}
+
+// the sea way from the tree's country to `there` (a partner's point): its coast end nearest all told, the lanes back
+// from it; [coordinates, passages] or null. Pure.
+function seaWay(net, tree, partner, here, there) {
+  let best = -1, bd = Infinity;
+  for (const v of net.coast?.[partner] ?? []) {
+    const d = tree.dist[v] + LAND * km(net.nodes[v], there);
+    if (d < bd) { bd = d; best = v; }
+  }
+  if (best < 0 || bd > DETOUR * km(here, there)) return null;
+  const legs = [], via = [];
+  for (let v = best; tree.via[v] >= 0;) {
+    const [a, b, , ps, cs] = net.edges[tree.via[v]];
+    legs.push(b === v ? cs : [...cs].reverse());
+    if (ps >= 0 && !via.includes(net.passages[ps])) via.unshift(net.passages[ps]);
+    v = a === v ? b : a;
+  }
+  const line = [here, ...legs.reverse().flat(), there], out = [];
+  for (const [lon, lat] of line) {          // longitudes unwrapped: the Pacific crossed, not the map
+    const prev = out.at(-1)?.[0];
+    out.push([prev === undefined ? lon : lon + 360 * Math.round((prev - lon) / 360), lat]);
+  }
+  return [out, via];
+}
+
+// TRADE's lines: from `cur` to its top markets (exports) and suppliers (imports), each a share of its goods trade —
+// along the sea lanes (`net`, served) unless the partner is a land neighbour or none is given (a great circle).
+// Pure: GeoJSON lines {dir: "x" | "m", partner, share, via}; an import line runs from the partner (offset lanes).
+export function tradeLines(cur, nodes, trade, top = 10, net = null) {
   const at = (q) => (nodes?.[q] ? [nodes[q].lon, nodes[q].lat] : null), here = at(cur), t = trade?.[cur];
   if (!here || !t) return { type: "FeatureCollection", features: [] };
+  const tree = net?.nodes ? seaTree(net, cur, here) : null;
   const features = ["x", "m"].flatMap((dir) => Object.entries(t[dir] ?? {}).filter(([q]) => q !== cur && at(q))
     .sort((a, b) => b[1] - a[1]).slice(0, top)
-    .map(([q, share]) => ({ type: "Feature", properties: { dir, partner: q, share },
-      geometry: { type: "LineString", coordinates: dir === "x" ? arc(here, at(q)) : arc(at(q), here) } })));
+    .map(([q, share]) => {
+      const sea = tree && !(net.adj?.[cur] ?? []).includes(q) ? seaWay(net, tree, q, here, at(q)) : null;
+      const line = sea ? sea[0] : arc(here, at(q));
+      return { type: "Feature", properties: { dir, partner: q, share, via: sea ? (sea[1].join(" · ") || "OPEN SEA") : "OVERLAND" },
+        geometry: { type: "LineString", coordinates: dir === "x" ? line : [...line].reverse() } };
+    }));
   return { type: "FeatureCollection", features };
 }
 
@@ -333,7 +413,7 @@ function paint(m, p, view, iso) {
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
   show("bases", view === "CONTROL" || view === "WAR");
   show("trade-lines", view === "TRADE");
-  if (view === "TRADE") map.getSource("trade-lines")?.setData(tradeLines(iso, p.nodes, m.trade));
+  if (view === "TRADE") map.getSource("trade-lines")?.setData(tradeLines(iso, p.nodes, m.trade, 10, m.sea));
   for (const id of ["chokes", "chokes-label"]) show(id, view === "SHIPPING");
   m.legend.innerHTML = legendHtml(view, legend);
 }
@@ -455,7 +535,8 @@ async function create(p, ui) {
     const t = e.features?.[0]?.properties, nm = (q) => m.p.nodes?.[q]?.name ?? q;
     if (!t) return;
     m.tip.innerHTML = `<b>${esc(t.dir === "x" ? `${nm(m.sel)} → ${nm(t.partner)}` : `${nm(t.partner)} → ${nm(m.sel)}`)}</b>`
-      + `<span>${esc(`${Number(t.share).toFixed(1)} % OF ${m.sel}'S ${t.dir === "x" ? "EXPORTS" : "IMPORTS"} · ${m.trade?.[m.sel]?.y ?? ""}`)}</span><small>UN COMTRADE</small>`;
+      + `<span>${esc(`${Number(t.share).toFixed(1)} % OF ${m.sel}'S ${t.dir === "x" ? "EXPORTS" : "IMPORTS"} · ${m.trade?.[m.sel]?.y ?? ""}`)}</span>`
+      + `<small>${esc(t.via === "OVERLAND" ? "OVERLAND (NEIGHBOUR, OR THE SEA WAY IS A DETOUR)" : `BY SEA · ${t.via}`)}</small><small>UN COMTRADE · LANES: EUROSTAT SEAROUTE</small>`;
     m.tip.style.left = `${e.point.x + 14}px`;
     m.tip.style.top = `${e.point.y + 14}px`;
     m.tip.hidden = false;
@@ -510,6 +591,7 @@ async function apply(m, p, ui) {
   if (view === "CONTROL" || view === "WAR") loadOnce(m, "bases", p.bases_url, (b) => m.map.getSource("bases")?.setData(pts(b.bases ?? [], (r) => r)));
   loadOnce(m, "cells", p.cells_url, (c) => m.map.getSource("cells")?.setData(pts(c.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: c.names?.[r[4]] ?? "" }))));
   if (view === "TRADE") loadOnce(m, "trade", p.trade_url, (t) => { m.trade = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
+  if (view === "TRADE") loadOnce(m, "sea", p.sea_url, (t) => { m.sea = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
   if (view === "TRADE WAR") loadOnce(m, "defence", p.defence_url, (t) => { m.defence = t; if (m.pick === "TRADE WAR") paint(m, m.p, "TRADE WAR", m.sel); });
   if (m.pick !== view || ((view === "TRADE" || view === "TRADE WAR") && m.sel !== iso)) { paint(m, p, view, iso); m.pick = view; }
   if (m.cardFor !== `${view}|${iso}`) {        // the card follows the view and the cursor (before select: it pads by it)

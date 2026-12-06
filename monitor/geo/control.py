@@ -158,8 +158,11 @@ def parse(raw: bytes) -> dict:
 
 @lru_cache(maxsize=1)
 def _shapes() -> dict:
-    return {f["properties"]["iso"]: shape(f["geometry"])
-            for f in json.loads(world.WORLD_JSON.read_text(encoding="utf-8"))["features"]}
+    """{iso: the country's whole shape}: a country drawn in several features (France and Clipperton) is all of them."""
+    out: dict[str, list] = {}
+    for f in json.loads(world.WORLD_JSON.read_text(encoding="utf-8"))["features"]:
+        out.setdefault(f["properties"]["iso"], []).append(shape(f["geometry"]))
+    return {iso: g[0] if len(g) == 1 else shapely.union_all(g) for iso, g in out.items()}
 
 
 def _units(districts: dict | None, iso: str, country) -> tuple[list, str | None]:

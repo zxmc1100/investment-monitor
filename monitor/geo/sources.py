@@ -281,6 +281,9 @@ def _districts() -> bytes:
 BASES_PAGE = "List of countries with overseas military bases"
 
 
+SEA_LANES = "https://raw.githubusercontent.com/genthalili/searoute-py/main/searoute/data/marnet_searoute.geojson"
+
+
 def _bases() -> bytes:
     """Wikipedia's list of countries with overseas military bases (wikitext, revision, its date) and the coordinates
     of every article it links — 50 titles an ask, paced; a title's redirect and spelling map back to it."""
@@ -362,6 +365,10 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("bases", "Wikipedia: overseas military bases", "which country keeps forces or bases in which (the list's "
            "rows), placed at each base's (else its town's) own coordinates", "https://en.wikipedia.org/wiki/"
            "List_of_countries_with_overseas_military_bases", "CC BY-SA 4.0 (Wikipedia contributors)", 24 * 7, "json", _bases),
+    Source("sea", "Shipping lanes (Eurostat SeaRoute)", "the sea lanes between the world's ports and the passages they "
+           "run through (Suez, Panama, Hormuz …): TRADE's lines follow them", "https://github.com/genthalili/searoute-py",
+           "EUPL-1.2 (Eurostat SeaRoute, after ORNL's global shipping lanes) · Apache-2.0 (searoute-py)", 24 * 90, "json",
+           lambda: _get(SEA_LANES)),
     Source("minerals", "World Mining Data", "production of 65 minerals and fuels by country, latest year",
            "https://www.world-mining-data.info", "free with citation (Reichl & Schatz, World Mining Data, Austrian "
            "Federal Ministry of Finance)", 24 * 30, "xlsx",

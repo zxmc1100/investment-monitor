@@ -80,3 +80,8 @@ def test_a_district_without_towns_follows_only_a_near_one(monkeypatch):
 
 def test_every_country_a_module_is_read_for_is_on_the_map():
     assert {iso for m in control.MODULES.values() for iso in m} <= set(world.countries())
+
+
+def test_a_country_drawn_in_several_features_is_all_of_them():
+    s = control._shapes()["FRA"]                   # mainland France and Clipperton Island
+    assert s.contains(Point(2.35, 48.85)) and s.bounds[0] < -100

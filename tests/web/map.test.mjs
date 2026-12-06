@@ -98,3 +98,20 @@ test("TRADE draws its lines to the top partners each way, on great circles that 
   assert.ok(toChina.at(-1)[0] < -180 && Math.abs(toChina.at(-1)[0] + 360 - 104) < 1e-6);
   assert.deepEqual(tradeLines("FRA", nodes, trade).features, []);
 });
+
+test("TRADE's lines follow the sea lanes from the nearest coast, name the passages, and go overland to neighbours", async () => {
+  const { tradeLines } = await import("../../web/app/render/map.js");
+  const nodes = { AAA: { lon: 0, lat: 0 }, BBB: { lon: 40, lat: 0 }, NNN: { lon: 1, lat: 1 }, FFF: { lon: 3, lat: 3 } };
+  const net = {                                    // AAA's coast: 0 (near) and 3 (far); BBB's: 2
+    nodes: [[1, 0], [20, 5], [39, 0], [10, 40]],
+    edges: [[0, 1, 2300, 0, [[1, 0], [20, 5]]], [2, 1, 2300, -1, [[39, 0], [20, 5]]], [3, 2, 100, -1, [[10, 40], [39, 0]]]],
+    passages: ["SUEZ CANAL"], coast: { AAA: [0, 3], BBB: [2], FFF: [2] }, adj: { AAA: ["NNN"] } };
+  const fc = tradeLines("AAA", nodes, { AAA: { x: { BBB: 9, NNN: 5, FFF: 1 }, m: { BBB: 4 } } }, 10, net).features;
+  const x = fc.find((f) => f.properties.dir === "x" && f.properties.partner === "BBB");
+  assert.deepEqual(x.geometry.coordinates, [[0, 0], [1, 0], [20, 5], [20, 5], [39, 0], [40, 0]]);   // not via the far end 3
+  assert.equal(x.properties.via, "SUEZ CANAL");
+  const m = fc.find((f) => f.properties.dir === "m");
+  assert.deepEqual(m.geometry.coordinates, [...x.geometry.coordinates].reverse());               // from the supplier
+  assert.equal(fc.find((f) => f.properties.partner === "NNN").properties.via, "OVERLAND");
+  assert.equal(fc.find((f) => f.properties.partner === "FFF").properties.via, "OVERLAND");                  // a detour
+});

@@ -195,6 +195,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "defence_since": (d.get("defence_period") or [None])[0],
             "cells_url": f"api/geo/cells?v={d.get('cells_v', '')}", "chokepoints": chokes,
             "bases_url": f"api/geo/bases?v={d.get('bases_v', '')}", "bases_asof": d.get("bases_asof"),
+            "sea_url": f"api/geo/sea?v={d.get('sea_v', '')}",
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
             "mineral_names": list(d.get("minerals", {}).get("minerals", {})), "mineral_year": d.get("minerals", {}).get("year"),
             "blocs": {b: [name, kind, len(m)] for b, (name, kind, m, _, _) in blocs.BLOCS.items()},

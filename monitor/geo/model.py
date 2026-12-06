@@ -40,6 +40,7 @@ STEPS = {
     "wto_cv": lambda raw: parse.wto_measures(raw),
     "us_retaliation": lambda raw: parse.us_retaliation(raw),
     "bases": lambda raw: parse.bases(raw),
+    "sea": lambda raw: parse.sea(raw),
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
 TRADE_FILE = "trade_map.json"          # every reporter's partner shares (1 dp): the map's TRADE view fetches it
@@ -47,7 +48,8 @@ CELLS_FILE = "cells.json"              # UCDP's events in 1° cells (the WAR vie
 # what /api/geo/<name> serves, and what it answers before the first gather
 SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), "cells": (CELLS_FILE, {"cells": [], "names": []}),
           "trade": (TRADE_FILE, {}), "defence": ("defence_map.json", {"by": {}, "eu": []}),
-          "bases": ("bases_map.json", {"bases": []})}
+          "bases": ("bases_map.json", {"bases": []}), "sea": ("sea_map.json", {})}
+COAST_DEG = 0.5                         # a lane end this near a country's main piece is on its coast
 FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
 LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "lp", "hmc", "state", "fc")
 CARD = ("name", "label", "kind", "holder", "claimants", "backer", "src", "rev", "towns", "state")   # the payload's: card + TUI
@@ -230,6 +232,26 @@ def bases(p: dict) -> list[dict]:
 def write_bases(found: list[dict]) -> str:
     """The bases for the map → local/geo/bases_map.json; its version for the map's URL."""
     return _write(SERVED["bases"][0], json.dumps({"bases": found}, separators=(",", ":"), ensure_ascii=False))
+
+
+def write_sea(p: dict) -> str:
+    """The lanes for TRADE's lines → local/geo/sea_map.json, with per country the lane ends on the coast of its main
+    piece (an overseas island is not where it ships from; landlocked: the three nearest) and its land neighbours (trade
+    with them goes overland); its version for the map's URL."""
+    g = p.get("sea")
+    if not g or not g.get("nodes"):
+        return ""
+    shapes, pts = control._shapes(), shapely.points(g["nodes"])
+    near, isos = shapely.STRtree(pts), list(shapes)
+    coast, land = {}, shapely.STRtree([shapes[i] for i in isos])
+    for iso, s in shapes.items():
+        main = max(shapely.get_parts(s), key=lambda q: q.area)
+        at = near.query(main, predicate="dwithin", distance=COAST_DEG)
+        coast[iso] = sorted(int(i) for i in (at if len(at) else shapely.distance(main, pts).argsort()[:3]))
+    adj = {iso: sorted(isos[int(j)] for j in land.query(shapes[iso], predicate="dwithin", distance=0.05) if isos[int(j)] != iso)
+           for iso in isos}
+    return _write(SERVED["sea"][0], json.dumps({**g, "coast": coast, "adj": {k: v for k, v in adj.items() if v}},
+                                               separators=(",", ":")))
 
 
 def network(p: dict) -> dict[str, dict]:
@@ -422,6 +444,6 @@ def gather(*, force: bool = False) -> dict:
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
             "minerals": p.get("minerals", {}), "trade_v": write_trade(p), "cells_v": write_cells(p),
-            "defence_v": write_defence(p), "bases_v": write_bases(based), "bases_asof": p.get("bases", {}).get("asof"), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),
+            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "bases_asof": p.get("bases", {}).get("asof"), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),
             "supply": p.get("supply", {}), "tpu": p.get("tpu", {}),
             "audit": checked}

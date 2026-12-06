@@ -611,3 +611,23 @@ def test_a_base_is_placed_at_the_spots_its_row_links_inside_its_host():
     placed = model.bases({"bases": d})                                       # Moscow: not in Armenia; Gyumri: the
     assert {b["name"] for b in placed} == {"Russian 102nd Military Base", "Fatih Sultan Mehmet Barracks"}   # base's spot
     assert {b["o2"] for b in placed} == {"RU", "TR"}
+
+
+def test_the_sea_lanes_join_across_the_antimeridian_and_skip_the_arctic():
+    line = lambda cs, ps=None: {"type": "Feature", "properties": {"passage": ps} if ps else {},
+                                "geometry": {"type": "LineString", "coordinates": cs}}
+    raw = json.dumps({"type": "FeatureCollection", "features": [
+        line([[170, 0], [180, 0], [190, 0]]), line([[-170, 0], [-160, 0]]), line([[32.3, 30], [32.5, 31.2]], "suez"),
+        line([[-96, 74], [-72, 72]], "northwest")]}).encode()
+    g = parse.sea(raw)
+    assert g["nodes"] == [[170, 0], [-170, 0], [-160, 0], [32.3, 30], [32.5, 31.2]] and g["passages"] == ["SUEZ CANAL"]
+    assert [e[:2] for e in g["edges"]] == [[0, 1], [1, 2], [3, 4]] and g["edges"][2][3] == 0
+    assert g["edges"][0][2] == pytest.approx(2224, abs=2)                       # 20° along the equator, in km
+
+
+def test_a_country_ships_from_the_coast_of_its_main_piece_and_trades_overland_with_neighbours():
+    g = {"nodes": [[-9.6, 38.7], [-52.3, 4.9], [-109.2, 10.3], [2.3, 51.1], [5.0, 43.2]], "edges": [], "passages": []}
+    model.write_sea({"sea": g})
+    d = json.loads((sources.GEO_DIR / "sea_map.json").read_text(encoding="utf-8"))
+    assert d["coast"]["PRT"] == [0] and d["coast"]["FRA"] == [3, 4]          # not French Guiana's, not Clipperton's
+    assert len(d["coast"]["CHE"]) == 3 and "ESP" in d["adj"]["PRT"] and "DEU" in d["adj"]["FRA"]
