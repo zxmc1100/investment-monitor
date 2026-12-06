@@ -206,6 +206,7 @@ def _density() -> bytes:
 
 WIKIDATA = "https://query.wikidata.org/sparql?"
 COMMONS = "https://commons.wikimedia.org/w/api.php?"
+ORG_FLAGS = {"UN": "Q1065", "NATO": "Q7184", "EU": "Q458", "AU": "Q7159"}   # Wikidata items of bodies with bases
 FLAG_PX = 60                            # a flag's width as Commons renders it (its height: the flag's own proportions)
 
 
@@ -216,6 +217,10 @@ def _flags() -> bytes:
     files: dict[str, str] = {}
     for r in json.loads(_get(WIKIDATA + urlencode({"query": q, "format": "json"})))["results"]["bindings"]:
         files.setdefault(r["iso"]["value"].upper(), "File:" + unquote(r["flag"]["value"].rsplit("/", 1)[1]))
+    orgs = " ".join(f'("{k}" wd:{q})' for k, q in ORG_FLAGS.items())      # bodies that run bases too
+    for r in json.loads(_get(WIKIDATA + urlencode({"query": f"SELECT ?iso ?flag WHERE {{ VALUES (?iso ?c) {{ {orgs} }} "
+                                                            "?c wdt:P41 ?flag }", "format": "json"})))["results"]["bindings"]:
+        files.setdefault(r["iso"]["value"], "File:" + unquote(r["flag"]["value"].rsplit("/", 1)[1]))
     names, thumbs = list(files.items()), {}
     for i in range(0, len(names), 50):                  # 50 titles an ask
         chunk = dict(names[i:i + 50])
@@ -233,6 +238,22 @@ def _flags() -> bytes:
         out[iso] = base64.b64encode(_get(u)).decode()
         time.sleep(0.1)
     return json.dumps(out).encode()
+
+
+ATLYNX = "https://atlynxmaps.com"
+
+
+def _atlynx_bases() -> bytes:
+    """The foreign bases on the Atlynx de facto map (the owner's reference): the page's scripts, until the one that
+    carries the list → facts only (`parse.atlynx_js`; their descriptions are never kept)."""
+    from monitor.geo import parse
+    page = _get(f"{ATLYNX}/defacto").decode("utf-8", "replace")
+    for src in dict.fromkeys(re.findall(r'src="(/_next/static/chunks/[^"]+\.js)"', page)):
+        js = _get(ATLYNX + src).decode("utf-8", "replace")
+        if "participatingNations" in js:
+            return json.dumps(parse.atlynx_js(js), ensure_ascii=False).encode()
+        time.sleep(0.2)
+    raise OSError("the Atlynx page names no script with its bases list")
 
 
 def ucdp_links(page: str) -> dict[str, list[str]]:
@@ -465,6 +486,9 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("districts", "geoBoundaries districts", "official district borders the conflict zones follow (the finest "
            "level each country has)", "https://www.geoboundaries.org", "per country as geoBoundaries states it "
            "(CC BY 3.0 IGO, CC BY 4.0, ODbL …)", 24 * 90, "json", _districts),
+    Source("atlynx_bases", "Atlynx: foreign military bases", "the bases on the Atlynx de facto map — who runs each, "
+           "its partners, where; facts only (their descriptions are not kept)", "https://atlynxmaps.com/defacto",
+           "Atlynx (atlynxmaps.com) — the owner's reference map", 24 * 7, "json", _atlynx_bases),
     Source("flags", "Wikidata + Wikimedia Commons: national flags", "each country's current flag (Wikidata P41) as "
            "Commons draws it, at its own proportions: the bases' markers", "https://www.wikidata.org/wiki/Property:P41",
            "Wikimedia Commons (national flags, mostly public domain)", 24 * 30, "json", _flags),

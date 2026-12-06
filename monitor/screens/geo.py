@@ -36,7 +36,7 @@ HELP = [
      "colour); dots = self-administered breakaway (its backer named); hatching = contested or status unknown."},
     {"h": "VIEWS", "vis": PRIV, "body": "CONTROL with no country (it opens so; a click on the sea, the card's ×, or on the country again): the whole world, every country in its own colour, armed groups in theirs, no front lines. CONTROL: the cursor's country in its colour, the ground it holds beyond its border "
      "lighter, ground it claims that another holds hatched, its allies tinted by tie (Union State, EU, NATO, CSTO, AUKUS, "
-     "AES; the US and its major non-NATO allies), its bases abroad and the bases on its soil (flat flags at their real proportions, named when near; Wikidata + Wikimedia Commons); other countries muted, their "
+     "AES; the US and its major non-NATO allies), its bases abroad and the bases on its soil (the Atlynx map's list, else Wikipedia's; flat flags at their real proportions, named when near); other countries muted, their "
      "armed groups faint. BLOCS: WESTERN = only "
      "NATO / EU / G7 / Five Eyes / AUKUS / Quad / US major non-NATO allies, EASTERN = only BRICS / SCO / CSTO / EAEU, "
      "BOTH = some of each, NONE = neither — memberships alone, no score. WAR: UCDP's best estimate of deaths this "
@@ -163,7 +163,7 @@ def _nodes(d: dict, q: dict) -> dict:
                     "d90": w.get("deaths_90d"), "war": n.get("war_level"), "regimes": n.get("sanctions", []),
                     "us": [list(x) for x in n.get("us", [])],
                     # whose bases it hosts {operator: sites}, how many sites it keeps abroad (Wikipedia's list)
-                    "bi": n.get("bases_in"), "bo": n.get("bases_out"),
+                    "bi": n.get("bases_in"), "bo": n.get("bases_out"), "bs": n.get("bases_shared"),
                     # its three largest markets / suppliers (% of its goods trade), the year it reported
                     "tx": [[q, round(s, 1)] for q, s in (n.get("trade") or {}).get("x", [])],
                     "tm": [[q, round(s, 1)] for q, s in (n.get("trade") or {}).get("m", [])],

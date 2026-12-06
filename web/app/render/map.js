@@ -189,6 +189,17 @@ export function fan(rows, near = 0.002, w = 26) {
   return out;
 }
 
+// a base run by a body without a flag of ours (RSF, the Sahrawi Republic …): its letters on a flag-shaped plate
+function badge(code) {
+  const c = document.createElement("canvas"), g = c.getContext("2d");
+  c.width = 14 + 15 * code.length; c.height = 40;
+  g.fillStyle = "#0b0d10"; g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = "#e8eaed"; g.lineWidth = 2; g.strokeRect(1, 1, c.width - 2, c.height - 2);
+  g.fillStyle = "#e8eaed"; g.font = "bold 24px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(code, c.width / 2, c.height / 2 + 1);
+  return g.getImageData(0, 0, c.width, c.height);
+}
+
 function flag(cc) {
   const s = 48, c = document.createElement("canvas");
   c.width = c.height = s;
@@ -310,7 +321,7 @@ function style(world, src) {
   };
 }
 
-const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS + BASES LIST · DEEPSTATEMAP · CNMH SIEVCAC · UCDP EVENTS · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
+const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS · ATLYNX BASES · DEEPSTATEMAP · CNMH SIEVCAC · UCDP EVENTS · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
   WAR: "UCDP", TENSION: "CALDARA-IACOVIELLO GPR", SANCTIONS: "EU SANCTIONS MAP · US OFAC", TARIFFS: "USITC HTS CHAPTER 99",
   "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "IMF PORTWATCH · WORLD BANK/IMF SHIP DENSITY · UN COMTRADE", MINERALS: "WORLD MINING DATA", ENERGY: "WRI GLOBAL POWER PLANT DATABASE (CC BY 4.0)", EXPOSURE: "YOUR BOOK · BROKER UNIVERSE" };
 const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED", presence: "ACTIVE" };
@@ -452,7 +463,8 @@ export function cardHtml(iso, n, view, p = {}) {
           + row(active[0].rev?.split(" ")[0] ?? "", active[0].rev?.replace(/^\S+ /, "") ?? "") : "")
         + (its.length ? head("IT HOLDS, OTHERS CLAIM") + list(grouped(its, (a) => [a.label ?? a.name ?? "?", `CLAIMED BY ${(a.claimants ?? []).join(" ")}`]), (r) => r) : "")
         + (hosted.length ? head("FOREIGN BASES HERE") + list(hosted, ([op, c]) => row(name(op), `${c} ${c > 1 ? "SITES" : "SITE"}`)) : "")
-        + (n.bo ? row("ITS BASES ABROAD", `${n.bo} SITES`) : "");
+        + (n.bo ? row("ITS BASES ABROAD · OVERSEAS", `${n.bo} ${n.bo > 1 ? "SITES" : "SITE"}`) : "")
+        + (n.bs ? row("SHARED, AS A PARTNER", `${n.bs} ${n.bs > 1 ? "SITES" : "SITE"}`) : "");
       break;
     }
     case "BLOCS":
@@ -540,7 +552,8 @@ function paint(m, p, view, iso) {
   }
   map.setFilter("fronts", f ? lineOf(iso) : world ? NEVER : null);
   // its bases abroad and the bases on its soil, every one drawn (WAR: every base, colliding: fewer when far)
-  map.setFilter("bases", f ? ["any", ["==", ["get", "op"], iso], ["==", ["get", "host"], iso]] : null);
+  map.setFilter("bases", f ? ["any", ["==", ["get", "op"], iso], ["==", ["get", "host"], iso],     // its, on it, shared by it
+    ["in", iso, ["to-string", ["get", "partners"]]]] : null);
   map.setLayoutProperty("bases", "icon-allow-overlap", !!f);
   const show = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");   // density: once loaded
   for (const id of ["areas-fill", "areas-pattern", "active-dots", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held"]) show(id, view === "CONTROL" || view === "WAR");
@@ -629,7 +642,7 @@ async function create(p, ui) {
       return box;
     }, onRemove() {},
   }, "top-right");
-  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · geoBoundaries · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · US ITA · WTO · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data · WRI Global Power Plant Database (CC BY 4.0) · CNMH SIEVCAC (CC BY-SA 4.0) · Eurostat SeaRoute · World Bank / IMF ship density (CC BY 4.0), via Esri · flags: Wikidata, Wikimedia Commons" }));
+  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · geoBoundaries · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · US ITA · WTO · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data · WRI Global Power Plant Database (CC BY 4.0) · CNMH SIEVCAC (CC BY-SA 4.0) · Eurostat SeaRoute · World Bank / IMF ship density (CC BY 4.0), via Esri · bases: Atlynx · flags: Wikidata, Wikimedia Commons" }));
   el.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");   // folded to its ⓘ (MapLibre opens it until a drag)
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
@@ -671,7 +684,8 @@ async function create(p, ui) {
   });
   m.map.on("mouseleave", "areas-fill", () => { m.tip.hidden = true; });
   m.map.on("styleimagemissing", (e) => {       // a base's flag, drawn the first time it is asked for
-    if (e.id.startsWith("flag-") && e.id.length === 7 && !m.map.hasImage(e.id)) m.map.addImage(e.id, flag(e.id.slice(5)), { pixelRatio: 2 });
+    if (e.id.startsWith("flag-") && e.id.length > 5 && !m.map.hasImage(e.id))
+      m.map.addImage(e.id, e.id.length === 7 ? flag(e.id.slice(5)) : badge(e.id.slice(5)), { pixelRatio: 2 });
   });
   m.map.on("mousemove", "bases", (e) => {        // whose base, in which country, what the list says
     const b = e.features?.[0]?.properties;

@@ -2,6 +2,7 @@
 blocs table, the fetch fallback, and the screen end to end offline."""
 import base64
 import io
+from urllib.parse import unquote
 import json
 import zlib
 import zipfile
@@ -712,6 +713,9 @@ def test_flags_come_by_alpha2_at_commons_size_and_follow_its_title_normalisation
 
     def get(url, timeout=60):
         asked.append(url)
+        if url.startswith(sources.WIKIDATA) and "VALUES" in unquote(url):          # the bodies with bases: NATO's flag
+            return json.dumps({"results": {"bindings": [{"iso": {"value": "NATO"}, "flag": {"value":
+                    "http://commons.wikimedia.org/wiki/Special:FilePath/Flag%20of%20NATO.svg"}}]}}).encode()
         if url.startswith(sources.WIKIDATA):
             return json.dumps(sparql).encode()
         if url.startswith(sources.COMMONS):
@@ -721,7 +725,7 @@ def test_flags_come_by_alpha2_at_commons_size_and_follow_its_title_normalisation
     monkeypatch.setattr(sources, "_get", get)
     monkeypatch.setattr(sources.time, "sleep", lambda s: None)
     out = json.loads(sources._flags())
-    assert set(out) == {"JP", "US"}                                       # first flag of a code, upper-cased
+    assert set(out) == {"JP", "US"}                                       # first flag of a code, upper-cased (NATO: no thumb)
     assert base64.b64decode(out["JP"]) == b"PNG:https://t/jp.png"         # tracking query left off
     assert "Old.svg" not in " ".join(asked)
 
@@ -776,3 +780,22 @@ def test_ucdp_names_where_organised_groups_fight_each_district_to_its_busiest_gr
     assert set(got) == {"JNIM", "IS"} and got["JNIM"]["kind"] == "presence" and got["JNIM"]["claimants"] == ["BFA"]
     assert got["IS"]["rev"] == "EVENTS 2026-01 TO 2026-10" and got["JNIM"]["src"] == "ucdp"   # Israel: not a presence country
     assert {x["properties"]["holder"] for x in control.ucdp_presence(d, districts, drawn=west)} == {"IS"}
+
+
+def test_atlynx_bases_keep_facts_only_and_drop_former_and_withdrawn_ones():
+    js = ('x=[{name:"Camp Lemonnier",nation:"USA",participatingNations:["DJI"],territory:"DJI",lat:11.5436,lon:43.1486,'
+          'soldiers:"~4,000",opened:2002,fn:"Africa Hub Base",description:"Their own words, never kept.",status:"All-year round"},'
+          '{name:"Base A\\u00e9rienne 188",nation:"FRA",lat:11.533,lon:43.15,fn:"Air base",description:"x"},'
+          '{name:"Gao, former French base",nation:"FRA",territory:"MLI",lat:16.2,lon:-0.0,fn:"Former hub",description:"x",former:!0},'
+          '{name:"Old Site",nation:"USA",territory:"DJI",lat:11.6,lon:43.1,fn:"x",description:"x",status:"Withdrawn"},'
+          '{name:"Cincu",nation:"FRA",participatingNations:["BEL","ROU"],territory:"ROU",lat:45.9,lon:24.8,fn:"Hub",description:"x"},'
+          '{name:"UNIFIL HQ",nation:"UN",participatingNations:["FRA"],territory:"UNI",lat:33.12,lon:35.14,fn:"HQ",description:"x"}]')
+    rows = parse.atlynx_js(js)
+    assert [r["name"] for r in rows] == ["Camp Lemonnier", "Base Aérienne 188", "Gao, former French base", "Old Site", "Cincu", "UNIFIL HQ"]
+    assert "description" not in rows[0] and rows[0]["partners"] == ["DJI"] and rows[0]["opened"] == "2002"
+    assert rows[2]["former"] and not rows[0]["former"]
+    kept = {b["name"]: b for b in model.atlynx_bases(rows)}
+    assert set(kept) == {"Camp Lemonnier", "Base Aérienne 188", "Cincu", "UNIFIL HQ"}
+    assert kept["Base Aérienne 188"]["host"] == "DJI" and kept["UNIFIL HQ"]["host"] == "LBN"   # placed by its ground
+    assert kept["Cincu"]["partners"] == ["BEL"] and kept["Camp Lemonnier"]["partners"] == []   # the host is no partner
+    assert kept["UNIFIL HQ"]["o2"] == "UN" and kept["Cincu"]["o2"] == "FR"

@@ -539,6 +539,26 @@ def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", t.replace("||", " · ").replace("|", " ")).strip(" ·")
 
 
+def atlynx_js(js: str) -> list[dict]:
+    """The bases list in the Atlynx de facto map's script → facts only: name, who runs it (`op`), its partners, the
+    host it names, where it is, opened, troops, function, status, former. Their written descriptions are left out."""
+    out = []
+    for m in re.finditer(r'\{name:"((?:[^"\\]|\\.)*)",nation:"([A-Z0-9_]+)"', js):
+        seg = js[m.end():js.find("}", m.end())]
+        def f(k, pat=r'"((?:[^"\\]|\\.)*)"'):
+            x = re.search(rf"[,{{]{k}:{pat}", seg)
+            return json.loads(f'"{x.group(1)}"') if x and pat.startswith('"') else (x.group(1) if x else None)
+        lat, lon = f("lat", r"(-?[\d.]+)"), f("lon", r"(-?[\d.]+)")
+        if lat is None or lon is None:
+            continue
+        pn = re.search(r"participatingNations:\[([^\]]*)\]", seg)
+        out.append({"name": json.loads(f'"{m.group(1)}"'), "op": m.group(2), "host": f("territory"),
+                    "lat": float(lat), "lon": float(lon), "partners": re.findall(r'"([A-Z0-9_]+)"', pn.group(1)) if pn else [],
+                    "opened": f("opened", r"(\d+)"), "soldiers": f("soldiers"), "fn": f("fn"), "status": f("status"),
+                    "former": bool(re.search(r"[,{]former:(?:!0|true)", seg))})
+    return out
+
+
 def bases(raw: bytes) -> dict:
     """Wikipedia's list of countries with overseas military bases → {asof, rev, bases: [{op, host, name, lon, lat,
     note}]}: per operator (its section) and host (the row's flag), every place the row links that has coordinates of

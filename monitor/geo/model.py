@@ -44,6 +44,7 @@ STEPS = {
     "wto_cv": lambda raw: parse.wto_measures(raw),
     "us_retaliation": lambda raw: parse.us_retaliation(raw),
     "bases": lambda raw: parse.bases(raw),
+    "atlynx_bases": lambda raw: json.loads(raw),
     "sea": lambda raw: parse.sea(raw),
     "sievcac": lambda raw: parse.sievcac(raw),
     "plants": lambda raw: parse.plants(raw),
@@ -255,7 +256,33 @@ def write_defence(p: dict) -> str:
 
 
 def bases(p: dict) -> list[dict]:
-    """Foreign bases where the list places them: a place inside (or within ~10 km of) its host, one marker per
+    """Foreign bases: the Atlynx map's when it answered (the owner's reference), else Wikipedia's list."""
+    if p.get("atlynx_bases"):
+        return atlynx_bases(p["atlynx_bases"])
+    return wiki_bases(p)
+
+
+def atlynx_bases(rows: list[dict]) -> list[dict]:
+    """The Atlynx map's bases in force (a former or withdrawn one left out), each with its operator's flag; a host it
+    names that is no country of ours (Abkhazia, Kurdistan, Réunion …, or none) → the country whose ground holds it."""
+    shapes, cs, out = control._shapes(), world.countries(), []
+    tree, isos = shapely.STRtree(list(shapes.values())), list(shapes)
+    for r in rows:
+        if r.get("former") or re.search(r"\bwithdrawn\b", r.get("status") or "", re.I):
+            continue
+        host = r.get("host")
+        if host not in cs:
+            i = tree.query_nearest(Point(r["lon"], r["lat"]), max_distance=0.1)
+            host = isos[int(i[0])] if len(i) else host
+        out.append({"op": r["op"], "host": host, "name": r["name"], "lon": r["lon"], "lat": r["lat"], "note": r.get("fn"),
+                    "staff": r.get("soldiers"), "opened": r.get("opened"),
+                    "partners": [x for x in r.get("partners") or [] if x not in (r["op"], host)],
+                    "o2": cs.get(r["op"], {}).get("iso2") or r["op"]})   # a body's own key (UN, NATO … flags; else letters)
+    return out
+
+
+def wiki_bases(p: dict) -> list[dict]:
+    """Foreign bases where Wikipedia's list places them: a place inside (or within ~10 km of) its host, one marker per
     operator a ~5 km spot (a base and its town are one)."""
     shapes, out, seen = control._shapes(), [], set()
     for b in p.get("bases", {}).get("bases", []):
@@ -443,7 +470,8 @@ def audit(p: dict, errors: dict) -> list[dict]:
             "us_retaliation": (m.get("us_retaliation", {}).get("fetched") or "")[:10] or None,
             "wiki_control": min((m["rev"][:10] for m in p.get("wiki_control", {}).values() if m.get("rev")), default=None),
             "districts": min((str(d["year"]) for d in p.get("districts", {}).values() if d.get("year")), default=None),
-            "bases": p.get("bases", {}).get("asof"), "sievcac": p.get("sievcac", {}).get("latest"),
+            "bases": p.get("bases", {}).get("asof"), "atlynx_bases": (m.get("atlynx_bases", {}).get("fetched") or "")[:10] or None,
+            "sievcac": p.get("sievcac", {}).get("latest"),
             "plants": "2019", "density": "2021"}                              # frozen datasets: the year they end
     count = {"deepstate": len(p.get("deepstate", {}).get("areas", [])),
              "ucdp_events": sum(c["events"] for c in p.get("ucdp_events", {}).get("countries", {}).values()),
@@ -465,7 +493,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "districts": sum(len(d["shapes"]) for d in p.get("districts", {}).values()),
              "bases": len(p.get("bases", {}).get("bases", [])), "sea": len(p.get("sea", {}).get("edges", [])),
              "sievcac": len(p.get("sievcac", {}).get("cases", [])), "plants": len(p.get("plants", {}).get("plants", [])),
-             "ports": len(p.get("ports", {}).get("ports", [])), "flags": len(p.get("flags", {})),
+             "ports": len(p.get("ports", {}).get("ports", [])), "flags": len(p.get("flags", {})), "atlynx_bases": len(p.get("atlynx_bases") or []),
              "density": int(np.isfinite(p["density"]["grid"]).sum()) if "grid" in p.get("density", {}) else 0}
     out = []
     for sid, s in sources.SOURCES.items():
@@ -534,11 +562,15 @@ def gather(*, force: bool = False) -> dict:
     p, errors = _parsed(raw)
     found, based = areas(p), bases(p)
     nodes, checked = network(p), audit(p, errors)
-    for b in based:                             # per country: whose bases it hosts, how many it keeps abroad
-        hosts = nodes.get(b["host"], {}).setdefault("bases_in", {})
-        hosts[b["op"]] = hosts.get(b["op"], 0) + 1
+    for b in based:        # per country: whose bases it hosts, how many it runs beyond its mainland, shares in
+        if b["host"] != b["op"]:
+            hosts = nodes.get(b["host"], {}).setdefault("bases_in", {})
+            hosts[b["op"]] = hosts.get(b["op"], 0) + 1
         if b["op"] in nodes:
             nodes[b["op"]]["bases_out"] = nodes[b["op"]].get("bases_out", 0) + 1
+        for x in b.get("partners") or []:
+            if x in nodes:
+                nodes[x]["bases_shared"] = nodes[x].get("bases_shared", 0) + 1
     write_text_atomic(sources.GEO_DIR / FACTS_FILE, json.dumps(
         country_facts(nodes, found, {a["id"]: a["asof"] for a in checked}, p.get("ucdp_acd", {}).get("conflicts", []),
                       {c["id"]: c["countries"] for c in p.get("ucdp_events", {}).get("conflicts", [])}),
