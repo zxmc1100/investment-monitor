@@ -246,3 +246,18 @@ def test_minerals_shares_of_the_latest_year_with_a_total():
     assert (co["year"], co["total"], list(co["by"])) == (2024, 268000, ["COD", "IDN"])
     assert co["by"]["COD"] == [200000, 74.63, "r"] and out["unmatched"] == ["Narnia"]
     assert out["minerals"]["Gallium"]["year"] == 2023 and out["year"] == 2024     # its own latest year with a total
+
+
+def test_a_ucdp_release_is_downloaded_once(monkeypatch):
+    page = ('<a href="https://ucdp.uu.se/downloads/candidateged/GEDEvent_v26_01_26_09.csv">a</a>'
+            '<a href="https://ucdp.uu.se/downloads/candidateged/GEDEvent_v26_0_10.csv">b</a>')
+    asked = []
+
+    def get(url, timeout=60):
+        asked.append(url.rsplit("/", 1)[-1])
+        return page.encode() if url.endswith("/downloads/") else f"id,x\n{len(asked)},1\n".encode()
+    monkeypatch.setattr(sources, "_get", get)
+    first = sources._ucdp_events()
+    asked.clear()
+    assert sources._ucdp_events() == first and asked == [""]          # only the downloads page asked again
+    assert first.decode().splitlines()[0] == "id,x" and len(first.decode().splitlines()) == 3

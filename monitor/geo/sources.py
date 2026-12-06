@@ -81,15 +81,28 @@ def _ucdp_page() -> dict[str, list[str]]:
 
 
 def _ucdp_events() -> bytes:
-    """This year's candidate events: the year-to-date file plus every later monthly one, one CSV."""
+    """This year's candidate events: the year-to-date file plus every later monthly one, one CSV. Each file is a
+    versioned release (GEDEvent_v26_0_10.csv never changes): kept by name in local/geo/ucdp/, asked once (the
+    year-to-date one is ~13 MB at UCDP's ~100 kB/s); names UCDP no longer lists are deleted."""
     files = _ucdp_page()["candidate"]
     if not files:
         raise OSError("UCDP: no candidate event file listed")
     year = datetime.now(timezone.utc).year % 100
     files = [f for f in files if f"_v{year}_" in f] or files
+    kept = GEO_DIR / "ucdp"
+    names = {f.rsplit("/", 1)[-1] for f in files}
+    for old in kept.glob("*.csv") if kept.is_dir() else []:
+        if old.name not in names:
+            old.unlink()
     out, header = [], None
     for f in files:
-        lines = _get(f, timeout=180).decode("utf-8", "replace").splitlines(keepends=True)
+        p = kept / f.rsplit("/", 1)[-1]
+        if p.is_file():
+            text = p.read_text(encoding="utf-8")
+        else:
+            text = _get(f, timeout=300).decode("utf-8", "replace")
+            write_text_atomic(p, text)
+        lines = text.splitlines(keepends=True)
         if not lines:
             continue
         if header is None:
