@@ -205,13 +205,6 @@ function style(world, src) {
         layout: { "text-field": OSM_NAME, "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 4.5, 9, 10, 12],
           "symbol-sort-key": ["get", "rank"] },
         paint: { "text-color": "#9aa0a6", "text-halo-color": "#06080b", "text-halo-width": 1 } },
-      // above the towns: a zone's name wins a collision with a town's
-      { id: "areas-label", type: "symbol", source: "area-labels", minzoom: 2.5,   // a state's ground: named only when the place has a name of its own
-        filter: ["all", ["any", ["!=", ["get", "kind"], "contested"], ["==", ["get", "src"], "deepstate"]],   // a grey zone: named
-          ["any", ["==", ["get", "hmc"], null], ["!=", ["get", "src"], "wikipedia"]]],
-        layout: { "text-field": ["coalesce", ["get", "label"], ["get", "name"]], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 2.5, 9, 7, 12],
-          "text-transform": "uppercase", "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 4 },
-        paint: { "text-color": "#ffe3d9", "text-halo-color": "#06080b", "text-halo-width": 1.3 } },
       { id: "trade-lines", type: "line", source: "trade-lines", layout: { visibility: "none", "line-cap": "round" }, paint: {
         "line-color": ["match", ["get", "dir"], "x", "#ffb000", "#4fc3f7"], "line-opacity": 0.75,
         "line-width": ["interpolate", ["linear"], ["get", "share"], 0, 0.8, 10, 3, 30, 6],
@@ -223,6 +216,13 @@ function style(world, src) {
         filter: ["<=", ["get", "rk"], ["step", ["zoom"], 3, 2.5, 4, 3.5, 5, 4.5, 6, 5.5, 10]], layout: { "symbol-sort-key": ["get", "rk"], "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 1, 9, 5, 13], "text-max-width": 7,
         "text-transform": "uppercase", "text-letter-spacing": 0.15 },
         paint: { "text-color": "#cfd3da", "text-halo-color": "#06080b", "text-halo-width": 1.2, "text-opacity": ["interpolate", ["linear"], ["zoom"], 1.5, 0, 2.2, 0.9] } },
+      // last, so placed first: a zone's name wins a collision with a town's and the country's (Atlynx names the factions)
+      { id: "areas-label", type: "symbol", source: "area-labels", minzoom: 2.5,   // a state's ground: named only when the place has a name of its own
+        filter: ["all", ["any", ["!=", ["get", "kind"], "contested"], ["==", ["get", "src"], "deepstate"]],   // a grey zone: named
+          ["any", ["==", ["get", "hmc"], null], ["!=", ["get", "src"], "wikipedia"]]],
+        layout: { "text-field": ["coalesce", ["get", "label"], ["get", "name"]], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 2.5, 9, 7, 12],
+          "text-transform": "uppercase", "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 4 },
+        paint: { "text-color": "#ffe3d9", "text-halo-color": "#06080b", "text-halo-width": 1.3 } },
     ],
   };
 }

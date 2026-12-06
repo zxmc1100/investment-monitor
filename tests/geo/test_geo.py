@@ -2,6 +2,7 @@
 blocs table, the fetch fallback, and the screen end to end offline."""
 import io
 import json
+import zlib
 import zipfile
 
 import pytest
@@ -156,6 +157,18 @@ def test_armed_groups_keep_one_colour_and_never_share_one_on_a_map():
     assert out[0]["fc"] == out[1]["fc"]                                    # one name, one colour, on every map
     assert len({x["fc"] for x in out[:4] if x["module"] == "Mali"}) == 3   # never two holders of one map alike
     assert "fc" not in out[4]                                              # a state's ground: the state's colour
+
+
+def test_armed_groups_of_two_maps_that_meet_never_share_a_colour():
+    sq = lambda x: {"type": "Polygon", "coordinates": [[[x, 0], [x + 2, 0], [x + 2, 2], [x, 2], [x, 0]]]}
+    same = next(h for h in (f"G{k}" for k in range(99)) if zlib.crc32(h.lower().encode()) % model.FACTIONS
+                == zlib.crc32(b"rsf") % model.FACTIONS)                   # two names that hash to one colour
+    a = [{"holder": "RSF", "module": "Sudan", "kind": "held", "hmc": None, "towns": 9, "geometry": sq(0)},
+         {"holder": same, "module": "Libya", "kind": "held", "hmc": None, "towns": 5, "geometry": sq(2)},
+         {"holder": same, "module": "Chad", "kind": "held", "hmc": None, "towns": 1, "geometry": sq(40)}]
+    out = model.faction_colours(a)
+    assert out[0]["fc"] != out[1]["fc"]                                    # they touch: told apart
+    assert out[2]["fc"] == out[0]["fc"]                                    # far away: its own colour, shared or not
 
 
 def test_an_area_is_named_once_inside_its_largest_piece():
