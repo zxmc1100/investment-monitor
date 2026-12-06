@@ -463,7 +463,7 @@ export function cardHtml(iso, n, view, p = {}) {
       const its = (p.areas ?? []).filter((a) => (a.state ?? a.holder) === iso);
       const hosted = Object.entries(n.bi ?? {}).sort((a, b) => b[1] - a[1]);
       const zones = grouped(on, (a) => [a.label ?? a.name ?? name(a.holder),
-        a.towns ? towns(a) : a.kind === "held" && /^[A-Z]{3}$/.test(a.holder ?? "") ? `BY ${a.holder}` : KIND[a.kind]]);
+        a.towns ? towns(a) : a.kind === "held" && a.state && a.state !== iso ? `BY ${a.state}` : KIND[a.kind]]);   // ELN is no state
       body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war)
         + (zones.length ? head("GROUND IT DOES NOT HOLD") + list(zones, (r) => r) : row("GROUND IT DOES NOT HOLD", "NONE"))
         + (active.length ? head("ARMED GROUPS ACTIVE") + list(grouped(active, (a) => [a.label ?? a.name ?? "?", towns(a) || KIND.presence]), (r) => r)

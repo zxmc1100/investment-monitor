@@ -103,7 +103,7 @@ def areas(p: dict) -> list[dict]:
             for f in control.ucdp_presence(p.get("ucdp_events", {}), p.get("districts"), drawn)]
     if p.get("atlynx_zones"):                   # the owner's reference: where it draws a country, ours goes
         theirs, ground = atlynx_zones(p["atlynx_zones"], (sources.meta().get("atlynx_zones", {}).get("fetched") or "")[:10])
-        out = [a for a in out if not (a.get("src") in OURS and _theirs(a, ground))] + theirs
+        out = [b for a in out for b in [_around(a, ground, theirs) if a.get("src") in OURS else a] if b] + theirs
     mc = _map_colours()
     out = [{**a, "state": st, "hmc": mc[st] if st and a.get("kind") == "held" else None,
             "label": label(a.get("name") or a.get("holder") or "", a.get("src")), "lp": label_point(a["geometry"]),
@@ -118,16 +118,18 @@ SPILL = 0.1                         # ° — a piece beyond its zone's main coun
 MEXICO = {"mexico_zone": "contested", "mexico_influence": "presence", "zapatista_zone": "held"}
 
 
-def _theirs(a: dict, ground: dict) -> bool:
-    """Our zone gives way to the Atlynx map: its countries are half drawn there or more (the whole Sahel, Myanmar …),
-    or half of the zone lies on ground it draws (Nigeria's north-east, not the south-east it leaves alone)."""
+def _around(a: dict, ground: dict, theirs: list[dict]) -> dict | None:
+    """Our zone beside the Atlynx map's: gone where it draws half a country or more (the whole Sahel, Myanmar …),
+    else only what lies outside the zones it draws (Nigeria's south-east, which it leaves alone), when not a sliver."""
     claim = a.get("claimants") or []
     shapes = control._shapes()
     if claim and all(c in ground and c in shapes and ground[c].area >= 0.5 * shapes[c].area for c in claim):
-        return True
-    g = shapely.make_valid(shape(a["geometry"]))
-    seen = shapely.union_all([ground[c] for c in claim if c in ground]) if claim else None
-    return seen is not None and not seen.is_empty and shapely.intersection(g, seen).area > 0.5 * g.area
+        return None
+    drawn = [shape(t["geometry"]) for t in theirs if set(t["claimants"]) & set(claim)]
+    if not drawn:
+        return a
+    g = shapely.difference(shapely.make_valid(shape(a["geometry"])), shapely.union_all(drawn))
+    return {**a, "geometry": world._geojson(g)} if not shapely.buffer(g, -SLIVER).is_empty else None
 
 
 def atlynx_zones(files: dict[str, list[dict]], fetched: str = "") -> tuple[list[dict], dict]:

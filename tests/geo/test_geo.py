@@ -863,8 +863,12 @@ def test_atlynx_zones_draw_who_holds_ground_never_a_state_on_its_own_and_replace
     out, covered = model.atlynx_zones(files, "2026-12-06")
     by = {a["holder"]: a for a in out}
     assert "Mali" not in by and {"MLI", "BFA", "SYR", "MEX"} <= set(covered)
-    ours = lambda c, x, y: {"claimants": [c], "geometry": sq(x, y, 0.2)}
-    assert model._theirs(ours("BFA", -1.4, 12.1), covered) and not model._theirs(ours("BFA", -4.5, 11), covered)
+    ours = lambda c, x, y, d=0.2: {"claimants": [c], "geometry": sq(x, y, d)}
+    assert model._around(ours("BFA", -1.4, 12.1), covered, out) is None                # inside JNIM's: gone
+    assert shape(model._around(ours("BFA", -4.5, 11), covered, out)["geometry"]).equals(shape(sq(-4.5, 11, 0.2)))   # beside: kept
+    half = model._around(ours("BFA", -1.75, 12.1, 0.5), covered, out)                  # half in it: the rest
+    rest = shape(half["geometry"])
+    assert rest.intersection(shape(sq(-1.5, 12))).area < 1e-9 and abs(rest.area - 0.15) < 1e-6
     assert by["JNIM (al-Qaeda)"]["kind"] == "held" and by["JNIM (al-Qaeda)"]["state"] is None and by["JNIM (al-Qaeda)"]["claimants"] == ["BFA"]
     assert by["Israeli Occupation of Southern Syria"]["state"] == "ISR" and by["Israeli Occupation of Southern Syria"]["claimants"] == ["SYR"]
     assert by["Turkish Influence in Northern Syria"]["state"] == "TUR"
