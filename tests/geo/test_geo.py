@@ -1043,3 +1043,14 @@ def test_a_strip_of_a_country_no_zone_covers_goes_to_the_zone_beside_it_only_whe
     got = model.absorb_slivers([short])[0]
     assert shape(got["geometry"]).bounds == (0.0, 0.0, 10.0, 10.0)
     assert shape(model.absorb_slivers([half])[0]["geometry"]).bounds == (0.0, 0.0, 5.0, 10.0)
+    holed = {"kind": "presence", "holder": "Z", "geometry": mapping(box(0, 0, 10, 10).difference(box(4, 4, 4.05, 4.03)))}
+    assert shape(model.absorb_slivers([holed])[0]["geometry"]).area == pytest.approx(100)   # a small hole (water cut out) filled
+
+
+def test_a_groups_touching_pieces_are_named_once_a_far_one_keeps_its_name():
+    sq = lambda x, w=2: {"type": "Polygon", "coordinates": [[[x, 0], [x + w, 0], [x + w, 2], [x, 2], [x, 0]]]}
+    a = [{"holder": "CNEB", "fc": 1, "lp": [1, 1], "geometry": sq(0, 1)},        # Colombia's piece, smaller
+         {"holder": "CNEB", "fc": 1, "lp": [2, 1], "geometry": sq(1)},           # Peru's, touching
+         {"holder": "CNEB", "fc": 1, "lp": [20, 1], "geometry": sq(20)}]         # far away
+    out = model.one_label(a)
+    assert [x["lp"] for x in out] == [None, [2, 1], [20, 1]]

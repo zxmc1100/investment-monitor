@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fan, focus, viewPaint } from "../../web/app/render/map.js";
+import { fan, focus, groupCard, groupsOn, viewPaint } from "../../web/app/render/map.js";
 
 const nodes = { UKR: { align: "NONE", deaths: 70000, gpr: 88, regimes: ["a", "b"], held: null },
   DEU: { align: "WESTERN", deaths: null, gpr: 40, regimes: [], held: 12.5 }, RUS: { align: "EASTERN", deaths: 9000, gpr: null, regimes: ["a"], held: null } };
@@ -152,4 +152,17 @@ test("a faction coloured near the picked country's own colour takes the palette'
   assert.notEqual(pal[6], "#b0703a");              // JNIM's orange beside Burkina's
   assert.ok(!pal.slice(0, 6).concat(pal.slice(7)).includes(pal[6]));   // and no other faction's colour
   assert.equal(pal[2], "#6f9fbf");                 // a far one keeps its own
+});
+
+test("an armed group is one across borders: a country's groups by name, a picked group's card lists all its ground", () => {
+  const z = (holder, claimants, kind = "held", extra = {}) => ({ properties: { holder, claimants, kind, fc: 1, ...extra } });
+  const fc = { features: [z("CNEB", ["COL"]), z("CNEB", ["PER"]), z("ELN", ["VEN"], "presence", { towns: 2, src: "ucdp" }),
+    { properties: { holder: "RUS", claimants: ["UKR"], kind: "held", hmc: 3, fc: null } }] };
+  assert.deepEqual(groupsOn(fc, "COL"), ["CNEB"]);                 // its Peru piece is drawn as Colombia's too
+  assert.deepEqual(groupsOn(fc, "UKR"), []);                       // a state's ground is no group
+  const card = groupCard("CNEB", fc, { PER: { name: "Peru" } });
+  assert.match(card, /<h4>CNEB<\/h4>/);
+  assert.match(card, /COL<\/span><b>HELD/);
+  assert.match(card, /Peru<\/span><b>HELD/);
+  assert.equal(groupCard("NONE", fc), "");
 });

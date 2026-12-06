@@ -51,10 +51,30 @@ const NEVER = ["==", ["literal", 1], 0];      // no feature (["==", 1, 0] reads 
 // a group ACTIVE (cases, not a front): lighter — less so over a picked country's own strong colour, or it vanishes
 const ZONE_OPACITY = (focus = false) => ["case", ["==", ["get", "kind"], "buffer"], 0.55, ["!=", ["get", "hmc"], null], 1,
   ["==", ["get", "kind"], "presence"], focus ? 0.7 : 0.45, ["!=", ["get", "fc"], null], 0.82, 0];
-const mine = (cur) => ["any", ["==", ["get", "state"], cur], ["in", cur, ["to-string", ["get", "claimants"]]]];
+const GKEY = ["coalesce", ["get", "holder"], ["get", "name"], ""];   // an armed group: every piece of it, every map
+const groupIn = (groups) => ["all", ["!=", ["get", "fc"], null], ["in", GKEY, ["literal", groups]]];
+// on its ground or held by it — and every piece of a group that is (a zone cut by its border stays one)
+const mine = (cur, groups = []) => ["any", ["==", ["get", "state"], cur], ["in", cur, ["to-string", ["get", "claimants"]]], groupIn(groups)];
+
+// the armed groups (by name) with ground on a country. Pure.
+export function groupsOn(fc, iso) {
+  return [...new Set((fc?.features ?? []).map((f) => f.properties)
+    .filter((q) => q.fc != null && (q.state === iso || (q.claimants ?? []).includes(iso))).map((q) => q.holder ?? q.name))];
+}
+
+// a picked armed group's card: its name, its full name, where it holds or is active. Pure.
+export function groupCard(key, fc, nodes = {}) {
+  const parts = (fc?.features ?? []).map((f) => f.properties).filter((q) => q.fc != null && (q.holder ?? q.name) === key);
+  if (!parts.length) return "";
+  const where = {};
+  for (const q of parts) for (const c of q.claimants ?? []) (where[c] ??= new Set()).add(towns(q) || KIND[q.kind] || q.kind);
+  const full = parts.find((q) => q.full)?.full;
+  return `<h4>${esc(parts[0].label ?? key)}</h4>${full ? `<div class="sub">${esc(full)}</div>` : ""}<h5>GROUND</h5>`
+    + Object.entries(where).map(([c, ks]) => `<div class="kv"><span>${esc(nodes[c]?.name ?? c)}</span><b>${esc([...ks].join(" · "))}</b></div>`).join("");
+}
 const lineOf = (cur) => ["any", ["==", ["get", "holder"], cur], ["==", ["get", "claimant"], cur]];   // a front: its two sides
 // with a country under the cursor: zones on its ground (or held by it) as above, the rest faint (named, not painted)
-const zoneOpacity = (sat, cur = null) => (sat ? 0 : cur ? ["case", mine(cur), ZONE_OPACITY(true),
+const zoneOpacity = (sat, cur = null, groups = []) => (sat ? 0 : cur ? ["case", mine(cur, groups), ZONE_OPACITY(true),
   ["!=", ["get", "hmc"], null], 1, ["!=", ["get", "fc"], null], 0.22, 0] : ZONE_OPACITY());
 const CAMP = { WESTERN: "#2f6fb3", EASTERN: "#b3402f", BOTH: "#8a55b3", NONE: "#3a3f47" };
 // CONTROL around the cursor's country: its colour (by its map-colour index), its allies' tints (one a tie)
@@ -269,6 +289,7 @@ function style(world, src) {
           "line-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0.3, 5, 0.75] } },
       { id: "selected", type: "line", source: "world", filter: ["==", ["get", "iso"], ""], paint: { "line-color": "#ffb000", "line-width": 2.2, "line-blur": 0.6 } },
       { id: "selected-held", type: "line", source: "areas", filter: ["==", ["get", "holder"], ""], paint: { "line-color": "#ffb000", "line-width": 1.6, "line-blur": 0.6 } },
+      { id: "group-line", type: "line", source: "areas", filter: NEVER, paint: { "line-color": "#ffb000", "line-width": 2, "line-blur": 0.5 } },
       // Natural Earth's coast is coarse: the fills reach past it (land.json) and OpenStreetMap's water, over them, is the coast
       { id: "osm-water", type: "fill", source: "osm", "source-layer": "water", paint: { "fill-color": "#06080b" } },
       { id: "osm-rivers", type: "line", source: "osm", "source-layer": "waterway", minzoom: 5, filter: ["==", ["get", "class"], "river"],
@@ -573,22 +594,27 @@ function paint(m, p, view, iso) {
   const { fill, legend } = viewPaint(view, p.nodes, view === "TRADE WAR" ? m.defence : m.trade, iso);
   const f = view === "CONTROL" ? focus(iso, p.nodes, p.ties, m.mc) : null;
   const world = view === "CONTROL" && !f, pal = world ? WORLD_MC : MC;    // no country: every one in its colour, no lines
+  const groups = f ? groupsOn(m.areasFc, iso) : [];
   map.setPaintProperty("land", "fill-color", fill ? matchExpr(fill, NODATA) : f ? matchExpr(f.fill, controlColour()) : controlColour(pal));
   map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held, zoneFill(MC_HELD, factionsBeside(f.accent))] : zoneFill(pal));
-  map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(m.sat, f ? iso : null));
+  map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(m.sat, f ? iso : null, groups));
   m.data = Boolean(fill);                       // a view whose colours are its data keeps them thin over the imagery
   map.setPaintProperty("land", "fill-opacity", landOpacity(m));
   if (map.getLayer("claim-hatch")) {
     map.setFilter("claim-hatch", f ? ["all", ZONE, ["!=", ["get", "kind"], "presence"], ["!=", ["get", "state"], iso],   // active ≠ held
-      ["in", iso, ["to-string", ["get", "claimants"]]]] : ["==", ["get", "kind"], "-"]);
+      ["any", ["in", iso, ["to-string", ["get", "claimants"]]], groupIn(groups)]] : ["==", ["get", "kind"], "-"]);
     map.updateImage("claim", pattern("stripes", f ? f.accent : "#ffffff"));
   }
   // ACTIVE ground dotted, so it never reads as held whatever its group's colour beside the country's (a picked
   // country: its own groups only — others' are faint)
-  if (map.getLayer("active-dots")) map.setFilter("active-dots", ["all", ["==", ["get", "kind"], "presence"], ...(f ? [mine(iso)] : [])]);
+  if (map.getLayer("active-dots")) map.setFilter("active-dots", ["all", ["==", ["get", "kind"], "presence"], ...(f ? [mine(iso, groups)] : [])]);
   for (const [id, base] of Object.entries(LINES)) {
-    if (map.getLayer(id)) map.setFilter(id, f ? ["all", base, mine(iso)] : world && id === "areas-line" ? NEVER : base);
+    if (map.getLayer(id)) map.setFilter(id, f ? ["all", base, mine(iso, groups)] : world && id === "areas-line" ? NEVER : base);
   }
+  // a picked armed group: all its pieces outlined and full, every other zone faint
+  const g = m.group && (view === "CONTROL" || view === "WAR") ? ["all", ["!=", ["get", "fc"], null], ["==", GKEY, m.group]] : null;
+  map.setFilter("group-line", g ?? NEVER);
+  if (g && !m.sat) map.setPaintProperty("areas-fill", "fill-opacity", ["case", g, 0.9, ["!=", ["get", "hmc"], null], 1, 0.22]);
   map.setFilter("fronts", f ? lineOf(iso) : world ? NEVER : null);
   // its bases abroad and the bases on its soil, every one drawn (WAR: every base, colliding: fewer when far)
   map.setFilter("bases", f ? ["any", ["==", ["get", "op"], iso], ["==", ["get", "host"], iso],     // its, on it, shared by it
@@ -617,13 +643,15 @@ function satellite(m, on) {     // the imagery bare (a data view's colours thin 
   map.setLayoutProperty("osm-water", "visibility", on ? "none" : "visible");
   m.sat = on;
   map.setPaintProperty("land", "fill-opacity", landOpacity(m));
-  map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(on, m.pick === "CONTROL" && m.sel ? m.sel : null));
+  if (m.p && m.pick) paint(m, m.p, m.pick, m.sel);
+  else map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(on));
   m.el.querySelector(".sat-toggle")?.classList.toggle("on", on);
 }
 
 // No country (the whole world in its colours) or the cursor's country again.
 function free(m, on) {
-  if (m.free === on) return;
+  if (m.free === on && !m.group) return;
+  m.group = null;
   m.free = on;
   if (m.p && m.ui) apply(m, m.p, m.ui);
 }
@@ -819,6 +847,18 @@ async function create(p, ui) {
   });
   m.map.on("mouseleave", "chokes", () => { m.tip.hidden = true; });
   m.map.on("click", (e) => {                 // a country: the cursor to it (it again: no country); the sea: no country
+    const z = m.map.queryRenderedFeatures(e.point, { layers: ["areas-fill"] }).find((f) => f.properties.fc != null)?.properties;
+    const key = z ? z.holder ?? z.name : null;
+    if (key && m.ui) {                         // an armed group: it, all its pieces (it again: back)
+      if (key === m.group) return free(m, m.free);
+      m.group = key;
+      m.free = true;
+      apply(m, m.p, m.ui);
+      const box = boxes({ features: (m.areasFc?.features ?? []).filter((f) => f.properties.fc != null && (f.properties.holder ?? f.properties.name) === key)
+        .map((f) => ({ ...f, properties: { iso: "g" } })) }).g;
+      if (box) m.map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: { top: 50, bottom: 50, left: m.card.offsetWidth + 40, right: 70 }, maxZoom: 7, duration: 1200, essential: true });
+      return;
+    }
     const iso = m.map.queryRenderedFeatures(e.point, { layers: ["land"] })[0]?.properties?.iso;
     if (!iso || !m.p.nodes?.[iso] || !m.ui) return free(m, true);
     if (iso === m.lastKey) return free(m, !m.free);
@@ -842,7 +882,7 @@ async function apply(m, p, ui) {
   m.ui = ui;
   await m.ready;
   const view = ui.pickOf(p) ?? p.pick, cur = ui.followKey(p);
-  if (cur !== m.lastKey) { if (m.lastKey !== undefined) m.free = false; m.lastKey = cur; }   // the cursor moved: its country
+  if (cur !== m.lastKey) { if (m.lastKey !== undefined) m.free = false; m.lastKey = cur; m.group = null; }   // the cursor moved: its country
   const iso = m.free ? null : cur;                 // free: no country, the whole world (opens so; the sea, ×, the country again)
   const head = m.el.closest(".panel")?.querySelector(":scope > .h > span");   // WORLD, not WORLD · UKR, with no country
   if (head) head.textContent = `${p.n}) ${String(p.title ?? "").replace(m.free ? " · {key}" : "{key}", m.free ? "" : cur ?? "—")}`;
@@ -855,6 +895,8 @@ async function apply(m, p, ui) {
   }
   loadOnce(m, "areas", p.areas_url, (fc) => {
     m.map.getSource("areas")?.setData(fc);
+    m.areasFc = fc;
+    if (m.pick) paint(m, m.p, m.pick, m.sel);       // a picked country's groups are known now
     const war = new Set((m.p.edges ?? []).filter((e) => e[2] === "war").flatMap(([a, b]) => [`${a} ${b}`, `${b} ${a}`]));
     m.map.getSource("fronts")?.setData({ type: "FeatureCollection",          // a front: only between two sides at war
       features: fc.features.filter((f) => f.properties.kind === "front" && war.has(`${f.properties.holder} ${f.properties.claimant}`)) });
@@ -890,13 +932,16 @@ async function apply(m, p, ui) {
     pts(t.plants ?? [], (r) => ({ fuel: t.fuels[r[2]], mw: r[3], name: r[4], iso: r[5] }))));
   if (view === "TRADE") loadOnce(m, "sea", p.sea_url, (t) => { m.sea = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
   if (view === "TRADE WAR") loadOnce(m, "defence", p.defence_url, (t) => { m.defence = t; if (m.pick === "TRADE WAR") paint(m, m.p, "TRADE WAR", m.sel); });
-  if (m.pick !== view || ((view === "TRADE" || view === "TRADE WAR" || view === "CONTROL") && m.sel !== iso)) { paint(m, p, view, iso); m.pick = view; }
-  if (m.cardFor !== `${view}|${iso}`) {        // the card follows the view and the cursor (before select: it pads by it)
-    const n = iso ? p.nodes?.[iso] : null;
-    m.card.innerHTML = cardHtml(iso, n, view, p) + `<button type="button" class="close" title="NO COUNTRY: THE WHOLE WORLD">×</button>`;
+  if (m.pick !== view || m.painted !== m.group || ((view === "TRADE" || view === "TRADE WAR" || view === "CONTROL") && m.sel !== iso)) {
+    paint(m, p, view, iso); m.pick = view; m.painted = m.group;
+  }
+  const grp = view === "CONTROL" || view === "WAR" ? m.group : null;
+  if (m.cardFor !== `${view}|${iso}|${grp}`) {        // the card follows the view and the cursor (before select: it pads by it)
+    const n = iso ? p.nodes?.[iso] : null, html = grp ? groupCard(grp, m.areasFc, p.nodes) : cardHtml(iso, n, view, p);
+    m.card.innerHTML = html + `<button type="button" class="close" title="NO COUNTRY: THE WHOLE WORLD">×</button>`;
     m.card.querySelector(".close").onclick = () => free(m, true);
-    m.card.hidden = !n;
-    m.cardFor = `${view}|${iso}`;
+    m.card.hidden = !html;
+    m.cardFor = `${view}|${iso}|${grp}`;
   }
   if (m.sel !== iso) { select(m, p, iso, true); m.sel = iso; }
 }

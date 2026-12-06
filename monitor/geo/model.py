@@ -120,7 +120,7 @@ def areas(p: dict) -> list[dict]:
             "lp": None if (a.get("name") or "").lower() in named else label_point(a["geometry"]),
             "lps": label_points(a["geometry"], GREY_KM2) if a.get("src") == "deepstate" and a.get("kind") == "contested" else None}
            for a in out for st in [a.get("state") or (a.get("holder") if a.get("holder") in mc else None)]]
-    return faction_colours(out)
+    return one_label(faction_colours(out))
 
 
 SNAP = 0.04         # ° — a strip of a country no zone covers, thinner than twice this beside a zone, is that zone's
@@ -147,9 +147,10 @@ def absorb_slivers(out: list[dict]) -> list[dict]:
         rest = shapely.difference(shapely.intersection(c, shapely.buffer(shapely.boundary(zones), 3 * SNAP, quad_segs=2)), zones)
         if rest.is_empty:
             continue
-        thin = shapely.difference(rest, shapely.buffer(shapely.buffer(rest, -SNAP, quad_segs=2), SNAP, quad_segs=2))
+        # square-cornered opening: a convex corner comes back whole (round joins left crumbs at every corner)
+        thin = shapely.difference(rest, shapely.buffer(shapely.buffer(rest, -SNAP, join_style="mitre"), SNAP, join_style="mitre"))
         for part in shapely.get_parts(shapely.intersection(thin, rest)):
-            if part.area < SNAP * SNAP:         # the opening's corner crumbs, not a strip
+            if part.area < 1e-6:                # numeric dust
                 continue
             touch = shapely.buffer(part, SNAP / 8, quad_segs=2)
             k = max(range(len(near)), key=lambda j: shapely.intersection(touch, mine[j]).area)
@@ -244,6 +245,21 @@ def atlynx_zones(files: dict[str, list[dict]], fetched: str = "") -> tuple[list[
 
 FACTIONS = 10
 FACTION_NEAR = 0.5                      # ° within which two armed groups' colours must differ
+
+
+def one_label(found: list[dict]) -> list[dict]:
+    """A group's pieces that touch (a zone cut by a border) are named once, on the largest; one far off keeps its name."""
+    by: dict[str, list] = {}
+    for a in found:
+        if a.get("fc") is not None and a.get("lp") and a.get("geometry"):
+            by.setdefault((a.get("holder") or a.get("name") or "").lower(), []).append(a)
+    for parts in by.values():
+        seen: list = []
+        for a, g in sorted(((a, shapely.make_valid(shape(a["geometry"]))) for a in parts), key=lambda x: -x[1].area):
+            if any(g.distance(k) < 0.01 for k in seen):
+                a["lp"] = None
+            seen.append(g)
+    return found
 
 
 def faction_colours(found: list[dict]) -> list[dict]:
