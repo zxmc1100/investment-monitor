@@ -70,7 +70,7 @@ def test_the_suite_runs_without_an_addon():
     """MONITOR_PRIVATE=0 (tests/conftest.py): the registry is the core's — keys 1–7, no gap, no add-on."""
     from monitor.screens import SCREENS
     assert not plugins.load().screens and plugins.commands() == {} and plugins.ctx_paths() == {}
-    assert {s.id: s.fkey for s in SCREENS.values()} == {"PORT": 1, "OPT": 2, "RISK": 3, "SEC": None, "MKT": 4,
+    assert {s.id: s.fkey for s in SCREENS.values()} == {"PORT": 1, "OPT": 2, "RISK": 3, "SEC": None, "MKT": 4, "GEO": None,
                                                          "ALRT": 5, "TRADES": 6, "BOOKS": 7, "BOOK": None}
 
 
@@ -204,7 +204,7 @@ def test_an_addon_moves_a_core_screens_key_trades_to_8(addon, tmp_path):
     from tests.server.helpers import Recorder
     addon(OWNER_LAYOUT.format(move='hooks.set_fkey("TRADES", 8)\n        hooks.set_fkey("BOOKS", 9)'))
     reg = plugins.apply_screens(dict(CORE))
-    assert {s.id: s.fkey for s in reg.values()} == {"PORT": 1, "OPT": 2, "RISK": 3, "SEC": None, "MKT": 4,
+    assert {s.id: s.fkey for s in reg.values()} == {"PORT": 1, "OPT": 2, "RISK": 3, "SEC": None, "MKT": 4, "GEO": None,
                                                     "MOM": 5, "LABS": 6, "ALRT": 7, "TRADES": 8, "BOOKS": 9,
                                                     "BOOK": None}
     assert reg["TRADES"].inline and reg["TRADES"].public is False          # moved, otherwise the core's own

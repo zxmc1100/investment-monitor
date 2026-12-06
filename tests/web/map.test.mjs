@@ -1,0 +1,23 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { viewPaint } from "../../web/app/render/map.js";
+
+const nodes = { UKR: { align: "NONE", deaths: 70000, gpr: 88, regimes: ["a", "b"], held: null },
+  DEU: { align: "WESTERN", deaths: null, gpr: 40, regimes: [], held: 12.5 }, RUS: { align: "EASTERN", deaths: 9000, gpr: null, regimes: ["a"], held: null } };
+
+test("BLOCS paints each country by its camp", () => {
+  const { fill, legend } = viewPaint("BLOCS", nodes);
+  assert.equal(fill.DEU, "#2f6fb3");
+  assert.equal(fill.RUS, "#b3402f");
+  assert.deepEqual(legend.map((l) => l[0]), ["WESTERN", "EASTERN", "BOTH", "NONE"]);
+});
+
+test("WAR ramps deaths on a log scale; no deaths is NO DATA", () => {
+  const { fill } = viewPaint("WAR", nodes);
+  assert.notEqual(fill.UKR, fill.RUS);
+  assert.equal(fill.DEU, "#23272e");
+});
+
+test("CONTROL keeps the political colours (no fill map)", () => {
+  assert.equal(viewPaint("CONTROL", nodes).fill, null);
+});

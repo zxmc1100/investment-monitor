@@ -7,12 +7,13 @@ import { form } from "./form.js";
 import { heatmap } from "./heatmap.js";
 import { kpi } from "./kpi.js";
 import { ledger } from "./ledger.js";
+import { map } from "./map.js";
 import { notes } from "./notes.js";
 import { paste } from "./paste.js";
 import { scatter } from "./scatter.js";
 import { followed, table } from "./table.js";
 
-const RENDER = { kpi, table, chart, ledger, bars, scatter, heatmap, notes, form, paste, banner };
+const RENDER = { kpi, table, chart, ledger, bars, scatter, heatmap, notes, form, paste, banner, map };
 
 // A panel with views (OPT's WHAT IF, PORT's book) is drawn as the one its title's chips chose — each view a whole
 // panel of its own under the same id and number; the panel itself carries only who it is, its chips and its views.

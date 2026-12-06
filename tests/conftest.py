@@ -38,6 +38,18 @@ def _no_lstc(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_geo_sources(monkeypatch, tmp_path):
+    """The GEO sources (monitor.geo.sources) are never asked in a test and never touch local/geo: the one network
+    call raises unless a test scripts it, and the kept files live in the test's tmp dir."""
+    from monitor.geo import sources
+
+    def offline(url, timeout=60):
+        raise OSError("no network in tests")
+    monkeypatch.setattr(sources, "_get", offline)
+    monkeypatch.setattr(sources, "GEO_DIR", tmp_path / "geo")
+
+
+@pytest.fixture(autouse=True)
 def _no_yahoo_profiles(monkeypatch):
     """Who-is lookups for a ticker no map knows (monitor.screens.identity) never reach Yahoo in a
     test: the profile fetch answers "unknown" unless a test scripts it."""

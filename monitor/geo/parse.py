@@ -1,0 +1,294 @@
+"""Pure parsers: one per source, the raw bytes geo.sources keeps in, plain data out. Every country they name is
+matched to ISO-3 by geo.world.iso3; a name that matches none is returned (`unmatched`), never dropped silently —
+the AUDIT view lists them."""
+from __future__ import annotations
+
+import ast
+import io
+import json
+import zipfile
+from datetime import datetime, timezone
+
+import numpy as np
+import pandas as pd
+import xlrd
+
+from monitor.geo import world
+
+VIOLENCE = {1: "STATE", 2: "NON-STATE", 3: "ONE-SIDED"}
+CONFLICT_TYPE = {1: "EXTRASYSTEMIC", 2: "INTERSTATE", 3: "INTRASTATE", 4: "INTERNATIONALIZED"}
+INCOMPAT = {1: "TERRITORY", 2: "GOVERNMENT", 3: "BOTH"}
+HELD_FILLS = {"#a52714", "#880e4f"}            # DeepStateMap: occupied, occupied before 2022
+CONTESTED_FILLS = {"#bcaaa4", "#bdbdbd"}       # DeepStateMap: status unknown
+CELL = 1.0                                     # event cells on the map, degrees
+
+
+def _iso(name, unmatched: set) -> str | None:
+    iso = world.iso3(name)
+    if iso is None and name not in (None, ""):
+        unmatched.add(str(name))
+    return iso
+
+
+def _flat(geom: dict) -> dict:
+    """Drop a third coordinate (DeepStateMap's KML carries altitude)."""
+    def strip(c):
+        return [strip(x) for x in c] if c and isinstance(c[0], list) else c[:2]
+    return {"type": geom["type"], "coordinates": strip(geom["coordinates"])}
+
+
+# ── DeepStateMap ─────────────────────────────────────────────────────────────
+
+def deepstate(raw: bytes) -> dict:
+    """{asof, areas: [{kind: held|contested, holder, claimant, name, geometry}]} — only DeepStateMap's occupied
+    and unknown-status polygons (its editorial layers — 'occupied Karelia' and the like — are left out)."""
+    j = json.loads(raw)
+    areas = []
+    for f in j.get("map", {}).get("features", []):
+        g, p = f.get("geometry") or {}, f.get("properties") or {}
+        if g.get("type") not in ("Polygon", "MultiPolygon"):
+            continue
+        fill = str(p.get("fill") or "").lower()
+        kind = "held" if fill in HELD_FILLS else "contested" if fill in CONTESTED_FILLS else None
+        if kind is None:
+            continue
+        geom = world.simplify(_flat(g), tol=0.01)
+        if geom is None:
+            continue
+        name = str(p.get("name") or "").split("///")
+        areas.append({"kind": kind, "holder": "RUS" if kind == "held" else None, "claimant": "UKR",
+                      "name": (name[1] if len(name) > 1 else name[0]).strip() or "Occupied", "geometry": geom})
+    ts = j.get("id")
+    asof = datetime.fromtimestamp(ts, timezone.utc).date().isoformat() if isinstance(ts, int) and ts > 1e9 else None
+    return {"asof": asof, "areas": areas}
+
+
+# ── UCDP ─────────────────────────────────────────────────────────────────────
+
+EVENT_COLS = ["id", "type_of_violence", "conflict_new_id", "conflict_name", "side_a", "side_b", "country",
+              "latitude", "longitude", "best", "date_start"]
+
+
+def ucdp_events(raw: bytes) -> dict:
+    """This year's events → per country, per conflict, map cells, monthly deaths. Deaths = UCDP's best estimate."""
+    df = pd.read_csv(io.BytesIO(raw), usecols=EVENT_COLS, low_memory=False).drop_duplicates("id")
+    df["day"] = pd.to_datetime(df["date_start"], errors="coerce")
+    df = df.dropna(subset=["day"])
+    for c in ("best", "latitude", "longitude", "type_of_violence", "conflict_new_id"):
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+    df = df.dropna(subset=["latitude", "longitude", "conflict_new_id"])
+    df["best"] = df["best"].fillna(0)
+    unmatched: set = set()
+    names = {n: _iso(n, unmatched) for n in df["country"].dropna().unique()}
+    df["iso"] = df["country"].map(names)
+    last = df["day"].max()
+    recent = df[df["day"] > last - pd.Timedelta(days=90)]
+    countries = {}
+    for iso, g in df.dropna(subset=["iso"]).groupby("iso"):
+        by = g.groupby("type_of_violence")["best"].sum()
+        r = recent[recent["iso"] == iso]
+        countries[iso] = {"events": int(len(g)), "deaths": int(g["best"].sum()),
+                          "deaths_90d": int(r["best"].sum()), "last": g["day"].max().date().isoformat(),
+                          **{VIOLENCE[k].lower(): int(v) for k, v in by.items() if k in VIOLENCE}}
+    conflicts = []
+    for cid, g in df.groupby("conflict_new_id"):
+        r = recent[recent["conflict_new_id"] == cid]
+        monthly = g.groupby(g["day"].dt.to_period("M"))["best"].sum()
+        conflicts.append({"id": int(cid), "name": str(g["conflict_name"].iloc[0]),
+                          "violence": VIOLENCE.get(int(g["type_of_violence"].iloc[0]), "?"),
+                          "countries": sorted({i for i in g["iso"].dropna()}),
+                          "events": int(len(g)), "deaths": int(g["best"].sum()), "deaths_90d": int(r["best"].sum()),
+                          "last": g["day"].max().date().isoformat(),
+                          "monthly": {str(k): int(v) for k, v in monthly.items()}})
+    conflicts.sort(key=lambda c: -c["deaths"])
+    df["clat"] = (np.floor(df["latitude"] / CELL) + 0.5) * CELL
+    df["clon"] = (np.floor(df["longitude"] / CELL) + 0.5) * CELL
+    cells = []
+    for (lat, lon), g in df.groupby(["clat", "clon"]):
+        top = g.groupby("conflict_name")["best"].sum().idxmax()
+        cells.append({"lon": round(float(lon), 2), "lat": round(float(lat), 2), "deaths": int(g["best"].sum()),
+                      "events": int(len(g)), "last": g["day"].max().date().isoformat(), "top": str(top),
+                      "iso": next(iter(g["iso"].dropna()), None)})
+    return {"first": df["day"].min().date().isoformat(), "last": last.date().isoformat(),
+            "countries": countries, "conflicts": conflicts, "cells": cells, "unmatched": sorted(unmatched)}
+
+
+def _governments(text: str, unmatched: set) -> list[str]:
+    """'Government of Russia (Soviet Union), Government of Iran' → ['RUS', 'IRN']; rebel groups are not states."""
+    out = []
+    for part in str(text or "").split(","):
+        part = part.strip()
+        if part.startswith("Government of "):
+            iso = _iso(part.removeprefix("Government of "), unmatched)
+            if iso:
+                out.append(iso)
+    return out
+
+
+def ucdp_acd(raw: bytes) -> dict:
+    """UCDP/PRIO armed conflicts active in the file's last year: sides, the states backing each, what they fight
+    over, how hard (1 = 25-999 battle deaths a year, 2 = war, 1000+)."""
+    z = zipfile.ZipFile(io.BytesIO(raw))
+    df = pd.read_csv(io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith(".csv")))))
+    year = int(df["year"].max())
+    unmatched: set = set()
+    out = []
+    for _, r in df[df["year"] == year].iterrows():
+        where = []
+        for loc in str(r["location"]).split(","):
+            iso = _iso(loc.strip(), unmatched)
+            if iso:
+                where.append(iso)
+        out.append({"id": int(r["conflict_id"]), "location": str(r["location"]),
+                    "side_a": str(r["side_a"]), "side_b": str(r["side_b"]),
+                    "a": _governments(r["side_a"], unmatched), "b": _governments(r["side_b"], unmatched),
+                    "a_backers": _governments(r.get("side_a_2nd"), unmatched),
+                    "b_backers": _governments(r.get("side_b_2nd"), unmatched),
+                    "where": where, "over": INCOMPAT.get(int(r["incompatibility"]), "?"),
+                    "territory": "" if pd.isna(r["territory_name"]) else str(r["territory_name"]),
+                    "intensity": int(r["intensity_level"]), "type": CONFLICT_TYPE.get(int(r["type_of_conflict"]), "?"),
+                    "since": str(r["start_date"])[:4]})
+    return {"year": year, "conflicts": out, "unmatched": sorted(unmatched)}
+
+
+# ── EU sanctions map ─────────────────────────────────────────────────────────
+
+def _list(v):
+    if isinstance(v, list):
+        return v
+    try:
+        return ast.literal_eval(v) if isinstance(v, str) and v.startswith("[") else []
+    except (ValueError, SyntaxError):
+        return []
+
+
+def eu_sanctions(raw: bytes) -> dict:
+    """Regimes in force in the EU (its own and the UN's it applies) → per country, plus the thematic ones."""
+    unmatched: set = set()
+    countries: dict[str, list] = {}
+    thematic = []
+    for r in json.loads(raw).get("data", []):
+        c = (r.get("country") or {}).get("data")
+        by = ((r.get("adopted_by") or {}).get("data") or {}).get("title")
+        measures = sorted({((m.get("type") or {}).get("data") or {}).get("title") for m in
+                           (r.get("measures") or {}).get("data", [])} - {None})
+        reg = {"id": int(r["id"]), "name": str(r.get("specification") or "").strip(), "by": by,
+               "measures": measures}
+        if isinstance(c, dict) and c.get("code"):
+            iso = _iso(c["code"], unmatched)
+            if iso:
+                countries.setdefault(iso, []).append(reg)
+            else:
+                unmatched.add(f"{c.get('code')} {c.get('title')}")
+        else:
+            thematic.append(reg)
+    stamps = [int(r["amendment"]) for r in json.loads(raw).get("data", []) if str(r.get("amendment") or "").isdigit()]
+    last = datetime.fromtimestamp(max(stamps), timezone.utc).date().isoformat() if stamps else None
+    return {"countries": countries, "thematic": thematic, "unmatched": sorted(unmatched), "last": last}
+
+
+# ── Geopolitical Risk index ──────────────────────────────────────────────────
+
+def _xls(raw: bytes, date_col: str | None = None) -> pd.DataFrame:
+    """The first sheet of an .xls (the GPR files are BIFF, xlrd's format) as a frame; `date_col` from Excel days."""
+    book = xlrd.open_workbook(file_contents=raw)
+    sh = book.sheet_by_index(0)
+    head = [str(c) for c in sh.row_values(0)]
+    df = pd.DataFrame([sh.row_values(i) for i in range(1, sh.nrows)], columns=head).replace("", np.nan)
+    if date_col:
+        df[date_col] = [xlrd.xldate_as_datetime(v, book.datemode) if isinstance(v, float) else pd.NaT
+                        for v in df[date_col]]
+    return df
+
+
+def gpr(raw: bytes, years: int = 10) -> dict:
+    """Monthly: the world (GPR, threats GPRT, acts GPRA) and each country's GPRC_<ISO3>; the last `years` kept
+    for the charts, the whole history for each line's place in it (`pct`: share of months at or below now)."""
+    df = _xls(raw, "month")
+    df["month"] = pd.to_datetime(df["month"], errors="coerce")
+    df = df.dropna(subset=["month"]).set_index("month").sort_index()
+    cut = df.index.max() - pd.DateOffset(years=years)
+    lines = {"WORLD": "GPR", "THREATS": "GPRT", "ACTS": "GPRA",
+             **{c.removeprefix("GPRC_"): c for c in df.columns if str(c).startswith("GPRC_")}}
+    out = {}
+    for key, col in lines.items():
+        s = pd.to_numeric(df[col], errors="coerce").dropna()
+        if s.empty:
+            continue
+        now = float(s.iloc[-1])
+        out[key] = {"now": now, "month": s.index[-1].date().isoformat(), "avg12": float(s.iloc[-13:-1].mean()),
+                    "pct": float((s <= now).mean() * 100),
+                    "series": [[d.date().isoformat(), round(float(v), 2)] for d, v in s[s.index > cut].items()]}
+    return out
+
+
+def gpr_daily(raw: bytes, days: int = 730) -> dict:
+    df = _xls(raw)
+    df["day"] = pd.to_datetime(pd.to_numeric(df["DAY"], errors="coerce").astype("Int64").astype(str), format="%Y%m%d",
+                               errors="coerce")
+    df = df.dropna(subset=["day"]).sort_values("day").tail(days)
+    return {"x": [d.date().isoformat() for d in df["day"]],
+            "gprd": [None if pd.isna(v) else round(float(v), 2) for v in df["GPRD"]],
+            "ma30": [None if pd.isna(v) else round(float(v), 2) for v in df["GPRD_MA30"]]}
+
+
+# ── IMF PortWatch ────────────────────────────────────────────────────────────
+
+def chokepoints(points_raw: bytes, transits_raw: bytes | None) -> dict:
+    """Each chokepoint: where, what passes (industries), ships a day over the last 7 days, the same 7 days a
+    year before, and weekly totals for its spark."""
+    pts = json.loads(points_raw)
+    tr = pd.DataFrame(json.loads(transits_raw)) if transits_raw else pd.DataFrame()
+    last = None
+    if not tr.empty:
+        tr["day"] = pd.to_datetime(tr["date"], errors="coerce", unit="ms" if tr["date"].dtype != object else None)
+        tr = tr.dropna(subset=["day"])
+        last = tr["day"].max()
+    out = []
+    for p in pts:
+        row = {"id": p["portid"], "name": p["portname"], "lon": p["lon"], "lat": p["lat"],
+               "year_total": p.get("vessel_count_total"), "tanker_share": None,
+               "goods": [x for x in (p.get("industry_top1"), p.get("industry_top2"), p.get("industry_top3")) if x],
+               "day7": None, "day7_ago": None, "chg": None, "weekly": []}
+        if p.get("vessel_count_total"):
+            row["tanker_share"] = round(100 * (p.get("vessel_count_tanker") or 0) / p["vessel_count_total"], 1)
+        if last is not None:
+            g = tr[tr["portid"] == p["portid"]].set_index("day")["n_total"].astype(float)
+            now7 = g[g.index > last - pd.Timedelta(days=7)]
+            ago7 = g[(g.index > last - pd.Timedelta(days=371)) & (g.index <= last - pd.Timedelta(days=364))]
+            if len(now7):
+                row["day7"] = round(float(now7.mean()), 1)
+            if len(ago7):
+                row["day7_ago"] = round(float(ago7.mean()), 1)
+            if row["day7"] is not None and row["day7_ago"]:
+                row["chg"] = round((row["day7"] / row["day7_ago"] - 1) * 100, 1)
+            wk = g.resample("W").sum()
+            row["weekly"] = [int(v) for v in wk.iloc[-52:]]
+        out.append(row)
+    return {"last": last.date().isoformat() if last is not None else None, "chokepoints": out}
+
+
+# ── FRED ─────────────────────────────────────────────────────────────────────
+
+def fred(raw: bytes, labels: dict[str, str]) -> dict:
+    """Each series: last value and day, the value a month and a year before it, weekly closes for 2 years."""
+    texts = json.loads(raw)
+    out = {}
+    for sid, label in labels.items():
+        if sid not in texts:
+            continue
+        f = pd.read_csv(io.StringIO(texts[sid]))
+        s = pd.Series(pd.to_numeric(f[sid], errors="coerce").values,
+                      index=pd.to_datetime(f.iloc[:, 0], errors="coerce")).dropna().sort_index()
+        if s.empty:
+            continue
+        t = s.index[-1]
+
+        def at(back):
+            b = s[s.index <= t - back]
+            return float(b.iloc[-1]) if len(b) else None
+        wk = s[s.index > t - pd.DateOffset(years=2)].resample("W").last().dropna()
+        out[sid] = {"label": label, "last": float(s.iloc[-1]), "day": t.date().isoformat(),
+                    "m1": at(pd.DateOffset(months=1)), "y1": at(pd.DateOffset(years=1)),
+                    "weekly": [round(float(v), 4) for v in wk]}
+    return out

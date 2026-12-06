@@ -1,0 +1,127 @@
+"""One picture of the world from every source: each country a node (blocs, wars, sanctions, tension), the edges
+between them (conflict sides and their backers, shared blocs), the ground held against a claim, the chokepoints
+and the macro series — each value carrying the source it came from, so any node can be checked.
+
+`gather` reads geo.sources (fetching what is stale, keeping the last good file on a failure) and is the GEO
+screen's daily part; `audit` says per source what came in, how fresh it is and what failed to match.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from monitor.geo import blocs, parse, sources, world
+
+# The parsers each source feeds (a parse error is recorded like a fetch error: the rest still draws)
+STEPS = {
+    "deepstate": lambda raw: parse.deepstate(raw),
+    "ucdp_events": lambda raw: parse.ucdp_events(raw),
+    "ucdp_acd": lambda raw: parse.ucdp_acd(raw),
+    "eu_sanctions": lambda raw: parse.eu_sanctions(raw),
+    "gpr": lambda raw: parse.gpr(raw),
+    "gpr_daily": lambda raw: parse.gpr_daily(raw),
+    "fred": lambda raw: parse.fred(raw, sources.FRED),
+}
+
+
+def _parsed(raw: dict[str, bytes | None]) -> tuple[dict, dict]:
+    out, errors = {}, {}
+    for sid, step in STEPS.items():
+        if raw.get(sid) is None:
+            continue
+        try:
+            out[sid] = step(raw[sid])
+        except Exception as e:                  # noqa: BLE001 — one bad file never blanks the others
+            errors[sid] = f"parse: {type(e).__name__}: {e}"[:200]
+    if raw.get("chokepoints") is not None:
+        try:
+            out["chokepoints"] = parse.chokepoints(raw["chokepoints"], raw.get("transits"))
+        except Exception as e:                  # noqa: BLE001
+            errors["chokepoints"] = f"parse: {type(e).__name__}: {e}"[:200]
+    return out, errors
+
+
+def areas(p: dict) -> list[dict]:
+    """Ground held against a claim: DeepStateMap's daily line where it answers (it replaces Natural Earth's
+    Crimea and 2014 Donbas), Natural Earth's (corrected) disputed areas everywhere else."""
+    live = p.get("deepstate", {}).get("areas", [])
+    out = [{**a, "claimants": [a["claimant"]], "backer": None, "src": "deepstate"} for a in live]
+    out += [a for a in world.disputed() if not (live and a.get("superseded_by") == "deepstate")]
+    return out
+
+
+def network(p: dict) -> dict[str, dict]:
+    """Every country a node; what each source says about it, under that source's id."""
+    acd = p.get("ucdp_acd", {}).get("conflicts", [])
+    nodes = {}
+    for iso, c in world.countries().items():
+        n = {"name": c["name"], "region": c.get("region"), "align": blocs.align(iso), "blocs": blocs.of(iso)}
+        if (g := p.get("gpr", {}).get(iso)) is not None:
+            n["gpr"] = {k: g[k] for k in ("now", "pct", "avg12", "month")}
+        if (w := p.get("ucdp_events", {}).get("countries", {}).get(iso)) is not None:
+            n["war"] = w
+        mine = [c for c in acd if iso in c["where"] or iso in c["a"] or iso in c["b"]]
+        backing = [c for c in acd if iso in c["a_backers"] or iso in c["b_backers"]]
+        if mine:
+            n["conflicts"] = [c["id"] for c in mine]
+            n["war_level"] = max(c["intensity"] for c in mine)
+        if backing:
+            n["backs"] = [c["id"] for c in backing]
+        if (s := p.get("eu_sanctions", {}).get("countries", {}).get(iso)):
+            n["sanctions"] = [r["name"] for r in s]
+            n["measures"] = sorted({m for r in s for m in r["measures"]})
+        nodes[iso] = n
+    return nodes
+
+
+def edges(p: dict) -> list[dict]:
+    """Country-to-country links the sources state: opposing sides of an armed conflict, and a backer to the side
+    it backs. (Shared blocs are in each node's `blocs`.)"""
+    out = []
+    for c in p.get("ucdp_acd", {}).get("conflicts", []):
+        for a in c["a"]:
+            out += [{"a": a, "b": b, "kind": "war", "conflict": c["id"], "intensity": c["intensity"]} for b in c["b"]]
+        for side, backers in ((c["a"], c["a_backers"]), (c["b"], c["b_backers"])):
+            for x in backers:
+                out += [{"a": x, "b": s, "kind": "backs", "conflict": c["id"]} for s in (side or c["where"][:1])]
+    return out
+
+
+def audit(p: dict, errors: dict) -> list[dict]:
+    """Per source: when it was fetched, the date its data runs to, how many records, what failed to match."""
+    m = sources.meta()
+    asof = {"deepstate": p.get("deepstate", {}).get("asof"), "ucdp_events": p.get("ucdp_events", {}).get("last"),
+            "ucdp_acd": str(p.get("ucdp_acd", {}).get("year") or "") or None,
+            "eu_sanctions": p.get("eu_sanctions", {}).get("last"),
+            "gpr": (p.get("gpr", {}).get("WORLD") or {}).get("month"),
+            "gpr_daily": (p.get("gpr_daily", {}).get("x") or [None])[-1],
+            "transits": p.get("chokepoints", {}).get("last"),
+            "fred": max((s["day"] for s in p.get("fred", {}).values()), default=None)}
+    count = {"deepstate": len(p.get("deepstate", {}).get("areas", [])),
+             "ucdp_events": sum(c["events"] for c in p.get("ucdp_events", {}).get("countries", {}).values()),
+             "ucdp_acd": len(p.get("ucdp_acd", {}).get("conflicts", [])),
+             "eu_sanctions": sum(len(v) for v in p.get("eu_sanctions", {}).get("countries", {}).values()),
+             "gpr": len(p.get("gpr", {})), "gpr_daily": len(p.get("gpr_daily", {}).get("x", [])),
+             "chokepoints": len(p.get("chokepoints", {}).get("chokepoints", [])),
+             "transits": sum(len(c["weekly"]) for c in p.get("chokepoints", {}).get("chokepoints", [])),
+             "fred": len(p.get("fred", {}))}
+    out = []
+    for sid, s in sources.SOURCES.items():
+        rec = m.get(sid, {})
+        err = errors.get(sid) or (rec.get("error") if rec.get("error_at", "") > rec.get("fetched", "") else None)
+        unmatched = p.get(sid, {}).get("unmatched", []) if isinstance(p.get(sid), dict) else []
+        state = "MISSING" if not count.get(sid) else "STALE" if err else "OK"   # STALE: the last good file
+        out.append({"id": sid, "title": s.title, "what": s.what, "url": s.url, "licence": s.licence,
+                    "state": state, "fetched": rec.get("fetched"), "asof": asof.get(sid),
+                    "records": count.get(sid, 0), "unmatched": unmatched, "error": err})
+    return out
+
+
+def gather(*, force: bool = False) -> dict:
+    """The GEO screen's daily part (picklable)."""
+    raw = sources.fetch_all(force=force)
+    p, errors = _parsed(raw)
+    return {"asof": datetime.now(timezone.utc).isoformat(timespec="seconds"), "nodes": network(p), "edges": edges(p),
+            "areas": areas(p), "acd": p.get("ucdp_acd", {}), "events": p.get("ucdp_events", {}),
+            "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
+            "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
+            "audit": audit(p, errors)}

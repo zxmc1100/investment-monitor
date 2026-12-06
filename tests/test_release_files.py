@@ -41,7 +41,7 @@ def test_the_license_is_mit():
 
 
 # import name -> the distribution that provides it (where they differ)
-DIST = {"starlette": "fastapi", "time_machine": "time-machine"}
+DIST = {"starlette": "fastapi", "time_machine": "time-machine", "curl_cffi": "curl-cffi"}
 
 
 def _requirement_lines(name: str) -> list[str]:

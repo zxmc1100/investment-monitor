@@ -1,0 +1,196 @@
+"""GEO: country matching, map simplification, every parser on a small sample of its source's real shape, the
+blocs table, the fetch fallback, and the screen end to end offline."""
+import io
+import json
+import zipfile
+
+import pytest
+
+from monitor.geo import blocs, model, parse, sources, world
+from monitor.screens import SCREENS
+from monitor.screens.base import Ctx
+
+
+# ── matching ─────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("name,iso", [
+    ("Russia (Soviet Union)", "RUS"), ("DR Congo (Zaire)", "COD"), ("Myanmar (Burma)", "MMR"),
+    ("Yemen (North Yemen)", "YEM"), ("United States of America", "USA"), ("Bosnia-Herzegovina", "BIH"),
+    ("Ivory Coast", "CIV"), ("DE", "DEU"), ("deu", "DEU"), ("Germany", "DEU"), ("South Korea", "KOR"),
+    ("Türkiye", "TUR"), ("Australia", "AUS"), ("Hong Kong", "HKG"), ("Atlantis", None), (None, None)])
+def test_every_spelling_a_source_uses_finds_its_country(name, iso):
+    assert world.iso3(name) == iso
+
+
+def test_the_country_table_and_the_map_agree():
+    shapes = json.loads(world.WORLD_JSON.read_text(encoding="utf-8"))["features"]
+    table = world.countries()
+    assert len(table) >= 230 and {f["properties"]["iso"] for f in shapes} == set(table)
+    assert {"DEU", "SGP", "LUX", "MLT", "BHR"} <= set(table)        # micro-states survive simplifying
+
+
+def test_simplify_keeps_rings_closed_and_small_islands():
+    square = {"type": "Polygon", "coordinates": [[[0, 0], [0.004, 0], [0.004, 0.004], [0, 0.004], [0, 0]]]}
+    out = world.simplify(square)
+    ring = out["coordinates"][0]
+    assert ring[0] == ring[-1] and len(ring) >= 4
+
+
+def test_disputed_notes_read_holder_and_claimants():
+    assert world._note("Admin. by India; Claimed by China", "SELF") == ("IND", ["CHN"])
+    assert world._note("Self admin.; Claimed by Georgia", "SELF") == ("SELF", ["GEO"])
+    assert world._note("Claimed by Pakistan and India", "SELF") == (None, ["PAK", "IND"])
+    names = {a["name"] for a in world.disputed()}
+    assert "Artsakh" not in names and "Crimea" in names
+
+
+# ── blocs ────────────────────────────────────────────────────────────────────
+
+def test_bloc_lists_have_their_official_sizes():
+    size = {b: len(m) for b, (_, _, m, _, _) in blocs.BLOCS.items()}
+    assert size["NATO"] == 32 and size["EU"] == 27 and size["G7"] == 7 and size["OPEC"] == 12 and size["ASEAN"] == 11
+    every = {iso for _, _, m, _, _ in blocs.BLOCS.values() for iso in m}
+    assert every <= set(world.countries()), every - set(world.countries())
+
+
+def test_camps_come_from_memberships_alone():
+    assert blocs.align("DEU") == "WESTERN" and blocs.align("RUS") == "EASTERN"
+    assert blocs.align("IND") == "BOTH" and blocs.align("CHE") == "NONE"
+
+
+# ── parsers ──────────────────────────────────────────────────────────────────
+
+EVENTS = """id,relid,type_of_violence,conflict_new_id,conflict_name,side_a,side_b,country,latitude,longitude,best,date_start
+1,x,1,10,Russia - Ukraine,Government of Russia (Soviet Union),Government of Ukraine,Ukraine,48.1,37.6,12,2026-03-01
+2,x,1,10,Russia - Ukraine,Government of Russia (Soviet Union),Government of Ukraine,Ukraine,48.2,37.7,8,2026-09-20
+3,x,3,11,IS - Civilians,IS,Civilians,Nigeria,11.8,13.1,5,2026-09-25
+4,x,2,12,A - B,A,B,Narnia,1.0,1.0,1,2026-09-30
+"""
+
+
+def test_ucdp_events_by_country_conflict_and_cell():
+    out = parse.ucdp_events(EVENTS.encode())
+    assert out["countries"]["UKR"]["deaths"] == 20 and out["countries"]["UKR"]["deaths_90d"] == 8
+    assert out["countries"]["NGA"]["one-sided"] == 5
+    assert out["conflicts"][0]["name"] == "Russia - Ukraine" and out["conflicts"][0]["monthly"] == {"2026-03": 12, "2026-09": 8}
+    assert out["unmatched"] == ["Narnia"]                             # said, never dropped silently
+    cell = next(c for c in out["cells"] if c["iso"] == "UKR")
+    assert (cell["lon"], cell["lat"], cell["deaths"]) == (37.5, 48.5, 20)
+
+
+def test_ucdp_acd_sides_and_backers():
+    csv = ("conflict_id,location,side_a,side_a_id,side_a_2nd,side_b,side_b_id,side_b_2nd,incompatibility,territory_name,"
+           "year,intensity_level,cumulative_intensity,type_of_conflict,start_date\n"
+           "1,\"India, Pakistan\",Government of India,1,,Government of Pakistan,2,,1,Kashmir,2025,1,1,2,1948-10-22\n"
+           "2,Yemen (North Yemen),Government of Yemen (North Yemen),3,\"Government of Saudi Arabia, Government of "
+           "United Arab Emirates\",Ansarallah,4,Government of Iran,2,,2025,2,1,4,2014-01-01\n"
+           "3,Chad,Government of Chad,5,,FACT,6,,2,,2024,1,1,3,2016-01-01\n")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("UcdpPrioConflict_v26_1.csv", csv)
+    out = parse.ucdp_acd(buf.getvalue())
+    assert out["year"] == 2025 and [c["id"] for c in out["conflicts"]] == [1, 2]
+    yem = out["conflicts"][1]
+    assert yem["a"] == ["YEM"] and yem["b"] == [] and yem["a_backers"] == ["SAU", "ARE"] and yem["b_backers"] == ["IRN"]
+    links = model.edges({"ucdp_acd": out})
+    assert {"a": "IND", "b": "PAK", "kind": "war", "conflict": 1, "intensity": 1} in links
+    assert {"a": "IRN", "b": "YEM", "kind": "backs", "conflict": 2} in links    # a side with no state: where it is
+
+
+def test_eu_sanctions_by_country_and_thematic():
+    raw = json.dumps({"data": [
+        {"id": 2, "specification": "Belarus", "amendment": "1776895200", "adopted_by": {"data": {"title": "EU"}},
+         "country": {"data": {"code": "BY"}}, "measures": {"data": [{"type": {"data": {"title": "Arms export"}}}]}},
+        {"id": 9, "specification": "Cyber-attacks", "amendment": "1700000000", "adopted_by": {"data": {"title": "EU"}},
+         "country": {"data": []}, "measures": {"data": []}}]}).encode()
+    out = parse.eu_sanctions(raw)
+    assert out["countries"]["BLR"][0]["measures"] == ["Arms export"] and out["thematic"][0]["name"] == "Cyber-attacks"
+    assert out["last"] == "2026-04-22"
+
+
+def test_deepstate_keeps_occupied_and_contested_only():
+    sq = [[[37, 48, 0], [37.5, 48, 0], [37.5, 48.5, 0], [37, 48.5, 0], [37, 48, 0]]]
+    feats = [{"geometry": {"type": "Polygon", "coordinates": sq}, "properties": {"name": n, "fill": f}} for n, f in
+             (("Окуповано /// Occupied /// x", "#a52714"), ("Статус невідомий /// Unknown status /// x", "#bcaaa4"),
+              ("Окупована Карелія /// Temporarily occupied Karelia", "#ff5252"))]
+    out = parse.deepstate(json.dumps({"id": 1796507524, "map": {"features": feats}}).encode())
+    assert [(a["kind"], a["holder"]) for a in out["areas"]] == [("held", "RUS"), ("contested", None)]
+    assert out["asof"] == "2026-12-05" and len(out["areas"][0]["geometry"]["coordinates"][0][0]) == 2
+
+
+def test_chokepoints_week_against_the_same_week_a_year_before():
+    pts = json.dumps([{"portid": "c1", "portname": "Suez Canal", "lat": 30.6, "lon": 32.4, "vessel_count_total": 100,
+                       "vessel_count_tanker": 25}]).encode()
+    rows = [{"date": f"2025-11-{d:02d}", "portid": "c1", "n_total": 50} for d in range(23, 30)]
+    rows += [{"date": f"2026-11-{d:02d}", "portid": "c1", "n_total": 40} for d in range(23, 30)]
+    out = parse.chokepoints(pts, json.dumps(rows).encode())
+    c = out["chokepoints"][0]
+    assert (c["day7"], c["day7_ago"], c["chg"], c["tanker_share"]) == (40.0, 50.0, -20.0, 25.0)
+
+
+def test_fred_last_month_and_year_back():
+    csv = "observation_date,DGS10\n2025-12-01,4.0\n2026-11-01,4.5\n2026-12-01,5.0\n2026-12-02,\n"
+    out = parse.fred(json.dumps({"DGS10": csv}).encode(), {"DGS10": "US 10Y", "DGS2": "US 2Y"})
+    assert list(out) == ["DGS10"]
+    assert (out["DGS10"]["last"], out["DGS10"]["day"], out["DGS10"]["m1"], out["DGS10"]["y1"]) == (5.0, "2026-12-01", 4.5, 4.0)
+
+
+def test_ucdp_downloads_page_links():
+    page = ('<a href="https://ucdp.uu.se/downloads/candidateged/GEDEvent_v26_0_10.csv">x</a>'
+            '<a href="https://ucdp.uu.se/downloads/candidateged/GEDEvent_v26_01_26_09.csv">y</a>'
+            '<a href="https://ucdp.uu.se/downloads/ucdpprio/ucdp-prio-acd-261-csv.zip">z</a>'
+            '<a href="https://ucdp.uu.se/downloads/ucdpprio/ucdp-prio-acd-261-xlsx.zip">w</a>')
+    links = sources.ucdp_links(page)
+    assert len(links["candidate"]) == 2 and links["acd"] == ["https://ucdp.uu.se/downloads/ucdpprio/ucdp-prio-acd-261-csv.zip"]
+
+
+# ── fetch and the screen ─────────────────────────────────────────────────────
+
+def test_a_failed_ask_keeps_the_last_good_file(monkeypatch):
+    answers = [b'{"map": {"features": []}}', OSError("HTTP 503")]
+
+    def get(url, timeout=60):
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    monkeypatch.setattr(sources, "_get", get)
+    assert sources.fetch("deepstate") == b'{"map": {"features": []}}'
+    assert sources.fetch("deepstate", force=True) == b'{"map": {"features": []}}'
+    rec = sources.meta()["deepstate"]
+    assert rec["fetched"] and "HTTP 503" in rec["error"]
+
+
+def test_the_screen_draws_offline_with_every_source_missing(tmp_path):
+    ctx = Ctx(portfolio_csv=tmp_path / "none.csv")
+    g = SCREENS["GEO"]
+    pay = g.build({"daily": g.run("daily", ctx), "quote": g.run("quote", ctx)}, {})
+    text = json.dumps(pay, allow_nan=False)
+    assert len(text) < 300_000
+    m = pay["panels"][0]
+    assert m["type"] == "map" and "EXPOSURE" not in m["picks"] and len(m["nodes"]) == len(world.countries())
+    assert m["areas"]["features"] and all(f["properties"]["src"] == "naturalearth" for f in m["areas"]["features"])
+    side = pay["panels"][-1]["views"]["SOURCES"]
+    assert {r["state"] for r in side["rows"]} == {"MISSING"} and "NOT CURRENT" in pay["context"]["text"]
+
+
+def test_the_tui_lists_every_view(tmp_path):
+    from monitor.tui import panels
+    ctx = Ctx(portfolio_csv=tmp_path / "none.csv")
+    g = SCREENS["GEO"]
+    m = g.build({"daily": g.run("daily", ctx), "quote": g.run("quote", ctx)}, {})["panels"][0]
+
+    class Ui:
+        view = None
+
+        def pick_of(self, p):
+            return self.view
+
+        def follow_key(self, p):
+            return "UKR"
+    ui = Ui()
+    for ui.view in m["picks"]:
+        lines = panels.map_lines(m, 80, ui)
+        assert lines and all(isinstance(ln, list) for ln in lines)
+    ui.view = "BLOCS"
+    assert panels.LINES["map"](m, 80, ui)[1][0][0].startswith(" UKR")          # the cursor's country first

@@ -1,0 +1,214 @@
+"""Every source the GEO screen reads, with its licence and how often it changes, and the one network call.
+
+Each source is fetched as raw bytes into local/geo/<id>.<ext> (never tracked) and kept: a failed or refused
+ask keeps the last good file and records the error, so the map never blanks. `_get` is the one network call
+(tests replace it); it presents a browser's TLS (curl_cffi, installed with yfinance) because FRED drops plain
+clients. Parsing is geo.parse's (pure).
+"""
+from __future__ import annotations
+
+import json
+import re
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable
+from urllib.parse import urlencode
+
+from monitor import config
+from monitor.data.files import write_bytes_durable, write_text_atomic
+
+GEO_DIR = config.LOCAL_DIR / "geo"
+UA = "Mozilla/5.0 (compatible; investment-monitor)"
+PORTWATCH = "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services"
+UCDP_DOWNLOADS = "https://ucdp.uu.se/downloads/"
+PORTWATCH_DAYS = 400                       # a year back and its same weeks a year before
+# FRED series (keyless CSV): what moves every market, then the strain gauges
+FRED = {
+    "DGS10": "US 10Y YIELD", "DGS2": "US 2Y YIELD", "T10Y2Y": "US 10Y − 2Y", "DFF": "FED FUNDS",
+    "BAMLH0A0HYM2": "US HIGH-YIELD SPREAD", "VIXCLS": "VIX", "DTWEXBGS": "DOLLAR (BROAD)",
+    "DEXUSEU": "USD PER EUR", "DCOILBRENTEU": "BRENT $/BBL", "DHHNGSP": "US NAT GAS $/MMBTU",
+    "T10YIE": "US 10Y BREAKEVEN", "STLFSI4": "FIN. STRESS (STL)", "USEPUINDXD": "US POLICY UNCERTAINTY",
+    "GEPUCURRENT": "GLOBAL POLICY UNCERTAINTY", "PCOPPUSDM": "COPPER $/T",
+}
+
+
+def _get(url: str, timeout: float = 60) -> bytes:
+    """The one network call: GET, a browser's TLS, raise on anything but 200."""
+    from curl_cffi import requests
+    r = requests.get(url, impersonate="chrome", timeout=timeout, headers={"User-Agent": UA})
+    if r.status_code != 200:
+        raise OSError(f"HTTP {r.status_code} from {url.split('?')[0]}")
+    return r.content
+
+
+def _portwatch_daily() -> bytes:
+    since = (datetime.now(timezone.utc).date() - timedelta(days=PORTWATCH_DAYS)).isoformat()
+    rows, offset = [], 0
+    while True:
+        q = {"where": f"date >= DATE '{since}'", "outFields": "date,portid,portname,n_total,n_tanker,n_container,"
+             "n_dry_bulk,capacity", "orderByFields": "date,portid", "resultOffset": offset,
+             "resultRecordCount": 10000, "f": "json"}
+        j = json.loads(_get(f"{PORTWATCH}/Daily_Chokepoints_Data/FeatureServer/0/query?{urlencode(q)}"))
+        if "error" in j:
+            raise OSError(f"PortWatch: {j['error'].get('message')}")
+        page = [f["attributes"] for f in j.get("features", [])]
+        rows += page
+        if not j.get("exceededTransferLimit") or not page:
+            return json.dumps(rows).encode()
+        offset += len(page)
+
+
+def _portwatch_points() -> bytes:
+    q = {"where": "1=1", "outFields": "portid,portname,lat,lon,vessel_count_total,vessel_count_tanker,"
+         "vessel_count_container,industry_top1,industry_top2,industry_top3", "f": "json"}
+    j = json.loads(_get(f"{PORTWATCH}/PortWatch_chokepoints_database/FeatureServer/0/query?{urlencode(q)}"))
+    if "error" in j:
+        raise OSError(f"PortWatch: {j['error'].get('message')}")
+    return json.dumps([f["attributes"] for f in j["features"]]).encode()
+
+
+def ucdp_links(page: str) -> dict[str, list[str]]:
+    """The downloads page's current files: candidate GED (monthly, this year) and UCDP/PRIO armed conflicts. Pure."""
+    hrefs = re.findall(r'href="(https://ucdp\.uu\.se/downloads/[^"]+)"', page)
+    return {"candidate": sorted({h for h in hrefs if "/candidateged/" in h and h.endswith(".csv")}),
+            "acd": [h for h in hrefs if "/ucdpprio/" in h and h.endswith("-csv.zip")][:1]}
+
+
+def _ucdp_page() -> dict[str, list[str]]:
+    return ucdp_links(_get(UCDP_DOWNLOADS).decode("utf-8", "replace"))
+
+
+def _ucdp_events() -> bytes:
+    """This year's candidate events: the year-to-date file plus every later monthly one, one CSV."""
+    files = _ucdp_page()["candidate"]
+    if not files:
+        raise OSError("UCDP: no candidate event file listed")
+    year = datetime.now(timezone.utc).year % 100
+    files = [f for f in files if f"_v{year}_" in f] or files
+    out, header = [], None
+    for f in files:
+        lines = _get(f, timeout=180).decode("utf-8", "replace").splitlines(keepends=True)
+        if not lines:
+            continue
+        if header is None:
+            header = lines[0]
+            out.append(header)
+        out += lines[1:]
+    return "".join(out).encode()
+
+
+def _ucdp_acd() -> bytes:
+    acd = _ucdp_page()["acd"]
+    if not acd:
+        raise OSError("UCDP: no armed-conflict file listed")
+    return _get(acd[0], timeout=120)
+
+
+def _fred() -> bytes:
+    """One ask per series (asked together FRED zips them by frequency and leaves some out): {id: csv}."""
+    out = {}
+    for sid in FRED:
+        try:
+            out[sid] = _get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}", timeout=60).decode("utf-8")
+        except OSError:
+            continue                          # one missing series never costs the others
+    if not out:
+        raise OSError("FRED answered no series")
+    return json.dumps(out).encode()
+
+
+@dataclass(frozen=True)
+class Source:
+    id: str
+    title: str
+    what: str
+    url: str                    # the page a reader checks the data against
+    licence: str
+    ttl_h: float
+    ext: str
+    get: Callable[[], bytes]
+
+
+SOURCES: dict[str, Source] = {s.id: s for s in (
+    Source("deepstate", "DeepStateMap", "Russian-held ground in Ukraine, contested areas", "https://deepstatemap.live",
+           "used with attribution (DeepStateMap)", 12, "json",
+           lambda: _get("https://deepstatemap.live/api/history/last")),
+    Source("ucdp_events", "UCDP candidate events", "deadly events this year: where, who, deaths",
+           "https://ucdp.uu.se/downloads/", "CC BY 4.0 (Uppsala Conflict Data Program)", 72, "csv", _ucdp_events),
+    Source("ucdp_acd", "UCDP/PRIO armed conflicts", "active armed conflicts, their sides and outside backers",
+           "https://ucdp.uu.se/downloads/", "CC BY 4.0 (UCDP/PRIO)", 24 * 14, "zip", _ucdp_acd),
+    Source("eu_sanctions", "EU sanctions map", "EU and UN restrictive measures in force in the EU, by country",
+           "https://www.sanctionsmap.eu", "© European Union, reuse authorised with acknowledgement", 24, "json",
+           lambda: _get("https://www.sanctionsmap.eu/api/v1/regime")),
+    Source("gpr", "Geopolitical Risk index", "newspaper-counted geopolitical risk, world and 44 countries, monthly",
+           "https://www.matteoiacoviello.com/gpr.htm", "free with citation (Caldara & Iacoviello, AER 2022)",
+           24 * 7, "xls", lambda: _get("https://www.matteoiacoviello.com/gpr_files/data_gpr_export.xls", 120)),
+    Source("gpr_daily", "Geopolitical Risk index, daily", "the world index day by day",
+           "https://www.matteoiacoviello.com/gpr.htm", "free with citation (Caldara & Iacoviello, AER 2022)", 24,
+           "xls", lambda: _get("https://www.matteoiacoviello.com/gpr_files/data_gpr_daily_recent.xls", 120)),
+    Source("chokepoints", "IMF PortWatch chokepoints", "the 28 maritime chokepoints, where and what passes",
+           "https://portwatch.imf.org", "IMF PortWatch (UN Global Platform AIS), free with attribution", 24 * 30,
+           "json", _portwatch_points),
+    Source("transits", "IMF PortWatch daily transits", "ships through each chokepoint, day by day",
+           "https://portwatch.imf.org", "IMF PortWatch (UN Global Platform AIS), free with attribution", 24, "json",
+           _portwatch_daily),
+    Source("fred", "FRED", "rates, spreads, dollar, oil, gas, copper, stress and policy uncertainty",
+           "https://fred.stlouisfed.org", "public data (Federal Reserve Bank of St. Louis and its sources)", 12,
+           "json", _fred),
+)}
+# Built into the tracked map files by `python -m monitor geo map`, never fetched by the screen
+STATIC = (
+    ("Natural Earth", "countries, label points, disputed and breakaway areas", "https://www.naturalearthdata.com",
+     "public domain"),
+    ("Blocs", "memberships from each organisation's own list (monitor/geo/blocs.py)", "", "facts"),
+)
+
+
+def path(sid: str) -> Path:
+    s = SOURCES[sid]
+    return GEO_DIR / f"{sid}.{s.ext}"
+
+
+def _meta_file() -> Path:
+    return GEO_DIR / "meta.json"
+
+
+def meta() -> dict:
+    try:
+        return json.loads(_meta_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_meta(m: dict) -> None:
+    write_text_atomic(_meta_file(), json.dumps(m, indent=1, sort_keys=True))
+
+
+def fetch(sid: str, *, force: bool = False, now: float | None = None) -> bytes | None:
+    """The source's raw bytes: the kept file while younger than its ttl, else asked again. A failed ask keeps
+    the kept file (None when there never was one) and records the error in meta.json."""
+    s, p = SOURCES[sid], path(sid)
+    now = time.time() if now is None else now
+    if not force and p.exists() and now - p.stat().st_mtime < s.ttl_h * 3600:
+        return p.read_bytes()
+    m = meta()
+    rec = m.get(sid, {})
+    try:
+        data = s.get()
+        if not data:
+            raise OSError("empty answer")
+        write_bytes_durable(p, data)
+        rec = {"fetched": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "bytes": len(data)}
+    except Exception as e:                  # noqa: BLE001 — any failure keeps the last good file
+        rec = {**rec, "error": f"{type(e).__name__}: {e}"[:200],
+               "error_at": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds")}
+        data = p.read_bytes() if p.exists() else None
+    m[sid] = rec
+    _save_meta(m)
+    return data
+
+
+def fetch_all(*, force: bool = False) -> dict[str, bytes | None]:
+    return {sid: fetch(sid, force=force) for sid in SOURCES}

@@ -1,0 +1,3663 @@
+{
+"ABW": {
+"name": "Aruba",
+"iso2": "AW",
+"lon": -69.97,
+"lat": 12.52,
+"rank": 5,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 106314,
+"gdp_musd": 3056,
+"aliases": [
+"Aruba"
+]
+},
+"AFG": {
+"name": "Afghanistan",
+"iso2": "AF",
+"lon": 66.5,
+"lat": 34.16,
+"rank": 3,
+"continent": "Asia",
+"region": "Southern Asia",
+"pop": 38041754,
+"gdp_musd": 19291,
+"aliases": [
+"Afghanistan",
+"Islamic State of Afghanistan"
+]
+},
+"AGO": {
+"name": "Angola",
+"iso2": "AO",
+"lon": 17.98,
+"lat": -12.18,
+"rank": 3,
+"continent": "Africa",
+"region": "Middle Africa",
+"pop": 31825295,
+"gdp_musd": 88815,
+"aliases": [
+"Angola",
+"People's Republic of Angola"
+]
+},
+"AIA": {
+"name": "Anguilla",
+"iso2": "AI",
+"lon": -63.03,
+"lat": 18.24,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 14731,
+"gdp_musd": 175,
+"aliases": [
+"Anguilla"
+]
+},
+"ALA": {
+"name": "Åland",
+"iso2": "AX",
+"lon": 19.87,
+"lat": 60.16,
+"rank": 6,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 29884,
+"gdp_musd": 1563,
+"aliases": [
+"Aland",
+"Åland",
+"Åland Islands"
+]
+},
+"ALB": {
+"name": "Albania",
+"iso2": "AL",
+"lon": 20.11,
+"lat": 40.65,
+"rank": 6,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 2854191,
+"gdp_musd": 15279,
+"aliases": [
+"Albania",
+"Republic of Albania"
+]
+},
+"AND": {
+"name": "Andorra",
+"iso2": "AD",
+"lon": 1.54,
+"lat": 42.55,
+"rank": 6,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 77142,
+"gdp_musd": 3154,
+"aliases": [
+"Andorra",
+"Principality of Andorra"
+]
+},
+"ARE": {
+"name": "United Arab Emirates",
+"iso2": "AE",
+"lon": 54.55,
+"lat": 23.47,
+"rank": 4,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 9770529,
+"gdp_musd": 421142,
+"aliases": [
+"United Arab Emirates"
+]
+},
+"ARG": {
+"name": "Argentina",
+"iso2": "AR",
+"lon": -64.17,
+"lat": -33.5,
+"rank": 2,
+"continent": "South America",
+"region": "South America",
+"pop": 44938712,
+"gdp_musd": 445445,
+"aliases": [
+"Argentina",
+"Argentine Republic"
+]
+},
+"ARM": {
+"name": "Armenia",
+"iso2": "AM",
+"lon": 44.8,
+"lat": 40.46,
+"rank": 6,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 2957731,
+"gdp_musd": 13672,
+"aliases": [
+"Armenia",
+"Republic of Armenia"
+]
+},
+"ASM": {
+"name": "American Samoa",
+"iso2": "AS",
+"lon": -170.75,
+"lat": -14.33,
+"rank": 4,
+"continent": "Oceania",
+"region": "Polynesia",
+"pop": 55312,
+"gdp_musd": 636,
+"aliases": [
+"American Samoa"
+]
+},
+"ATA": {
+"name": "Antarctica",
+"iso2": "AQ",
+"lon": 35.89,
+"lat": -79.84,
+"rank": 4,
+"continent": "Antarctica",
+"region": "Antarctica",
+"pop": 4490,
+"gdp_musd": 898,
+"aliases": [
+"Antarctica"
+]
+},
+"ATF": {
+"name": "Fr. S. Antarctic Lands",
+"iso2": "TF",
+"lon": 69.12,
+"lat": -49.3,
+"rank": 6,
+"continent": "Seven seas (open ocean)",
+"region": "Seven seas (open ocean)",
+"pop": 140,
+"gdp_musd": 16,
+"aliases": [
+"Fr. S. Antarctic Lands",
+"Fr. S. and Antarctic Lands",
+"French Southern and Antarctic Lands",
+"Territory of the French Southern and Antarctic Lands"
+]
+},
+"ATG": {
+"name": "Antigua and Barb.",
+"iso2": "AG",
+"lon": -61.79,
+"lat": 17.35,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 97118,
+"gdp_musd": 1661,
+"aliases": [
+"Antigua and Barb.",
+"Antigua and Barbuda"
+]
+},
+"AUS": {
+"name": "Australia",
+"iso2": "AU",
+"lon": 134.05,
+"lat": -24.13,
+"rank": 2,
+"continent": "Oceania",
+"region": "Australia and New Zealand",
+"pop": 25364307,
+"gdp_musd": 1396567,
+"aliases": [
+"Ashmore and Cartier Is.",
+"Ashmore and Cartier Islands",
+"Australia",
+"Commonwealth of Australia",
+"Indian Ocean Ter.",
+"Indian Ocean Territories",
+"Territory of Ashmore and Cartier Islands"
+]
+},
+"AUT": {
+"name": "Austria",
+"iso2": "AT",
+"lon": 14.13,
+"lat": 47.52,
+"rank": 4,
+"continent": "Europe",
+"region": "Western Europe",
+"pop": 8877067,
+"gdp_musd": 445075,
+"aliases": [
+"Austria",
+"Republic of Austria"
+]
+},
+"AZE": {
+"name": "Azerbaijan",
+"iso2": "AZ",
+"lon": 47.21,
+"lat": 40.4,
+"rank": 5,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 10023318,
+"gdp_musd": 48047,
+"aliases": [
+"Azerbaijan",
+"Republic of Azerbaijan"
+]
+},
+"BDI": {
+"name": "Burundi",
+"iso2": "BI",
+"lon": 29.92,
+"lat": -3.33,
+"rank": 6,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 11530580,
+"gdp_musd": 3012,
+"aliases": [
+"Burundi",
+"Republic of Burundi"
+]
+},
+"BEL": {
+"name": "Belgium",
+"iso2": "BE",
+"lon": 4.8,
+"lat": 50.79,
+"rank": 2,
+"continent": "Europe",
+"region": "Western Europe",
+"pop": 11484055,
+"gdp_musd": 533097,
+"aliases": [
+"Belgium",
+"Kingdom of Belgium"
+]
+},
+"BEN": {
+"name": "Benin",
+"iso2": "BJ",
+"lon": 2.35,
+"lat": 10.32,
+"rank": 5,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 11801151,
+"gdp_musd": 14390,
+"aliases": [
+"Benin",
+"Republic of Benin"
+]
+},
+"BFA": {
+"name": "Burkina Faso",
+"iso2": "BF",
+"lon": -1.36,
+"lat": 12.67,
+"rank": 3,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 20321378,
+"gdp_musd": 15990,
+"aliases": [
+"Burkina Faso"
+]
+},
+"BGD": {
+"name": "Bangladesh",
+"iso2": "BD",
+"lon": 89.68,
+"lat": 24.21,
+"rank": 3,
+"continent": "Asia",
+"region": "Southern Asia",
+"pop": 163046161,
+"gdp_musd": 302571,
+"aliases": [
+"Bangladesh",
+"People's Republic of Bangladesh"
+]
+},
+"BGR": {
+"name": "Bulgaria",
+"iso2": "BG",
+"lon": 25.16,
+"lat": 42.51,
+"rank": 4,
+"continent": "Europe",
+"region": "Eastern Europe",
+"pop": 6975761,
+"gdp_musd": 68558,
+"aliases": [
+"Bulgaria",
+"Republic of Bulgaria"
+]
+},
+"BHR": {
+"name": "Bahrain",
+"iso2": "BH",
+"lon": 50.55,
+"lat": 26.06,
+"rank": 4,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 1641172,
+"gdp_musd": 38574,
+"aliases": [
+"Bahrain",
+"Kingdom of Bahrain"
+]
+},
+"BHS": {
+"name": "Bahamas",
+"iso2": "BS",
+"lon": -77.15,
+"lat": 26.4,
+"rank": 4,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 389482,
+"gdp_musd": 13578,
+"aliases": [
+"Bahamas",
+"Bahamas, The",
+"Commonwealth of the Bahamas",
+"The Bahamas"
+]
+},
+"BIH": {
+"name": "Bosnia-Herzegovina",
+"iso2": "BA",
+"lon": 18.07,
+"lat": 44.09,
+"rank": 5,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 3301000,
+"gdp_musd": 20164,
+"aliases": [
+"Bosnia and Herz.",
+"Bosnia and Herzegovina",
+"Bosnia-Herzegovina"
+]
+},
+"BLM": {
+"name": "St-Barthélemy",
+"iso2": "BL",
+"lon": -62.83,
+"lat": 17.9,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 9961,
+"gdp_musd": 255,
+"aliases": [
+"Saint Barthelemy",
+"Saint-Barthélemy",
+"St-Barthélemy"
+]
+},
+"BLR": {
+"name": "Belarus",
+"iso2": "BY",
+"lon": 28.42,
+"lat": 53.82,
+"rank": 4,
+"continent": "Europe",
+"region": "Eastern Europe",
+"pop": 9466856,
+"gdp_musd": 63080,
+"aliases": [
+"Belarus",
+"Republic of Belarus"
+]
+},
+"BLZ": {
+"name": "Belize",
+"iso2": "BZ",
+"lon": -88.71,
+"lat": 17.2,
+"rank": 6,
+"continent": "North America",
+"region": "Central America",
+"pop": 390353,
+"gdp_musd": 1879,
+"aliases": [
+"Belize"
+]
+},
+"BMU": {
+"name": "Bermuda",
+"iso2": "BM",
+"lon": -64.76,
+"lat": 32.3,
+"rank": 6,
+"continent": "North America",
+"region": "Northern America",
+"pop": 63918,
+"gdp_musd": 7484,
+"aliases": [
+"Bermuda",
+"The Bermudas or Somers Isles"
+]
+},
+"BOL": {
+"name": "Bolivia",
+"iso2": "BO",
+"lon": -64.59,
+"lat": -16.67,
+"rank": 3,
+"continent": "South America",
+"region": "South America",
+"pop": 11513100,
+"gdp_musd": 40895,
+"aliases": [
+"Bolivia",
+"Plurinational State of Bolivia"
+]
+},
+"BRA": {
+"name": "Brazil",
+"iso2": "BR",
+"lon": -49.56,
+"lat": -12.1,
+"rank": 2,
+"continent": "South America",
+"region": "South America",
+"pop": 211049527,
+"gdp_musd": 1839758,
+"aliases": [
+"Brazil",
+"Federative Republic of Brazil"
+]
+},
+"BRB": {
+"name": "Barbados",
+"iso2": "BB",
+"lon": -59.57,
+"lat": 13.16,
+"rank": 5,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 287025,
+"gdp_musd": 5209,
+"aliases": [
+"Barbados"
+]
+},
+"BRN": {
+"name": "Brunei",
+"iso2": "BN",
+"lon": 114.55,
+"lat": 4.45,
+"rank": 6,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 433285,
+"gdp_musd": 13469,
+"aliases": [
+"Brunei",
+"Brunei Darussalam",
+"Negara Brunei Darussalam"
+]
+},
+"BTN": {
+"name": "Bhutan",
+"iso2": "BT",
+"lon": 90.04,
+"lat": 27.54,
+"rank": 5,
+"continent": "Asia",
+"region": "Southern Asia",
+"pop": 763092,
+"gdp_musd": 2530,
+"aliases": [
+"Bhutan",
+"Kingdom of Bhutan"
+]
+},
+"BWA": {
+"name": "Botswana",
+"iso2": "BW",
+"lon": 24.18,
+"lat": -22.1,
+"rank": 4,
+"continent": "Africa",
+"region": "Southern Africa",
+"pop": 2303697,
+"gdp_musd": 18340,
+"aliases": [
+"Botswana",
+"Republic of Botswana"
+]
+},
+"CAF": {
+"name": "Central African Republic",
+"iso2": "CF",
+"lon": 20.91,
+"lat": 6.99,
+"rank": 4,
+"continent": "Africa",
+"region": "Middle Africa",
+"pop": 4745185,
+"gdp_musd": 2220,
+"aliases": [
+"CAR",
+"Central African Rep.",
+"Central African Republic"
+]
+},
+"CAN": {
+"name": "Canada",
+"iso2": "CA",
+"lon": -101.91,
+"lat": 60.32,
+"rank": 2,
+"continent": "North America",
+"region": "Northern America",
+"pop": 37589262,
+"gdp_musd": 1736425,
+"aliases": [
+"Canada"
+]
+},
+"CHE": {
+"name": "Switzerland",
+"iso2": "CH",
+"lon": 7.46,
+"lat": 46.72,
+"rank": 4,
+"continent": "Europe",
+"region": "Western Europe",
+"pop": 8574832,
+"gdp_musd": 703082,
+"aliases": [
+"Swiss Confederation",
+"Switzerland"
+]
+},
+"CHL": {
+"name": "Chile",
+"iso2": "CL",
+"lon": -72.32,
+"lat": -38.15,
+"rank": 2,
+"continent": "South America",
+"region": "South America",
+"pop": 18952038,
+"gdp_musd": 282318,
+"aliases": [
+"Chile",
+"Republic of Chile"
+]
+},
+"CHN": {
+"name": "China",
+"iso2": "CN",
+"lon": 106.34,
+"lat": 32.5,
+"rank": 2,
+"continent": "Asia",
+"region": "Eastern Asia",
+"pop": 1397715000,
+"gdp_musd": 14342903,
+"aliases": [
+"China",
+"People's Republic of China"
+]
+},
+"CIV": {
+"name": "Ivory Coast",
+"iso2": "CI",
+"lon": -5.57,
+"lat": 7.49,
+"rank": 3,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 25716544,
+"gdp_musd": 58539,
+"aliases": [
+"Cote D'ivoire",
+"Cote d'Ivoire",
+"Côte d'Ivoire",
+"Ivory Coast",
+"Republic of Ivory Coast"
+]
+},
+"CMR": {
+"name": "Cameroon",
+"iso2": "CM",
+"lon": 12.47,
+"lat": 4.59,
+"rank": 3,
+"continent": "Africa",
+"region": "Middle Africa",
+"pop": 25876380,
+"gdp_musd": 39007,
+"aliases": [
+"Cameroon",
+"Republic of Cameroon"
+]
+},
+"COD": {
+"name": "DR Congo",
+"iso2": "CD",
+"lon": 23.46,
+"lat": -1.86,
+"rank": 2,
+"continent": "Africa",
+"region": "Middle Africa",
+"pop": 86790567,
+"gdp_musd": 50400,
+"aliases": [
+"Congo, Dem. Rep.",
+"Congo, Democratic Republic of the",
+"Congo-Kinshasa",
+"DR Congo",
+"Dem. Rep. Congo",
+"Democratic Republic of the Congo",
+"Zaire"
+]
+},
+"COG": {
+"name": "Congo",
+"iso2": "CG",
+"lon": 15.9,
+"lat": 0.14,
+"rank": 4,
+"continent": "Africa",
+"region": "Middle Africa",
+"pop": 5380508,
+"gdp_musd": 12267,
+"aliases": [
+"Congo",
+"Congo, Rep.",
+"Congo, Republic of the",
+"Congo-Brazzaville",
+"Republic of the Congo"
+]
+},
+"COK": {
+"name": "Cook Is.",
+"iso2": "CK",
+"lon": -159.79,
+"lat": -21.22,
+"rank": 4,
+"continent": "Oceania",
+"region": "Polynesia",
+"pop": 17459,
+"gdp_musd": 244,
+"aliases": [
+"Cook Is.",
+"Cook Islands"
+]
+},
+"COL": {
+"name": "Colombia",
+"iso2": "CO",
+"lon": -73.17,
+"lat": 3.37,
+"rank": 2,
+"continent": "South America",
+"region": "South America",
+"pop": 50339443,
+"gdp_musd": 323615,
+"aliases": [
+"Colombia",
+"Republic of Colombia"
+]
+},
+"COM": {
+"name": "Comoros",
+"iso2": "KM",
+"lon": 43.32,
+"lat": -11.73,
+"rank": 6,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 850886,
+"gdp_musd": 1165,
+"aliases": [
+"Comoros",
+"Union of the Comoros"
+]
+},
+"CPV": {
+"name": "Cape Verde",
+"iso2": "CV",
+"lon": -23.64,
+"lat": 15.07,
+"rank": 4,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 549935,
+"gdp_musd": 1981,
+"aliases": [
+"Cabo Verde",
+"Cape Verde",
+"Republic of Cabo Verde"
+]
+},
+"CRI": {
+"name": "Costa Rica",
+"iso2": "CR",
+"lon": -84.08,
+"lat": 10.07,
+"rank": 5,
+"continent": "North America",
+"region": "Central America",
+"pop": 5047561,
+"gdp_musd": 61801,
+"aliases": [
+"Costa Rica",
+"Republic of Costa Rica"
+]
+},
+"CUB": {
+"name": "Cuba",
+"iso2": "CU",
+"lon": -77.98,
+"lat": 21.33,
+"rank": 3,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 11333483,
+"gdp_musd": 100023,
+"aliases": [
+"Cuba",
+"Republic of Cuba"
+]
+},
+"CUW": {
+"name": "Curaçao",
+"iso2": "CW",
+"lon": -68.92,
+"lat": 12.15,
+"rank": 5,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 157538,
+"gdp_musd": 3101,
+"aliases": [
+"Curacao",
+"Curaçao"
+]
+},
+"CYM": {
+"name": "Cayman Is.",
+"iso2": "KY",
+"lon": -81.24,
+"lat": 19.32,
+"rank": 5,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 64948,
+"gdp_musd": 5517,
+"aliases": [
+"Cayman Is.",
+"Cayman Islands"
+]
+},
+"CYN": {
+"name": "N. Cyprus",
+"iso2": null,
+"lon": 33.69,
+"lat": 35.22,
+"rank": 6,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 326000,
+"gdp_musd": 3600,
+"aliases": [
+"Cyprus, Northern",
+"N. Cyprus",
+"Northern Cyprus",
+"Turkish Republic of Northern Cyprus"
+]
+},
+"CYP": {
+"name": "Cyprus",
+"iso2": "CY",
+"lon": 33.08,
+"lat": 34.91,
+"rank": 5,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 1198575,
+"gdp_musd": 24948,
+"aliases": [
+"Cyprus",
+"Republic of Cyprus"
+]
+},
+"CZE": {
+"name": "Czechia",
+"iso2": "CZ",
+"lon": 15.38,
+"lat": 49.88,
+"rank": 5,
+"continent": "Europe",
+"region": "Eastern Europe",
+"pop": 10669709,
+"gdp_musd": 250680,
+"aliases": [
+"Czech Republic",
+"Czechia",
+"Česko"
+]
+},
+"DEU": {
+"name": "Germany",
+"iso2": "DE",
+"lon": 9.68,
+"lat": 50.96,
+"rank": 2,
+"continent": "Europe",
+"region": "Western Europe",
+"pop": 83132799,
+"gdp_musd": 3861123,
+"aliases": [
+"Federal Republic of Germany",
+"Germany"
+]
+},
+"DJI": {
+"name": "Djibouti",
+"iso2": "DJ",
+"lon": 42.5,
+"lat": 11.98,
+"rank": 5,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 973560,
+"gdp_musd": 3324,
+"aliases": [
+"Djibouti",
+"Republic of Djibouti"
+]
+},
+"DMA": {
+"name": "Dominica",
+"iso2": "DM",
+"lon": -61.34,
+"lat": 15.46,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 71808,
+"gdp_musd": 582,
+"aliases": [
+"Commonwealth of Dominica",
+"Dominica"
+]
+},
+"DNK": {
+"name": "Denmark",
+"iso2": "DK",
+"lon": 9.02,
+"lat": 55.97,
+"rank": 4,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 5818553,
+"gdp_musd": 350104,
+"aliases": [
+"Denmark",
+"Kingdom of Denmark"
+]
+},
+"DOM": {
+"name": "Dominican Rep.",
+"iso2": "DO",
+"lon": -70.65,
+"lat": 19.1,
+"rank": 5,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 10738958,
+"gdp_musd": 88941,
+"aliases": [
+"Dominican Rep.",
+"Dominican Republic"
+]
+},
+"DZA": {
+"name": "Algeria",
+"iso2": "DZ",
+"lon": 2.81,
+"lat": 27.4,
+"rank": 3,
+"continent": "Africa",
+"region": "Northern Africa",
+"pop": 43053054,
+"gdp_musd": 171091,
+"aliases": [
+"Algeria",
+"People's Democratic Republic of Algeria"
+]
+},
+"ECU": {
+"name": "Ecuador",
+"iso2": "EC",
+"lon": -78.19,
+"lat": -1.26,
+"rank": 3,
+"continent": "South America",
+"region": "South America",
+"pop": 17373662,
+"gdp_musd": 107435,
+"aliases": [
+"Ecuador",
+"Republic of Ecuador"
+]
+},
+"EGY": {
+"name": "Egypt",
+"iso2": "EG",
+"lon": 29.45,
+"lat": 26.19,
+"rank": 2,
+"continent": "Africa",
+"region": "Northern Africa",
+"pop": 100388073,
+"gdp_musd": 303092,
+"aliases": [
+"Arab Republic of Egypt",
+"Egypt",
+"Egypt, Arab Rep."
+]
+},
+"ERI": {
+"name": "Eritrea",
+"iso2": "ER",
+"lon": 38.29,
+"lat": 15.79,
+"rank": 4,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 6081196,
+"gdp_musd": 2065,
+"aliases": [
+"Eritrea",
+"State of Eritrea"
+]
+},
+"ESH": {
+"name": "W. Sahara",
+"iso2": "EH",
+"lon": -12.63,
+"lat": 23.97,
+"rank": 7,
+"continent": "Africa",
+"region": "Northern Africa",
+"pop": 603253,
+"gdp_musd": 907,
+"aliases": [
+"Sahrawi Arab Democratic Republic",
+"W. Sahara",
+"Western Sahara"
+]
+},
+"ESP": {
+"name": "Spain",
+"iso2": "ES",
+"lon": -3.46,
+"lat": 40.09,
+"rank": 2,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 47076781,
+"gdp_musd": 1393490,
+"aliases": [
+"Kingdom of Spain",
+"Spain"
+]
+},
+"EST": {
+"name": "Estonia",
+"iso2": "EE",
+"lon": 25.87,
+"lat": 58.72,
+"rank": 6,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 1326590,
+"gdp_musd": 31471,
+"aliases": [
+"Estonia",
+"Republic of Estonia"
+]
+},
+"ETH": {
+"name": "Ethiopia",
+"iso2": "ET",
+"lon": 39.09,
+"lat": 8.03,
+"rank": 2,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 112078730,
+"gdp_musd": 95912,
+"aliases": [
+"Ethiopia",
+"Federal Democratic Republic of Ethiopia"
+]
+},
+"FIN": {
+"name": "Finland",
+"iso2": "FI",
+"lon": 27.28,
+"lat": 63.25,
+"rank": 3,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 5520314,
+"gdp_musd": 269296,
+"aliases": [
+"Finland",
+"Republic of Finland"
+]
+},
+"FJI": {
+"name": "Fiji",
+"iso2": "FJ",
+"lon": 177.98,
+"lat": -17.83,
+"rank": 6,
+"continent": "Oceania",
+"region": "Melanesia",
+"pop": 889953,
+"gdp_musd": 5496,
+"aliases": [
+"Fiji",
+"Republic of Fiji"
+]
+},
+"FLK": {
+"name": "Falkland Is.",
+"iso2": "FK",
+"lon": -58.74,
+"lat": -51.61,
+"rank": 5,
+"continent": "South America",
+"region": "South America",
+"pop": 3398,
+"gdp_musd": 282,
+"aliases": [
+"Falkland Is.",
+"Falkland Islands",
+"Falkland Islands (Islas Malvinas)",
+"Falkland Islands / Malvinas",
+"Islas Malvinas"
+]
+},
+"FRA": {
+"name": "France",
+"iso2": "FR",
+"lon": 2.55,
+"lat": 46.7,
+"rank": 2,
+"continent": "Europe",
+"region": "Western Europe",
+"pop": 67059887,
+"gdp_musd": 2715518,
+"aliases": [
+"France",
+"French Republic"
+]
+},
+"FRO": {
+"name": "Faeroe Is.",
+"iso2": "FO",
+"lon": -7.06,
+"lat": 62.19,
+"rank": 6,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 48678,
+"gdp_musd": 3116,
+"aliases": [
+"Faeroe Is.",
+"Faeroe Islands",
+"Faroe Islands",
+"Føroyar Is. (Faeroe Is.)"
+]
+},
+"FSM": {
+"name": "Micronesia",
+"iso2": "FM",
+"lon": 158.23,
+"lat": 6.89,
+"rank": 6,
+"continent": "Oceania",
+"region": "Micronesia",
+"pop": 113815,
+"gdp_musd": 401,
+"aliases": [
+"Federated States of Micronesia",
+"Micronesia",
+"Micronesia, Federated States of"
+]
+},
+"GAB": {
+"name": "Gabon",
+"iso2": "GA",
+"lon": 11.84,
+"lat": -0.44,
+"rank": 4,
+"continent": "Africa",
+"region": "Middle Africa",
+"pop": 2172579,
+"gdp_musd": 16874,
+"aliases": [
+"Gabon",
+"Gabonese Republic"
+]
+},
+"GBR": {
+"name": "United Kingdom",
+"iso2": "GB",
+"lon": -2.12,
+"lat": 54.4,
+"rank": 2,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 66834405,
+"gdp_musd": 2829108,
+"aliases": [
+"Great Britain",
+"UK",
+"United Kingdom",
+"United Kingdom of Great Britain and Northern Ireland"
+]
+},
+"GEO": {
+"name": "Georgia",
+"iso2": "GE",
+"lon": 43.74,
+"lat": 41.87,
+"rank": 5,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 3720382,
+"gdp_musd": 17477,
+"aliases": [
+"Georgia"
+]
+},
+"GGY": {
+"name": "Guernsey",
+"iso2": "GG",
+"lon": -2.56,
+"lat": 49.46,
+"rank": 6,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 62792,
+"gdp_musd": 3465,
+"aliases": [
+"Bailiwick of Guernsey",
+"Guernsey"
+]
+},
+"GHA": {
+"name": "Ghana",
+"iso2": "GH",
+"lon": -1.04,
+"lat": 7.72,
+"rank": 3,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 30417856,
+"gdp_musd": 66983,
+"aliases": [
+"Ghana",
+"Republic of Ghana"
+]
+},
+"GIN": {
+"name": "Guinea",
+"iso2": "GN",
+"lon": -10.02,
+"lat": 10.62,
+"rank": 3,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 12771246,
+"gdp_musd": 12296,
+"aliases": [
+"Guinea",
+"Republic of Guinea"
+]
+},
+"GMB": {
+"name": "Gambia",
+"iso2": "GM",
+"lon": -15.0,
+"lat": 13.64,
+"rank": 6,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 2347706,
+"gdp_musd": 1826,
+"aliases": [
+"Gambia",
+"Gambia, The",
+"Republic of the Gambia",
+"The Gambia"
+]
+},
+"GNB": {
+"name": "Guinea-Bissau",
+"iso2": "GW",
+"lon": -14.52,
+"lat": 12.16,
+"rank": 6,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 1920922,
+"gdp_musd": 1339,
+"aliases": [
+"Guinea-Bissau",
+"Republic of Guinea-Bissau"
+]
+},
+"GNQ": {
+"name": "Eq. Guinea",
+"iso2": "GQ",
+"lon": 8.99,
+"lat": 2.33,
+"rank": 4,
+"continent": "Africa",
+"region": "Middle Africa",
+"pop": 1355986,
+"gdp_musd": 11026,
+"aliases": [
+"Eq. Guinea",
+"Equatorial Guinea",
+"Republic of Equatorial Guinea"
+]
+},
+"GRC": {
+"name": "Greece",
+"iso2": "GR",
+"lon": 21.73,
+"lat": 39.49,
+"rank": 3,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 10716322,
+"gdp_musd": 209852,
+"aliases": [
+"Greece",
+"Hellenic Republic"
+]
+},
+"GRD": {
+"name": "Grenada",
+"iso2": "GD",
+"lon": -61.68,
+"lat": 12.11,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 112003,
+"gdp_musd": 1210,
+"aliases": [
+"Grenada"
+]
+},
+"GRL": {
+"name": "Greenland",
+"iso2": "GL",
+"lon": -39.34,
+"lat": 74.32,
+"rank": 3,
+"continent": "North America",
+"region": "Northern America",
+"pop": 56225,
+"gdp_musd": 3051,
+"aliases": [
+"Greenland"
+]
+},
+"GTM": {
+"name": "Guatemala",
+"iso2": "GT",
+"lon": -90.5,
+"lat": 14.98,
+"rank": 3,
+"continent": "North America",
+"region": "Central America",
+"pop": 16604026,
+"gdp_musd": 76710,
+"aliases": [
+"Guatemala",
+"Republic of Guatemala"
+]
+},
+"GUM": {
+"name": "Guam",
+"iso2": "GU",
+"lon": 144.7,
+"lat": 13.35,
+"rank": 6,
+"continent": "Oceania",
+"region": "Micronesia",
+"pop": 167294,
+"gdp_musd": 5920,
+"aliases": [
+"Guam",
+"Territory of Guam"
+]
+},
+"GUY": {
+"name": "Guyana",
+"iso2": "GY",
+"lon": -58.94,
+"lat": 5.12,
+"rank": 4,
+"continent": "South America",
+"region": "South America",
+"pop": 782766,
+"gdp_musd": 5173,
+"aliases": [
+"Co-operative Republic of Guyana",
+"Guyana"
+]
+},
+"HKG": {
+"name": "Hong Kong",
+"iso2": "HK",
+"lon": 114.1,
+"lat": 22.45,
+"rank": 4,
+"continent": "Asia",
+"region": "Eastern Asia",
+"pop": 7507400,
+"gdp_musd": 365711,
+"aliases": [
+"Hong Kong",
+"Hong Kong S.A.R.",
+"Hong Kong SAR, China",
+"Hong Kong Special Administrative Region, PRC"
+]
+},
+"HMD": {
+"name": "Heard I. and McDonald Is.",
+"iso2": "HM",
+"lon": 73.51,
+"lat": -53.1,
+"rank": 5,
+"continent": "Seven seas (open ocean)",
+"region": "Seven seas (open ocean)",
+"pop": 0,
+"gdp_musd": 0,
+"aliases": [
+"Heard I. and McDonald Is.",
+"Heard I. and McDonald Islands",
+"Heard Island and McDonald Islands",
+"Territory of Heard Island and McDonald Islands"
+]
+},
+"HND": {
+"name": "Honduras",
+"iso2": "HN",
+"lon": -86.89,
+"lat": 14.79,
+"rank": 5,
+"continent": "North America",
+"region": "Central America",
+"pop": 9746117,
+"gdp_musd": 25095,
+"aliases": [
+"Honduras",
+"Republic of Honduras"
+]
+},
+"HRV": {
+"name": "Croatia",
+"iso2": "HR",
+"lon": 16.37,
+"lat": 45.81,
+"rank": 6,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 4067500,
+"gdp_musd": 60752,
+"aliases": [
+"Croatia",
+"Republic of Croatia"
+]
+},
+"HTI": {
+"name": "Haiti",
+"iso2": "HT",
+"lon": -72.22,
+"lat": 19.26,
+"rank": 5,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 11263077,
+"gdp_musd": 14332,
+"aliases": [
+"Haiti",
+"Republic of Haiti"
+]
+},
+"HUN": {
+"name": "Hungary",
+"iso2": "HU",
+"lon": 19.45,
+"lat": 47.09,
+"rank": 5,
+"continent": "Europe",
+"region": "Eastern Europe",
+"pop": 9769949,
+"gdp_musd": 163469,
+"aliases": [
+"Hungary",
+"Republic of Hungary"
+]
+},
+"IDN": {
+"name": "Indonesia",
+"iso2": "ID",
+"lon": 101.89,
+"lat": -0.95,
+"rank": 2,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 270625568,
+"gdp_musd": 1119190,
+"aliases": [
+"Indonesia",
+"Republic of Indonesia"
+]
+},
+"IMN": {
+"name": "Isle of Man",
+"iso2": "IM",
+"lon": -4.53,
+"lat": 54.22,
+"rank": 6,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 84584,
+"gdp_musd": 7491,
+"aliases": [
+"Isle of Man"
+]
+},
+"IND": {
+"name": "India",
+"iso2": "IN",
+"lon": 79.36,
+"lat": 22.69,
+"rank": 2,
+"continent": "Asia",
+"region": "Southern Asia",
+"pop": 1366417754,
+"gdp_musd": 2868929,
+"aliases": [
+"India",
+"Republic of India"
+]
+},
+"IOT": {
+"name": "Br. Indian Ocean Ter.",
+"iso2": "IO",
+"lon": 71.35,
+"lat": -6.19,
+"rank": 5,
+"continent": "Seven seas (open ocean)",
+"region": "Seven seas (open ocean)",
+"pop": 3000,
+"gdp_musd": 120,
+"aliases": [
+"Br. Indian Ocean Ter.",
+"British Indian Ocean Territory"
+]
+},
+"IRL": {
+"name": "Ireland",
+"iso2": "IE",
+"lon": -7.8,
+"lat": 53.08,
+"rank": 3,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 4941444,
+"gdp_musd": 388698,
+"aliases": [
+"Ireland"
+]
+},
+"IRN": {
+"name": "Iran",
+"iso2": "IR",
+"lon": 54.93,
+"lat": 32.17,
+"rank": 2,
+"continent": "Asia",
+"region": "Southern Asia",
+"pop": 82913906,
+"gdp_musd": 453996,
+"aliases": [
+"Iran",
+"Iran, Islamic Rep.",
+"Islamic Republic of Iran"
+]
+},
+"IRQ": {
+"name": "Iraq",
+"iso2": "IQ",
+"lon": 43.26,
+"lat": 33.09,
+"rank": 3,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 39309783,
+"gdp_musd": 234094,
+"aliases": [
+"Iraq",
+"Republic of Iraq"
+]
+},
+"ISL": {
+"name": "Iceland",
+"iso2": "IS",
+"lon": -18.67,
+"lat": 64.78,
+"rank": 3,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 361313,
+"gdp_musd": 24188,
+"aliases": [
+"Iceland",
+"Republic of Iceland"
+]
+},
+"ISR": {
+"name": "Israel",
+"iso2": "IL",
+"lon": 34.85,
+"lat": 30.91,
+"rank": 4,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 9053300,
+"gdp_musd": 394652,
+"aliases": [
+"Israel",
+"State of Israel"
+]
+},
+"ITA": {
+"name": "Italy",
+"iso2": "IT",
+"lon": 11.08,
+"lat": 44.73,
+"rank": 2,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 60297396,
+"gdp_musd": 2003576,
+"aliases": [
+"Italian Republic",
+"Italy"
+]
+},
+"JAM": {
+"name": "Jamaica",
+"iso2": "JM",
+"lon": -77.32,
+"lat": 18.14,
+"rank": 4,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 2948279,
+"gdp_musd": 16458,
+"aliases": [
+"Jamaica"
+]
+},
+"JEY": {
+"name": "Jersey",
+"iso2": "JE",
+"lon": -2.09,
+"lat": 49.22,
+"rank": 6,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 107800,
+"gdp_musd": 5080,
+"aliases": [
+"Bailiwick of Jersey",
+"Jersey"
+]
+},
+"JOR": {
+"name": "Jordan",
+"iso2": "JO",
+"lon": 36.38,
+"lat": 30.81,
+"rank": 4,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 10101694,
+"gdp_musd": 44502,
+"aliases": [
+"Hashemite Kingdom of Jordan",
+"Jordan"
+]
+},
+"JPN": {
+"name": "Japan",
+"iso2": "JP",
+"lon": 138.44,
+"lat": 36.14,
+"rank": 2,
+"continent": "Asia",
+"region": "Eastern Asia",
+"pop": 126264931,
+"gdp_musd": 5081769,
+"aliases": [
+"Japan"
+]
+},
+"KAS": {
+"name": "Siachen Glacier",
+"iso2": null,
+"lon": 77.13,
+"lat": 35.34,
+"rank": 5,
+"continent": "Asia",
+"region": "Southern Asia",
+"pop": 6000,
+"gdp_musd": 15,
+"aliases": [
+"Kashmir",
+"Siachen Glacier"
+]
+},
+"KAZ": {
+"name": "Kazakhstan",
+"iso2": "KZ",
+"lon": 68.69,
+"lat": 49.05,
+"rank": 3,
+"continent": "Asia",
+"region": "Central Asia",
+"pop": 18513930,
+"gdp_musd": 181665,
+"aliases": [
+"Kazakhstan",
+"Republic of Kazakhstan"
+]
+},
+"KEN": {
+"name": "Kenya",
+"iso2": "KE",
+"lon": 37.91,
+"lat": 0.55,
+"rank": 2,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 52573973,
+"gdp_musd": 95503,
+"aliases": [
+"Kenya",
+"Republic of Kenya"
+]
+},
+"KGZ": {
+"name": "Kyrgyzstan",
+"iso2": "KG",
+"lon": 74.53,
+"lat": 41.67,
+"rank": 4,
+"continent": "Asia",
+"region": "Central Asia",
+"pop": 6456900,
+"gdp_musd": 8454,
+"aliases": [
+"Kyrgyz Republic",
+"Kyrgyzstan"
+]
+},
+"KHM": {
+"name": "Cambodia",
+"iso2": "KH",
+"lon": 104.5,
+"lat": 12.65,
+"rank": 3,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 16486542,
+"gdp_musd": 27089,
+"aliases": [
+"Cambodia",
+"Kingdom of Cambodia"
+]
+},
+"KIR": {
+"name": "Kiribati",
+"iso2": "KI",
+"lon": -157.38,
+"lat": 1.82,
+"rank": 6,
+"continent": "Oceania",
+"region": "Micronesia",
+"pop": 117606,
+"gdp_musd": 194,
+"aliases": [
+"Kiribati",
+"Republic of Kiribati"
+]
+},
+"KNA": {
+"name": "St. Kitts and Nevis",
+"iso2": "KN",
+"lon": -62.76,
+"lat": 17.34,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 52834,
+"gdp_musd": 1053,
+"aliases": [
+"Federation of Saint Kitts and Nevis",
+"Saint Kitts and Nevis",
+"St. Kitts and Nevis"
+]
+},
+"KOR": {
+"name": "South Korea",
+"iso2": "KR",
+"lon": 128.13,
+"lat": 36.38,
+"rank": 2,
+"continent": "Asia",
+"region": "Eastern Asia",
+"pop": 51709098,
+"gdp_musd": 1646739,
+"aliases": [
+"Korea",
+"Korea, Rep.",
+"Korea, South",
+"Republic of Korea",
+"South Korea"
+]
+},
+"KOS": {
+"name": "Kosovo",
+"iso2": "XK",
+"lon": 20.86,
+"lat": 42.59,
+"rank": 6,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 1794248,
+"gdp_musd": 7926,
+"aliases": [
+"Kosovo",
+"Republic of Kosovo"
+]
+},
+"KWT": {
+"name": "Kuwait",
+"iso2": "KW",
+"lon": 47.31,
+"lat": 29.41,
+"rank": 6,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 4207083,
+"gdp_musd": 134628,
+"aliases": [
+"Kuwait",
+"State of Kuwait"
+]
+},
+"LAO": {
+"name": "Laos",
+"iso2": "LA",
+"lon": 102.53,
+"lat": 19.43,
+"rank": 4,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 7169455,
+"gdp_musd": 18173,
+"aliases": [
+"Lao PDR",
+"Lao People's Democratic Republic",
+"Laos"
+]
+},
+"LBN": {
+"name": "Lebanon",
+"iso2": "LB",
+"lon": 35.99,
+"lat": 34.13,
+"rank": 5,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 6855713,
+"gdp_musd": 51991,
+"aliases": [
+"Lebanese Republic",
+"Lebanon"
+]
+},
+"LBR": {
+"name": "Liberia",
+"iso2": "LR",
+"lon": -9.46,
+"lat": 6.45,
+"rank": 4,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 4937374,
+"gdp_musd": 3070,
+"aliases": [
+"Liberia",
+"Republic of Liberia"
+]
+},
+"LBY": {
+"name": "Libya",
+"iso2": "LY",
+"lon": 18.01,
+"lat": 26.64,
+"rank": 3,
+"continent": "Africa",
+"region": "Northern Africa",
+"pop": 6777452,
+"gdp_musd": 52091,
+"aliases": [
+"Libya"
+]
+},
+"LCA": {
+"name": "Saint Lucia",
+"iso2": "LC",
+"lon": -60.98,
+"lat": 13.89,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 182790,
+"gdp_musd": 2122,
+"aliases": [
+"Saint Lucia",
+"St. Lucia"
+]
+},
+"LIE": {
+"name": "Liechtenstein",
+"iso2": "LI",
+"lon": 9.56,
+"lat": 47.11,
+"rank": 6,
+"continent": "Europe",
+"region": "Western Europe",
+"pop": 38019,
+"gdp_musd": 6876,
+"aliases": [
+"Liechtenstein",
+"Principality of Liechtenstein"
+]
+},
+"LKA": {
+"name": "Sri Lanka",
+"iso2": "LK",
+"lon": 80.7,
+"lat": 7.58,
+"rank": 3,
+"continent": "Asia",
+"region": "Southern Asia",
+"pop": 21803000,
+"gdp_musd": 84008,
+"aliases": [
+"Democratic Socialist Republic of Sri Lanka",
+"Sri Lanka"
+]
+},
+"LSO": {
+"name": "Lesotho",
+"iso2": "LS",
+"lon": 28.25,
+"lat": -29.48,
+"rank": 6,
+"continent": "Africa",
+"region": "Southern Africa",
+"pop": 2125268,
+"gdp_musd": 2376,
+"aliases": [
+"Kingdom of Lesotho",
+"Lesotho"
+]
+},
+"LTU": {
+"name": "Lithuania",
+"iso2": "LT",
+"lon": 24.09,
+"lat": 55.1,
+"rank": 5,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 2786844,
+"gdp_musd": 54627,
+"aliases": [
+"Lithuania",
+"Republic of Lithuania"
+]
+},
+"LUX": {
+"name": "Luxembourg",
+"iso2": "LU",
+"lon": 6.08,
+"lat": 49.73,
+"rank": 6,
+"continent": "Europe",
+"region": "Western Europe",
+"pop": 619896,
+"gdp_musd": 71104,
+"aliases": [
+"Grand Duchy of Luxembourg",
+"Luxembourg"
+]
+},
+"LVA": {
+"name": "Latvia",
+"iso2": "LV",
+"lon": 25.46,
+"lat": 57.07,
+"rank": 5,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 1912789,
+"gdp_musd": 34102,
+"aliases": [
+"Latvia",
+"Republic of Latvia"
+]
+},
+"MAC": {
+"name": "Macao",
+"iso2": "MO",
+"lon": 113.56,
+"lat": 22.13,
+"rank": 4,
+"continent": "Asia",
+"region": "Eastern Asia",
+"pop": 640445,
+"gdp_musd": 53859,
+"aliases": [
+"Macao",
+"Macao S.A.R",
+"Macao SAR, China",
+"Macao Special Administrative Region, PRC",
+"Macau"
+]
+},
+"MAF": {
+"name": "St-Martin",
+"iso2": "MF",
+"lon": -63.05,
+"lat": 18.08,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 38002,
+"gdp_musd": 562,
+"aliases": [
+"Saint Martin",
+"Saint-Martin",
+"Saint-Martin (French part)",
+"St-Martin",
+"St. Martin (French part)"
+]
+},
+"MAR": {
+"name": "Morocco",
+"iso2": "MA",
+"lon": -7.19,
+"lat": 31.65,
+"rank": 3,
+"continent": "Africa",
+"region": "Northern Africa",
+"pop": 36471769,
+"gdp_musd": 119700,
+"aliases": [
+"Kingdom of Morocco",
+"Morocco"
+]
+},
+"MCO": {
+"name": "Monaco",
+"iso2": "MC",
+"lon": 7.4,
+"lat": 43.74,
+"rank": 6,
+"continent": "Europe",
+"region": "Western Europe",
+"pop": 38964,
+"gdp_musd": 7188,
+"aliases": [
+"Monaco",
+"Principality of Monaco"
+]
+},
+"MDA": {
+"name": "Moldova",
+"iso2": "MD",
+"lon": 28.49,
+"lat": 47.43,
+"rank": 6,
+"continent": "Europe",
+"region": "Eastern Europe",
+"pop": 2657637,
+"gdp_musd": 11968,
+"aliases": [
+"Moldova",
+"Republic of Moldova"
+]
+},
+"MDG": {
+"name": "Madagascar",
+"iso2": "MG",
+"lon": 46.7,
+"lat": -18.63,
+"rank": 3,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 26969307,
+"gdp_musd": 14114,
+"aliases": [
+"Madagascar",
+"Republic of Madagascar"
+]
+},
+"MDV": {
+"name": "Maldives",
+"iso2": "MV",
+"lon": 73.51,
+"lat": 4.17,
+"rank": 5,
+"continent": "Seven seas (open ocean)",
+"region": "Southern Asia",
+"pop": 530953,
+"gdp_musd": 5642,
+"aliases": [
+"Maldives",
+"Republic of Maldives"
+]
+},
+"MEX": {
+"name": "Mexico",
+"iso2": "MX",
+"lon": -102.29,
+"lat": 23.92,
+"rank": 2,
+"continent": "North America",
+"region": "Central America",
+"pop": 127575529,
+"gdp_musd": 1268870,
+"aliases": [
+"Mexico",
+"United Mexican States"
+]
+},
+"MHL": {
+"name": "Marshall Is.",
+"iso2": "MH",
+"lon": 171.19,
+"lat": 7.08,
+"rank": 6,
+"continent": "Oceania",
+"region": "Micronesia",
+"pop": 58791,
+"gdp_musd": 221,
+"aliases": [
+"Marshall Is.",
+"Marshall Islands",
+"Republic of the Marshall Islands"
+]
+},
+"MKD": {
+"name": "North Macedonia",
+"iso2": "MK",
+"lon": 21.56,
+"lat": 41.56,
+"rank": 6,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 2083459,
+"gdp_musd": 12547,
+"aliases": [
+"Macedonia, FYR",
+"North Macedonia",
+"Republic of North Macedonia"
+]
+},
+"MLI": {
+"name": "Mali",
+"iso2": "ML",
+"lon": -2.04,
+"lat": 18.69,
+"rank": 3,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 19658031,
+"gdp_musd": 17279,
+"aliases": [
+"Mali",
+"Republic of Mali"
+]
+},
+"MLT": {
+"name": "Malta",
+"iso2": "MT",
+"lon": 14.43,
+"lat": 35.89,
+"rank": 5,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 502653,
+"gdp_musd": 14989,
+"aliases": [
+"Malta",
+"Republic of Malta"
+]
+},
+"MMR": {
+"name": "Myanmar",
+"iso2": "MM",
+"lon": 95.8,
+"lat": 21.57,
+"rank": 3,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 54045420,
+"gdp_musd": 76085,
+"aliases": [
+"Burma",
+"Myanmar",
+"Republic of the Union of Myanmar"
+]
+},
+"MNE": {
+"name": "Montenegro",
+"iso2": "ME",
+"lon": 19.14,
+"lat": 42.8,
+"rank": 6,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 622137,
+"gdp_musd": 5542,
+"aliases": [
+"Montenegro"
+]
+},
+"MNG": {
+"name": "Mongolia",
+"iso2": "MN",
+"lon": 104.15,
+"lat": 46.0,
+"rank": 3,
+"continent": "Asia",
+"region": "Eastern Asia",
+"pop": 3225167,
+"gdp_musd": 13996,
+"aliases": [
+"Mongolia"
+]
+},
+"MNP": {
+"name": "N. Mariana Is.",
+"iso2": "MP",
+"lon": 145.73,
+"lat": 15.19,
+"rank": 6,
+"continent": "Oceania",
+"region": "Micronesia",
+"pop": 57216,
+"gdp_musd": 1323,
+"aliases": [
+"Commonwealth of the Northern Mariana Islands",
+"N. Mariana Is.",
+"Northern Mariana Islands"
+]
+},
+"MOZ": {
+"name": "Mozambique",
+"iso2": "MZ",
+"lon": 37.84,
+"lat": -13.94,
+"rank": 3,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 30366036,
+"gdp_musd": 15291,
+"aliases": [
+"Mozambique",
+"Republic of Mozambique"
+]
+},
+"MRT": {
+"name": "Mauritania",
+"iso2": "MR",
+"lon": -9.74,
+"lat": 19.59,
+"rank": 3,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 4525696,
+"gdp_musd": 7600,
+"aliases": [
+"Islamic Republic of Mauritania",
+"Mauritania"
+]
+},
+"MSR": {
+"name": "Montserrat",
+"iso2": "MS",
+"lon": -62.19,
+"lat": 16.74,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 4649,
+"gdp_musd": 44,
+"aliases": [
+"Montserrat"
+]
+},
+"MUS": {
+"name": "Mauritius",
+"iso2": "MU",
+"lon": 57.57,
+"lat": -20.3,
+"rank": 5,
+"continent": "Seven seas (open ocean)",
+"region": "Eastern Africa",
+"pop": 1265711,
+"gdp_musd": 14048,
+"aliases": [
+"Mauritius",
+"Republic of Mauritius"
+]
+},
+"MWI": {
+"name": "Malawi",
+"iso2": "MW",
+"lon": 33.61,
+"lat": -13.39,
+"rank": 6,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 18628747,
+"gdp_musd": 7666,
+"aliases": [
+"Malawi",
+"Republic of Malawi"
+]
+},
+"MYS": {
+"name": "Malaysia",
+"iso2": "MY",
+"lon": 113.84,
+"lat": 2.53,
+"rank": 3,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 31949777,
+"gdp_musd": 364681,
+"aliases": [
+"Malaysia"
+]
+},
+"NAM": {
+"name": "Namibia",
+"iso2": "NA",
+"lon": 17.11,
+"lat": -20.58,
+"rank": 3,
+"continent": "Africa",
+"region": "Southern Africa",
+"pop": 2494530,
+"gdp_musd": 12366,
+"aliases": [
+"Namibia",
+"Republic of Namibia"
+]
+},
+"NCL": {
+"name": "New Caledonia",
+"iso2": "NC",
+"lon": 165.08,
+"lat": -21.06,
+"rank": 3,
+"continent": "Oceania",
+"region": "Melanesia",
+"pop": 287800,
+"gdp_musd": 10770,
+"aliases": [
+"New Caledonia"
+]
+},
+"NER": {
+"name": "Niger",
+"iso2": "NE",
+"lon": 9.5,
+"lat": 17.45,
+"rank": 3,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 23310715,
+"gdp_musd": 12911,
+"aliases": [
+"Niger",
+"Republic of Niger"
+]
+},
+"NFK": {
+"name": "Norfolk Island",
+"iso2": "NF",
+"lon": 167.95,
+"lat": -29.03,
+"rank": 5,
+"continent": "Oceania",
+"region": "Australia and New Zealand",
+"pop": 2169,
+"gdp_musd": 32,
+"aliases": [
+"Norfolk Island",
+"Territory of Norfolk Island"
+]
+},
+"NGA": {
+"name": "Nigeria",
+"iso2": "NG",
+"lon": 7.5,
+"lat": 9.44,
+"rank": 2,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 200963599,
+"gdp_musd": 448120,
+"aliases": [
+"Federal Republic of Nigeria",
+"Nigeria"
+]
+},
+"NIC": {
+"name": "Nicaragua",
+"iso2": "NI",
+"lon": -85.07,
+"lat": 12.67,
+"rank": 5,
+"continent": "North America",
+"region": "Central America",
+"pop": 6545502,
+"gdp_musd": 12520,
+"aliases": [
+"Nicaragua",
+"Republic of Nicaragua"
+]
+},
+"NIU": {
+"name": "Niue",
+"iso2": "NU",
+"lon": -169.86,
+"lat": -19.05,
+"rank": 4,
+"continent": "Oceania",
+"region": "Polynesia",
+"pop": 1620,
+"gdp_musd": 10,
+"aliases": [
+"Niue"
+]
+},
+"NLD": {
+"name": "Netherlands",
+"iso2": "NL",
+"lon": 5.61,
+"lat": 52.42,
+"rank": 5,
+"continent": "Europe",
+"region": "Western Europe",
+"pop": 17332850,
+"gdp_musd": 907050,
+"aliases": [
+"Kingdom of the Netherlands",
+"Netherlands"
+]
+},
+"NOR": {
+"name": "Norway",
+"iso2": "NO",
+"lon": 9.68,
+"lat": 61.36,
+"rank": 3,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 5347896,
+"gdp_musd": 403336,
+"aliases": [
+"Kingdom of Norway",
+"Norway"
+]
+},
+"NPL": {
+"name": "Nepal",
+"iso2": "NP",
+"lon": 83.64,
+"lat": 28.3,
+"rank": 3,
+"continent": "Asia",
+"region": "Southern Asia",
+"pop": 28608710,
+"gdp_musd": 30641,
+"aliases": [
+"Nepal"
+]
+},
+"NRU": {
+"name": "Nauru",
+"iso2": "NR",
+"lon": 166.93,
+"lat": -0.52,
+"rank": 6,
+"continent": "Oceania",
+"region": "Micronesia",
+"pop": 12581,
+"gdp_musd": 118,
+"aliases": [
+"Nauru",
+"Republic of Nauru"
+]
+},
+"NZL": {
+"name": "New Zealand",
+"iso2": "NZ",
+"lon": 172.79,
+"lat": -39.76,
+"rank": 2,
+"continent": "Oceania",
+"region": "Australia and New Zealand",
+"pop": 4917000,
+"gdp_musd": 206928,
+"aliases": [
+"New Zealand"
+]
+},
+"OMN": {
+"name": "Oman",
+"iso2": "OM",
+"lon": 57.34,
+"lat": 22.12,
+"rank": 4,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 4974986,
+"gdp_musd": 76331,
+"aliases": [
+"Oman",
+"Sultanate of Oman"
+]
+},
+"PAK": {
+"name": "Pakistan",
+"iso2": "PK",
+"lon": 68.55,
+"lat": 29.33,
+"rank": 2,
+"continent": "Asia",
+"region": "Southern Asia",
+"pop": 216565318,
+"gdp_musd": 278221,
+"aliases": [
+"Islamic Republic of Pakistan",
+"Pakistan"
+]
+},
+"PAN": {
+"name": "Panama",
+"iso2": "PA",
+"lon": -80.35,
+"lat": 8.72,
+"rank": 4,
+"continent": "North America",
+"region": "Central America",
+"pop": 4246439,
+"gdp_musd": 66800,
+"aliases": [
+"Panama",
+"Republic of Panama"
+]
+},
+"PCN": {
+"name": "Pitcairn Is.",
+"iso2": "PN",
+"lon": -128.32,
+"lat": -24.36,
+"rank": 4,
+"continent": "Oceania",
+"region": "Polynesia",
+"pop": 54,
+"gdp_musd": 0,
+"aliases": [
+"Pitcairn Is.",
+"Pitcairn Islands",
+"Pitcairn, Henderson, Ducie and Oeno Islands"
+]
+},
+"PER": {
+"name": "Peru",
+"iso2": "PE",
+"lon": -72.9,
+"lat": -12.98,
+"rank": 2,
+"continent": "South America",
+"region": "South America",
+"pop": 32510453,
+"gdp_musd": 226848,
+"aliases": [
+"Peru",
+"Republic of Peru"
+]
+},
+"PHL": {
+"name": "Philippines",
+"iso2": "PH",
+"lon": 122.47,
+"lat": 11.2,
+"rank": 2,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 108116615,
+"gdp_musd": 376795,
+"aliases": [
+"Philippines",
+"Republic of the Philippines"
+]
+},
+"PLW": {
+"name": "Palau",
+"iso2": "PW",
+"lon": 134.58,
+"lat": 7.52,
+"rank": 6,
+"continent": "Oceania",
+"region": "Micronesia",
+"pop": 18008,
+"gdp_musd": 268,
+"aliases": [
+"Palau",
+"Republic of Palau"
+]
+},
+"PNG": {
+"name": "Papua New Guinea",
+"iso2": "PG",
+"lon": 143.91,
+"lat": -5.7,
+"rank": 2,
+"continent": "Oceania",
+"region": "Melanesia",
+"pop": 8776109,
+"gdp_musd": 24829,
+"aliases": [
+"Independent State of Papua New Guinea",
+"Papua New Guinea"
+]
+},
+"POL": {
+"name": "Poland",
+"iso2": "PL",
+"lon": 19.49,
+"lat": 51.99,
+"rank": 3,
+"continent": "Europe",
+"region": "Eastern Europe",
+"pop": 37970874,
+"gdp_musd": 595858,
+"aliases": [
+"Poland",
+"Republic of Poland"
+]
+},
+"PRI": {
+"name": "Puerto Rico",
+"iso2": "PR",
+"lon": -66.48,
+"lat": 18.23,
+"rank": 5,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 3193694,
+"gdp_musd": 104988,
+"aliases": [
+"Commonwealth of Puerto Rico",
+"Puerto Rico"
+]
+},
+"PRK": {
+"name": "North Korea",
+"iso2": "KP",
+"lon": 126.44,
+"lat": 39.89,
+"rank": 3,
+"continent": "Asia",
+"region": "Eastern Asia",
+"pop": 25666161,
+"gdp_musd": 40000,
+"aliases": [
+"DPRK",
+"Dem. Rep. Korea",
+"Democratic People's Republic of Korea",
+"Korea, Dem. Rep.",
+"Korea, North",
+"North Korea"
+]
+},
+"PRT": {
+"name": "Portugal",
+"iso2": "PT",
+"lon": -8.27,
+"lat": 39.61,
+"rank": 2,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 10269417,
+"gdp_musd": 238785,
+"aliases": [
+"Portugal",
+"Portuguese Republic"
+]
+},
+"PRY": {
+"name": "Paraguay",
+"iso2": "PY",
+"lon": -60.15,
+"lat": -21.67,
+"rank": 4,
+"continent": "South America",
+"region": "South America",
+"pop": 7044636,
+"gdp_musd": 38145,
+"aliases": [
+"Paraguay",
+"Republic of Paraguay"
+]
+},
+"PSE": {
+"name": "Palestine",
+"iso2": "PS",
+"lon": 35.29,
+"lat": 32.05,
+"rank": 5,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 4685306,
+"gdp_musd": 16276,
+"aliases": [
+"Palestine",
+"Palestine (West Bank and Gaza)",
+"State of Palestine",
+"West Bank and Gaza"
+]
+},
+"PYF": {
+"name": "Fr. Polynesia",
+"iso2": "PF",
+"lon": -149.46,
+"lat": -17.63,
+"rank": 4,
+"continent": "Oceania",
+"region": "Polynesia",
+"pop": 279287,
+"gdp_musd": 5490,
+"aliases": [
+"Fr. Polynesia",
+"French Polynesia"
+]
+},
+"QAT": {
+"name": "Qatar",
+"iso2": "QA",
+"lon": 51.14,
+"lat": 25.24,
+"rank": 5,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 2832067,
+"gdp_musd": 175837,
+"aliases": [
+"Qatar",
+"State of Qatar"
+]
+},
+"ROU": {
+"name": "Romania",
+"iso2": "RO",
+"lon": 24.97,
+"lat": 45.73,
+"rank": 3,
+"continent": "Europe",
+"region": "Eastern Europe",
+"pop": 19356544,
+"gdp_musd": 250077,
+"aliases": [
+"Romania"
+]
+},
+"RUS": {
+"name": "Russia",
+"iso2": "RU",
+"lon": 44.69,
+"lat": 58.25,
+"rank": 2,
+"continent": "Europe",
+"region": "Eastern Europe",
+"pop": 144373535,
+"gdp_musd": 1699876,
+"aliases": [
+"Russia",
+"Russian Federation"
+]
+},
+"RWA": {
+"name": "Rwanda",
+"iso2": "RW",
+"lon": 30.1,
+"lat": -1.9,
+"rank": 3,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 12626950,
+"gdp_musd": 10354,
+"aliases": [
+"Republic of Rwanda",
+"Rwanda"
+]
+},
+"SAU": {
+"name": "Saudi Arabia",
+"iso2": "SA",
+"lon": 44.7,
+"lat": 23.81,
+"rank": 2,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 34268528,
+"gdp_musd": 792966,
+"aliases": [
+"Kingdom of Saudi Arabia",
+"Saudi Arabia"
+]
+},
+"SDN": {
+"name": "Sudan",
+"iso2": "SD",
+"lon": 29.26,
+"lat": 16.33,
+"rank": 3,
+"continent": "Africa",
+"region": "Northern Africa",
+"pop": 42813238,
+"gdp_musd": 30513,
+"aliases": [
+"Republic of the Sudan",
+"Sudan"
+]
+},
+"SEN": {
+"name": "Senegal",
+"iso2": "SN",
+"lon": -14.78,
+"lat": 15.14,
+"rank": 3,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 16296364,
+"gdp_musd": 23578,
+"aliases": [
+"Republic of Senegal",
+"Senegal"
+]
+},
+"SGP": {
+"name": "Singapore",
+"iso2": "SG",
+"lon": 103.82,
+"lat": 1.37,
+"rank": 6,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 5703569,
+"gdp_musd": 372062,
+"aliases": [
+"Republic of Singapore",
+"Singapore"
+]
+},
+"SGS": {
+"name": "S. Geo. and the Is.",
+"iso2": "GS",
+"lon": -31.06,
+"lat": -55.68,
+"rank": 4,
+"continent": "Seven seas (open ocean)",
+"region": "Seven seas (open ocean)",
+"pop": 30,
+"gdp_musd": 0,
+"aliases": [
+"S. Geo. and the Is.",
+"South Georgia and the Islands"
+]
+},
+"SHN": {
+"name": "Saint Helena",
+"iso2": "SH",
+"lon": -5.71,
+"lat": -15.95,
+"rank": 6,
+"continent": "Seven seas (open ocean)",
+"region": "Western Africa",
+"pop": 4534,
+"gdp_musd": 31,
+"aliases": [
+"Saint Helena",
+"Saint Helena, Ascension, and Tristan da Cunha",
+"St. Helena"
+]
+},
+"SLB": {
+"name": "Solomon Is.",
+"iso2": "SB",
+"lon": 159.17,
+"lat": -8.03,
+"rank": 3,
+"continent": "Oceania",
+"region": "Melanesia",
+"pop": 669823,
+"gdp_musd": 1589,
+"aliases": [
+"Solomon Is.",
+"Solomon Islands"
+]
+},
+"SLE": {
+"name": "Sierra Leone",
+"iso2": "SL",
+"lon": -11.76,
+"lat": 8.62,
+"rank": 4,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 7813215,
+"gdp_musd": 4121,
+"aliases": [
+"Republic of Sierra Leone",
+"Sierra Leone"
+]
+},
+"SLV": {
+"name": "El Salvador",
+"iso2": "SV",
+"lon": -88.89,
+"lat": 13.69,
+"rank": 6,
+"continent": "North America",
+"region": "Central America",
+"pop": 6453553,
+"gdp_musd": 27022,
+"aliases": [
+"El Salvador",
+"Republic of El Salvador"
+]
+},
+"SMR": {
+"name": "San Marino",
+"iso2": "SM",
+"lon": 12.44,
+"lat": 43.93,
+"rank": 6,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 33860,
+"gdp_musd": 1655,
+"aliases": [
+"Republic of San Marino",
+"San Marino"
+]
+},
+"SOL": {
+"name": "Somaliland",
+"iso2": null,
+"lon": 46.73,
+"lat": 9.44,
+"rank": 5,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 5096159,
+"gdp_musd": 17836,
+"aliases": [
+"Republic of Somaliland",
+"Somaliland"
+]
+},
+"SOM": {
+"name": "Somalia",
+"iso2": "SO",
+"lon": 45.19,
+"lat": 3.57,
+"rank": 6,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 10192317.3,
+"gdp_musd": 4719,
+"aliases": [
+"Federal Republic of Somalia",
+"Somalia"
+]
+},
+"SPM": {
+"name": "St. Pierre and Miquelon",
+"iso2": "PM",
+"lon": -56.33,
+"lat": 47.04,
+"rank": 4,
+"continent": "North America",
+"region": "Northern America",
+"pop": 5997,
+"gdp_musd": 215,
+"aliases": [
+"Saint Pierre and Miquelon",
+"St. Pierre and Miquelon"
+]
+},
+"SRB": {
+"name": "Serbia",
+"iso2": "RS",
+"lon": 20.79,
+"lat": 44.19,
+"rank": 5,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 6944975,
+"gdp_musd": 51475,
+"aliases": [
+"Republic of Serbia",
+"Serbia"
+]
+},
+"SSD": {
+"name": "South Sudan",
+"iso2": "SS",
+"lon": 30.39,
+"lat": 7.23,
+"rank": 3,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 11062113,
+"gdp_musd": 11998,
+"aliases": [
+"Republic of South Sudan",
+"S. Sudan",
+"South Sudan"
+]
+},
+"STP": {
+"name": "São Tomé and Principe",
+"iso2": "ST",
+"lon": 7.02,
+"lat": 0.97,
+"rank": 6,
+"continent": "Africa",
+"region": "Middle Africa",
+"pop": 215056,
+"gdp_musd": 418,
+"aliases": [
+"Democratic Republic of São Tomé and Principe",
+"Sao Tome and Principe",
+"São Tomé and Principe"
+]
+},
+"SUR": {
+"name": "Suriname",
+"iso2": "SR",
+"lon": -55.91,
+"lat": 4.14,
+"rank": 4,
+"continent": "South America",
+"region": "South America",
+"pop": 581363,
+"gdp_musd": 3697,
+"aliases": [
+"Republic of Suriname",
+"Suriname"
+]
+},
+"SVK": {
+"name": "Slovakia",
+"iso2": "SK",
+"lon": 19.05,
+"lat": 48.73,
+"rank": 6,
+"continent": "Europe",
+"region": "Eastern Europe",
+"pop": 5454073,
+"gdp_musd": 105079,
+"aliases": [
+"Slovak Republic",
+"Slovakia"
+]
+},
+"SVN": {
+"name": "Slovenia",
+"iso2": "SI",
+"lon": 14.92,
+"lat": 46.06,
+"rank": 6,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 2087946,
+"gdp_musd": 54174,
+"aliases": [
+"Republic of Slovenia",
+"Slovenia"
+]
+},
+"SWE": {
+"name": "Sweden",
+"iso2": "SE",
+"lon": 19.02,
+"lat": 65.86,
+"rank": 3,
+"continent": "Europe",
+"region": "Northern Europe",
+"pop": 10285453,
+"gdp_musd": 530883,
+"aliases": [
+"Kingdom of Sweden",
+"Sweden"
+]
+},
+"SWZ": {
+"name": "Eswatini",
+"iso2": "SZ",
+"lon": 31.47,
+"lat": -26.53,
+"rank": 4,
+"continent": "Africa",
+"region": "Southern Africa",
+"pop": 1148130,
+"gdp_musd": 4471,
+"aliases": [
+"Eswatini",
+"Kingdom of eSwatini",
+"Swaziland",
+"eSwatini"
+]
+},
+"SXM": {
+"name": "Sint Maarten",
+"iso2": "SX",
+"lon": -63.07,
+"lat": 18.04,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 40733,
+"gdp_musd": 1185,
+"aliases": [
+"Sint Maarten",
+"Sint Maarten (Dutch part)",
+"St. Maarten (Dutch part)"
+]
+},
+"SYC": {
+"name": "Seychelles",
+"iso2": "SC",
+"lon": 55.48,
+"lat": -4.68,
+"rank": 6,
+"continent": "Seven seas (open ocean)",
+"region": "Eastern Africa",
+"pop": 97625,
+"gdp_musd": 1703,
+"aliases": [
+"Republic of Seychelles",
+"Seychelles"
+]
+},
+"SYR": {
+"name": "Syria",
+"iso2": "SY",
+"lon": 38.28,
+"lat": 35.01,
+"rank": 3,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 17070135,
+"gdp_musd": 98830,
+"aliases": [
+"Syria",
+"Syrian Arab Republic"
+]
+},
+"TCA": {
+"name": "Turks and Caicos Is.",
+"iso2": "TC",
+"lon": -71.75,
+"lat": 21.82,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 38191,
+"gdp_musd": 1197,
+"aliases": [
+"Turks and Caicos Is.",
+"Turks and Caicos Islands"
+]
+},
+"TCD": {
+"name": "Chad",
+"iso2": "TD",
+"lon": 18.65,
+"lat": 15.14,
+"rank": 3,
+"continent": "Africa",
+"region": "Middle Africa",
+"pop": 15946876,
+"gdp_musd": 11314,
+"aliases": [
+"Chad",
+"Republic of Chad"
+]
+},
+"TGO": {
+"name": "Togo",
+"iso2": "TG",
+"lon": 1.06,
+"lat": 8.81,
+"rank": 6,
+"continent": "Africa",
+"region": "Western Africa",
+"pop": 8082366,
+"gdp_musd": 5490,
+"aliases": [
+"Togo",
+"Togolese Republic"
+]
+},
+"THA": {
+"name": "Thailand",
+"iso2": "TH",
+"lon": 101.07,
+"lat": 15.46,
+"rank": 3,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 69625582,
+"gdp_musd": 543548,
+"aliases": [
+"Kingdom of Thailand",
+"Thailand"
+]
+},
+"TJK": {
+"name": "Tajikistan",
+"iso2": "TJ",
+"lon": 72.59,
+"lat": 38.2,
+"rank": 4,
+"continent": "Asia",
+"region": "Central Asia",
+"pop": 9321018,
+"gdp_musd": 8116,
+"aliases": [
+"Republic of Tajikistan",
+"Tajikistan"
+]
+},
+"TKM": {
+"name": "Turkmenistan",
+"iso2": "TM",
+"lon": 58.68,
+"lat": 39.86,
+"rank": 4,
+"continent": "Asia",
+"region": "Central Asia",
+"pop": 5942089,
+"gdp_musd": 40761,
+"aliases": [
+"Turkmenistan"
+]
+},
+"TLS": {
+"name": "East Timor",
+"iso2": "TL",
+"lon": 125.85,
+"lat": -8.8,
+"rank": 5,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 1293119,
+"gdp_musd": 2017,
+"aliases": [
+"Democratic Republic of Timor-Leste",
+"East Timor",
+"Timor-Leste"
+]
+},
+"TON": {
+"name": "Tonga",
+"iso2": "TO",
+"lon": -175.16,
+"lat": -21.21,
+"rank": 4,
+"continent": "Oceania",
+"region": "Polynesia",
+"pop": 104494,
+"gdp_musd": 512,
+"aliases": [
+"Kingdom of Tonga",
+"Tonga"
+]
+},
+"TTO": {
+"name": "Trinidad and Tobago",
+"iso2": "TT",
+"lon": -60.92,
+"lat": 11.0,
+"rank": 5,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 1394973,
+"gdp_musd": 24269,
+"aliases": [
+"Republic of Trinidad and Tobago",
+"Trinidad and Tobago"
+]
+},
+"TUN": {
+"name": "Tunisia",
+"iso2": "TN",
+"lon": 9.01,
+"lat": 33.69,
+"rank": 3,
+"continent": "Africa",
+"region": "Northern Africa",
+"pop": 11694719,
+"gdp_musd": 38796,
+"aliases": [
+"Republic of Tunisia",
+"Tunisia"
+]
+},
+"TUR": {
+"name": "Turkey",
+"iso2": "TR",
+"lon": 34.51,
+"lat": 39.35,
+"rank": 2,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 83429615,
+"gdp_musd": 761425,
+"aliases": [
+"Republic of Turkey",
+"Turkey",
+"Turkiye",
+"Türkiye"
+]
+},
+"TUV": {
+"name": "Tuvalu",
+"iso2": "TV",
+"lon": 179.21,
+"lat": -8.51,
+"rank": 6,
+"continent": "Oceania",
+"region": "Polynesia",
+"pop": 11646,
+"gdp_musd": 47,
+"aliases": [
+"Tuvalu"
+]
+},
+"TWN": {
+"name": "Taiwan",
+"iso2": "TW",
+"lon": 120.87,
+"lat": 23.65,
+"rank": 3,
+"continent": "Asia",
+"region": "Eastern Asia",
+"pop": 23568378,
+"gdp_musd": 1127000,
+"aliases": [
+"Taiwan"
+]
+},
+"TZA": {
+"name": "Tanzania",
+"iso2": "TZ",
+"lon": 34.96,
+"lat": -6.05,
+"rank": 3,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 58005463,
+"gdp_musd": 63177,
+"aliases": [
+"Tanzania",
+"United Republic of Tanzania"
+]
+},
+"UGA": {
+"name": "Uganda",
+"iso2": "UG",
+"lon": 32.95,
+"lat": 1.97,
+"rank": 3,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 44269594,
+"gdp_musd": 35165,
+"aliases": [
+"Republic of Uganda",
+"Uganda"
+]
+},
+"UKR": {
+"name": "Ukraine",
+"iso2": "UA",
+"lon": 32.14,
+"lat": 49.72,
+"rank": 3,
+"continent": "Europe",
+"region": "Eastern Europe",
+"pop": 44385155,
+"gdp_musd": 153781,
+"aliases": [
+"Ukraine"
+]
+},
+"URY": {
+"name": "Uruguay",
+"iso2": "UY",
+"lon": -55.97,
+"lat": -32.96,
+"rank": 4,
+"continent": "South America",
+"region": "South America",
+"pop": 3461734,
+"gdp_musd": 56045,
+"aliases": [
+"Oriental Republic of Uruguay",
+"Uruguay"
+]
+},
+"USA": {
+"name": "United States",
+"iso2": "US",
+"lon": -97.48,
+"lat": 39.54,
+"rank": 2,
+"continent": "North America",
+"region": "Northern America",
+"pop": 328239523,
+"gdp_musd": 21433226,
+"aliases": [
+"US",
+"USA",
+"United States",
+"United States of America"
+]
+},
+"UZB": {
+"name": "Uzbekistan",
+"iso2": "UZ",
+"lon": 64.01,
+"lat": 41.69,
+"rank": 3,
+"continent": "Asia",
+"region": "Central Asia",
+"pop": 33580650,
+"gdp_musd": 57921,
+"aliases": [
+"Republic of Uzbekistan",
+"Uzbekistan"
+]
+},
+"VAT": {
+"name": "Vatican",
+"iso2": "VA",
+"lon": 12.45,
+"lat": 41.9,
+"rank": 6,
+"continent": "Europe",
+"region": "Southern Europe",
+"pop": 825,
+"gdp_musd": -99,
+"aliases": [
+"Holy See",
+"Holy See (Vatican City)",
+"State of the Vatican City",
+"Vatican",
+"Vatican (Holy See)"
+]
+},
+"VCT": {
+"name": "St. Vin. and Gren.",
+"iso2": "VC",
+"lon": -61.34,
+"lat": 13.09,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 110589,
+"gdp_musd": 824,
+"aliases": [
+"Saint Vincent and the Grenadines",
+"St. Vin. and Gren.",
+"St. Vincent and the Grenadines"
+]
+},
+"VEN": {
+"name": "Venezuela",
+"iso2": "VE",
+"lon": -64.6,
+"lat": 7.18,
+"rank": 3,
+"continent": "South America",
+"region": "South America",
+"pop": 28515829,
+"gdp_musd": 482359,
+"aliases": [
+"Bolivarian Republic of Venezuela",
+"Venezuela",
+"Venezuela, RB"
+]
+},
+"VGB": {
+"name": "British Virgin Is.",
+"iso2": "VG",
+"lon": -64.64,
+"lat": 18.43,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 30030,
+"gdp_musd": 500,
+"aliases": [
+"British Virgin Is.",
+"British Virgin Islands"
+]
+},
+"VIR": {
+"name": "U.S. Virgin Is.",
+"iso2": "VI",
+"lon": -64.78,
+"lat": 17.75,
+"rank": 6,
+"continent": "North America",
+"region": "Caribbean",
+"pop": 106631,
+"gdp_musd": 3855,
+"aliases": [
+"U.S. Virgin Is.",
+"United States Virgin Islands",
+"Virgin Islands",
+"Virgin Islands (U.S.)",
+"Virgin Islands of the United States"
+]
+},
+"VNM": {
+"name": "Vietnam",
+"iso2": "VN",
+"lon": 105.39,
+"lat": 21.72,
+"rank": 2,
+"continent": "Asia",
+"region": "South-Eastern Asia",
+"pop": 96462106,
+"gdp_musd": 261921,
+"aliases": [
+"Socialist Republic of Vietnam",
+"Viet Nam",
+"Vietnam"
+]
+},
+"VUT": {
+"name": "Vanuatu",
+"iso2": "VU",
+"lon": 166.91,
+"lat": -15.37,
+"rank": 4,
+"continent": "Oceania",
+"region": "Melanesia",
+"pop": 299882,
+"gdp_musd": 934,
+"aliases": [
+"Republic of Vanuatu",
+"Vanuatu"
+]
+},
+"WLF": {
+"name": "Wallis and Futuna Is.",
+"iso2": "WF",
+"lon": -178.14,
+"lat": -14.29,
+"rank": 4,
+"continent": "Oceania",
+"region": "Polynesia",
+"pop": 11558,
+"gdp_musd": 60,
+"aliases": [
+"Wallis and Futuna",
+"Wallis and Futuna Is.",
+"Wallis and Futuna Islands"
+]
+},
+"WSM": {
+"name": "Samoa",
+"iso2": "WS",
+"lon": -172.44,
+"lat": -13.64,
+"rank": 4,
+"continent": "Oceania",
+"region": "Polynesia",
+"pop": 197097,
+"gdp_musd": 852,
+"aliases": [
+"Independent State of Samoa",
+"Samoa"
+]
+},
+"YEM": {
+"name": "Yemen",
+"iso2": "YE",
+"lon": 45.87,
+"lat": 15.33,
+"rank": 3,
+"continent": "Asia",
+"region": "Western Asia",
+"pop": 29161922,
+"gdp_musd": 22581,
+"aliases": [
+"Republic of Yemen",
+"Yemen",
+"Yemen, Rep."
+]
+},
+"ZAF": {
+"name": "South Africa",
+"iso2": "ZA",
+"lon": 23.67,
+"lat": -29.71,
+"rank": 2,
+"continent": "Africa",
+"region": "Southern Africa",
+"pop": 58558270,
+"gdp_musd": 351431,
+"aliases": [
+"Republic of South Africa",
+"South Africa"
+]
+},
+"ZMB": {
+"name": "Zambia",
+"iso2": "ZM",
+"lon": 26.4,
+"lat": -14.66,
+"rank": 3,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 17861030,
+"gdp_musd": 23309,
+"aliases": [
+"Republic of Zambia",
+"Zambia"
+]
+},
+"ZWE": {
+"name": "Zimbabwe",
+"iso2": "ZW",
+"lon": 29.93,
+"lat": -18.91,
+"rank": 3,
+"continent": "Africa",
+"region": "Eastern Africa",
+"pop": 14645468,
+"gdp_musd": 21440,
+"aliases": [
+"Republic of Zimbabwe",
+"Zimbabwe"
+]
+}
+}

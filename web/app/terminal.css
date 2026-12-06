@@ -296,3 +296,23 @@ tr.dn td { color: var(--dn); }
 #overlay.ask { inset: calc(var(--max-top, 23px) + 22px) 22% auto; outline: 0; } #overlay.ask p { white-space: normal; margin: 4px 0 8px; }
 #overlay:focus { outline: 0; } #overlay.ask:focus { box-shadow: 0 0 0 1px var(--cmd); }
 #strip .btn { padding: 0 6px; }
+
+/* GEO map (render/map.js): MapLibre fills the body; legend bottom-left, the country card top-left */
+.panel[data-type="map"] > .body.mapbody { position: relative; overflow: hidden; min-height: calc(var(--row) * 24); }
+.geomap, .geomap .mapbox { position: absolute; inset: 0; }
+.geomap .mapbox { background: #06080b; }
+.geomap .legend { position: absolute; left: 6px; bottom: 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; max-width: 70%;
+  background: rgba(0,0,0,.72); padding: 3px 6px; font-size: 10px; color: var(--dim); pointer-events: none; }
+.geomap .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border: 1px solid #333; }
+.geomap .legend i.pat { background: #c0392b repeating-linear-gradient(135deg, rgba(255,255,255,.6) 0 1px, transparent 1px 4px); }
+.geomap .legend i.pat.dots { background: #c0392b radial-gradient(rgba(255,255,255,.7) 1px, transparent 1.5px) 0 0 / 4px 4px; }
+.geomap .legend i.pat.hatch { background: #c0392b repeating-linear-gradient(45deg, rgba(255,255,255,.5) 0 1px, transparent 1px 4px),
+  repeating-linear-gradient(135deg, rgba(255,255,255,.5) 0 1px, transparent 1px 4px); }
+.geomap .card { position: absolute; left: 6px; top: 6px; width: 250px; max-height: calc(100% - 40px); overflow: auto;
+  background: rgba(8,10,14,.9); border: 1px solid var(--amber); padding: 6px 8px; font-size: 11px; box-shadow: 0 0 18px rgba(255,160,40,.18); }
+.geomap .card h4 { margin: 0 0 4px; color: var(--amber); font-size: 12px; } .geomap .card h4 i { color: var(--dim); font-style: normal; font-weight: 400; }
+.geomap .card div { display: flex; justify-content: space-between; gap: 8px; } .geomap .card div span { color: var(--dim); }
+.geomap .card p { margin: 6px 0 4px; color: #cfd3da; font-size: 10px; line-height: 1.35; max-height: 8em; overflow: auto; }
+.geomap .card small { color: #5c6470; font-size: 9px; }
+.geomap .maplibregl-ctrl-group { background: #111; } .geomap .maplibregl-ctrl-group button { filter: invert(.85); }
+.geomap .maplibregl-ctrl-attrib { background: rgba(0,0,0,.6); color: var(--dim); font-size: 9px; } .geomap .maplibregl-ctrl-attrib a { color: var(--dim); }

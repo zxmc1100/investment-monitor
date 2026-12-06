@@ -1,0 +1,261 @@
+"""GEO — the world as it stands, and where your money sits in it.
+
+A map (vendored MapLibre GL: pan, zoom, globe, fly-to) painted by one of its views — CONTROL (who holds the ground
+against whose claim), BLOCS (the camp a country's memberships put it in), WAR (deaths this year, UCDP events),
+TENSION (each country's geopolitical-risk index against its own history), SANCTIONS (EU and UN regimes in force in
+the EU), SHIPPING (chokepoint traffic against a year ago), EXPOSURE (your holdings by home country) — beside the
+COUNTRIES table it follows (cursor ↔ click), then CONFLICTS, CHOKEPOINTS and MACRO · TENSION · SOURCES.
+Every node names its source; SOURCES says per source when it was fetched, what date its data runs to, how many
+records came in and which names matched no country. Private (never exported).
+
+Tiers: daily = monitor.geo.model.gather (every source, each on its own ttl, the last good file kept on a failure);
+quote = your holdings by home country and the broker universe's names per country (local, cheap).
+"""
+from __future__ import annotations
+
+from collections import Counter
+
+from monitor.geo import blocs, model, sources, world
+from monitor.portfolio import snapshot
+from monitor.portfolio.meta import exposure_breakdown
+from monitor.screens.base import Ctx, Screen
+from monitor.screens.common import PRIV
+from monitor.screens.identity import identify
+from monitor.universe import lookup
+
+DEPS = ("monitor.screens.geo", "monitor.screens.common", "monitor.screens.base", "monitor.geo.model",
+        "monitor.geo.parse", "monitor.geo.sources", "monitor.geo.world", "monitor.geo.blocs")
+VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "SHIPPING", "EXPOSURE")
+CAMP = {"WESTERN": "WEST", "EASTERN": "EAST", "BOTH": "BOTH", "NONE": "—"}
+CONFLICT_ROWS = 150                 # UCDP lists ~500 this year; the deadliest shown, labelled "n OF m"
+
+HELP = [
+    {"h": "MAP", "vis": PRIV, "body": "Drag to pan, wheel or pinch to zoom, G toggles the globe. Hover a country for "
+     "its card, click it to move the COUNTRIES cursor there (and the cursor flies the map). The title's chips pick "
+     "what paints it. Solid = who holds the ground; stripes = ground held against another state's claim (holder's "
+     "colour); dots = self-administered breakaway (its backer named); hatching = contested or status unknown."},
+    {"h": "VIEWS", "vis": PRIV, "body": "CONTROL: every state its own colour, the areas over it. BLOCS: WESTERN = only "
+     "NATO / EU / G7 / Five Eyes / AUKUS / Quad / US major non-NATO allies, EASTERN = only BRICS / SCO / CSTO / EAEU, "
+     "BOTH = some of each, NONE = neither — memberships alone, no score. WAR: UCDP's best estimate of deaths this "
+     "year, events as circles. TENSION: where this month's Caldara-Iacoviello index stands in the country's own "
+     "history since 1985 (share of months at or below it; 44 countries). SANCTIONS: EU and UN regimes in force in "
+     "the EU tied to the country — a regime may protect it (Ukraine's are about the occupied areas). SHIPPING: "
+     "ships a day through each chokepoint over 7 days against the same week a year before. EXPOSURE: your book by "
+     "home country (funds looked through)."},
+    {"h": "SOURCES", "vis": PRIV, "body": "Each source is taken from its origin, kept in local/geo/ and asked again "
+     "only when its own age limit passes; a failed ask keeps the last good file (STALE). The SOURCES view lists "
+     "each with its licence, fetch time, the date its data runs to, record count and every name that matched no "
+     "country — check any node against the source page. Natural Earth (countries, disputed areas) and the bloc "
+     "memberships (each organisation's own list, monitor/geo/blocs.py) are built in."},
+]
+
+
+def compute(tier: str, ctx: Ctx) -> dict:
+    if tier == "daily":
+        return model.gather(force=ctx.force)
+    if tier == "quote":
+        return {"exposure": _exposure(ctx), "universe": _universe()}
+    raise ValueError(f"GEO has no {tier!r} tier")
+
+
+def _exposure(ctx: Ctx) -> dict[str, float]:
+    """Your book by home country, % of value (funds looked through by their index's countries)."""
+    try:
+        book = snapshot.load_book(ctx.portfolio_csv)
+    except Exception:                       # noqa: BLE001 — no or unreadable trades: no EXPOSURE, the rest draws
+        return {}
+    if not book.get("transactions"):
+        return {}
+    q = snapshot.quote_tier(book, buffer_dir=ctx.buffer_dir)
+    total = sum(p["position_value"] for p in q["positions"])
+    if total <= 0:
+        return {}
+    ident = identify({p["ticker"] for p in q["positions"]}, buffer_dir=ctx.buffer_dir, max_asks=0)
+    weights = {p["ticker"]: p["position_value"] / total for p in q["positions"]}
+    labels = {t: r["country"] for t, r in ident.items()}
+    splits = {t: r["countries"] for t, r in ident.items() if r.get("countries")}
+    out = {}
+    for r in exposure_breakdown(weights, "country", labels, splits):
+        iso = world.iso3(r["label"])
+        if iso and r["w"] > 0:
+            out[iso] = out.get(iso, 0) + r["w"] * 100
+    return out
+
+
+def _universe() -> dict[str, int]:
+    """The broker universe's live names per home country."""
+    try:
+        df = lookup.load_universe()
+    except Exception:                       # noqa: BLE001 — no universe files yet
+        return {}
+    live = df[df["live"]] if "live" in df else df
+    out = Counter()
+    for c in live["country"]:
+        iso = world.iso3(c)
+        if iso:
+            out[iso] += 1
+    return dict(out)
+
+
+def _r(v, nd=1):
+    return None if v is None else round(float(v), nd)
+
+
+def _nodes(d: dict, q: dict) -> dict:
+    ex, un = q.get("exposure", {}), q.get("universe", {})
+    out = {}
+    for iso, n in d["nodes"].items():
+        c = world.countries()[iso]
+        w = n.get("war", {})
+        out[iso] = {"name": n["name"], "lon": c["lon"], "lat": c["lat"], "align": n["align"], "blocs": n["blocs"],
+                    "gpr": _r((n.get("gpr") or {}).get("pct")), "deaths": w.get("deaths"),
+                    "d90": w.get("deaths_90d"), "war": n.get("war_level"), "regimes": n.get("sanctions", []),
+                    "measures": n.get("measures", []), "held": _r(ex.get(iso), 2), "univ": un.get(iso)}
+    return out
+
+
+def _areas(d: dict) -> dict:
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {k: a.get(k) for k in ("name", "kind", "holder", "claimants", "backer", "src")},
+         "geometry": a["geometry"]} for a in d["areas"]]}
+
+
+def _cells(d: dict) -> tuple[list, list]:
+    names, idx, out = [], {}, []
+    for c in d["events"].get("cells", []):
+        i = idx.setdefault(c["top"], len(idx))
+        if i == len(names):
+            names.append(c["top"])
+        out.append([c["lon"], c["lat"], c["deaths"], c["events"], i])
+    return out, names
+
+
+def _map(d: dict, q: dict, nodes: dict) -> dict:
+    cells, cell_names = _cells(d)
+    chokes = [{k: c[k] for k in ("id", "name", "lon", "lat", "chg", "day7", "tanker_share")}
+              for c in d["chokepoints"].get("chokepoints", [])]
+    picks = [v for v in VIEWS if v != "EXPOSURE" or q.get("exposure")]
+    ev = d["events"]
+    return {"id": "map", "n": 1, "title": "WORLD · {key}", "type": "map", "span": 8, "vis": PRIV, "follows": "countries",
+            "picks": picks, "pick": "CONTROL", "world": "app/geo/world.json", "nodes": nodes, "areas": _areas(d),
+            "cells": cells, "cell_names": cell_names, "chokepoints": chokes,
+            "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
+            "blocs": {b: [name, kind, len(m)] for b, (name, kind, m, _, _) in blocs.BLOCS.items()},
+            "context": {"text": f"EVENTS TO {ev.get('last', '—')} · {len(d['areas'])} AREAS · {len(chokes)} CHOKEPOINTS"}}
+
+
+def _countries(nodes: dict, held: bool) -> dict:
+    rows = [{"iso": iso, "name": n["name"], "camp": CAMP[n["align"]], "blocs": " ".join(n["blocs"]) or "—",
+             "gpr": n["gpr"], "deaths": n["deaths"], "d90": n["d90"], "regimes": len(n["regimes"]) or None,
+             "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()]
+    cols = [{"k": "iso", "label": "ISO", "fmt": "tkr", "vis": PRIV},
+            {"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
+            {"k": "camp", "label": "CAMP", "fmt": "text", "vis": PRIV},
+            {"k": "gpr", "label": "GPR %ILE", "fmt": "num:0", "vis": PRIV, "align": "r"},
+            {"k": "deaths", "label": "DEATHS YTD", "fmt": "int", "vis": PRIV, "align": "r"},
+            {"k": "d90", "label": "90D", "fmt": "int", "vis": PRIV, "align": "r"},
+            {"k": "regimes", "label": "EU REGIMES", "fmt": "int", "vis": PRIV, "align": "r"},
+            *([{"k": "held", "label": "HELD %", "fmt": "pct:1", "vis": PRIV, "align": "r"}] if held else []),
+            {"k": "univ", "label": "UNIVERSE", "fmt": "int", "vis": PRIV, "align": "r"},
+            {"k": "blocs", "label": "BLOCS", "fmt": "text", "vis": PRIV}]
+    return {"id": "countries", "n": 2, "title": "COUNTRIES", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+            "key": "iso", "sort": ["deaths", "desc"], "cols": cols, "rows": rows,
+            "context": {"text": f"{len(rows)} · CLICK THE MAP OR MOVE THE CURSOR"}}
+
+
+def _conflicts(d: dict) -> dict:
+    allc = d["events"].get("conflicts", [])
+    rows = [{"id": c["id"], "name": c["name"] if not c["name"].startswith("XXX") else
+             f"UNATTRIBUTED · {', '.join(c['countries']) or '?'}", "kind": c["violence"], "deaths": c["deaths"],
+             "d90": c["deaths_90d"], "last": c["last"], "where": " ".join(c["countries"]),
+             "trend": list(c["monthly"].values())} for c in allc[:CONFLICT_ROWS]]
+    return {"id": "conflicts", "n": 3, "title": "CONFLICTS", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+            "key": "id", "sort": ["deaths", "desc"], "rows": rows,
+            "cols": [{"k": "name", "label": "CONFLICT", "fmt": "text", "vis": PRIV},
+                     {"k": "kind", "label": "KIND", "fmt": "text", "vis": PRIV},
+                     {"k": "deaths", "label": "DEATHS YTD", "fmt": "int", "vis": PRIV, "align": "r"},
+                     {"k": "d90", "label": "90D", "fmt": "int", "vis": PRIV, "align": "r"},
+                     {"k": "trend", "label": "BY MONTH", "fmt": "spark", "vis": PRIV},
+                     {"k": "where", "label": "WHERE", "fmt": "text", "vis": PRIV},
+                     {"k": "last", "label": "LAST", "fmt": "date", "vis": PRIV}],
+            "context": {"text": f"UCDP · SHOWING {len(rows)} OF {len(allc)} · TO {d['events'].get('last', '—')}"}}
+
+
+def _chokepoints(d: dict) -> dict:
+    cp = d["chokepoints"]
+    rows = [{"id": c["id"], "name": c["name"], "day7": c["day7"], "chg": c["chg"], "tanker": c["tanker_share"],
+             "trend": c["weekly"], "goods": ", ".join(c["goods"])} for c in cp.get("chokepoints", [])]
+    return {"id": "chokepoints", "n": 4, "title": "CHOKEPOINTS", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+            "key": "id", "sort": ["day7", "desc"], "rows": rows,
+            "cols": [{"k": "name", "label": "CHOKEPOINT", "fmt": "text", "vis": PRIV},
+                     {"k": "day7", "label": "SHIPS/DAY", "fmt": "num:1", "vis": PRIV, "align": "r"},
+                     {"k": "chg", "label": "VS YEAR AGO", "fmt": "pct+:1", "vis": PRIV, "align": "r"},
+                     {"k": "trend", "label": "52 WEEKS", "fmt": "spark", "vis": PRIV},
+                     {"k": "tanker", "label": "TANKERS", "fmt": "pct:0", "vis": PRIV, "align": "r"},
+                     {"k": "goods", "label": "WHAT PASSES", "fmt": "text", "vis": PRIV}],
+            "context": {"text": f"IMF PORTWATCH · 7 DAYS TO {cp.get('last') or '—'}"}}
+
+
+def _chg(a, b):
+    return None if a is None or b is None else a - b
+
+
+def _macro(d: dict) -> dict:
+    rows = [{"id": sid, "name": s["label"], "last": s["last"], "d1m": _chg(s["last"], s["m1"]),
+             "d1y": _chg(s["last"], s["y1"]), "trend": s["weekly"][-104:], "day": s["day"]}
+            for sid, s in d["fred"].items()]
+    macro = {"id": "side", "n": 5, "title": "MACRO", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+             "key": "id", "sort": ["i", "asc"], "rows": [{**r, "i": i} for i, r in enumerate(rows)],
+             "cols": [{"k": "name", "label": "SERIES", "fmt": "text", "vis": PRIV},
+                      {"k": "last", "label": "LAST", "fmt": "num:2", "vis": PRIV, "align": "r"},
+                      {"k": "d1m", "label": "1M Δ", "fmt": "num+:2", "vis": PRIV, "align": "r"},
+                      {"k": "d1y", "label": "1Y Δ", "fmt": "num+:2", "vis": PRIV, "align": "r"},
+                      {"k": "trend", "label": "2Y", "fmt": "spark", "vis": PRIV},
+                      {"k": "day", "label": "AS OF", "fmt": "date", "vis": PRIV}],
+             "context": {"text": "FRED · WEEKLY CLOSES"}}
+    g = d["gpr"]
+    trows = [{"id": k, "name": k if k in ("WORLD", "THREATS", "ACTS") else world.countries().get(k, {}).get("name", k),
+              "now": _r(v["now"], 2), "pct": _r(v["pct"], 0), "vs12": _r(v["now"] / v["avg12"] * 100 - 100, 0)
+              if v.get("avg12") else None, "trend": [x[1] for x in v["series"][-60:]], "month": v["month"]}
+             for k, v in g.items()]
+    tension = {"id": "side", "n": 5, "title": "TENSION", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+               "key": "id", "sort": ["pct", "desc"], "rows": trows,
+               "cols": [{"k": "name", "label": "INDEX", "fmt": "text", "vis": PRIV},
+                        {"k": "now", "label": "NOW", "fmt": "num:2", "vis": PRIV, "align": "r"},
+                        {"k": "pct", "label": "%ILE", "fmt": "num:0", "vis": PRIV, "align": "r"},
+                        {"k": "vs12", "label": "VS 12M", "fmt": "pct+:0", "vis": PRIV, "align": "r"},
+                        {"k": "trend", "label": "5Y", "fmt": "spark", "vis": PRIV},
+                        {"k": "month", "label": "MONTH", "fmt": "date", "vis": PRIV}],
+               "context": {"text": "CALDARA-IACOVIELLO GPR · %ILE = OWN HISTORY"}}
+    arows = [{"id": a["id"], "name": a["title"], "state": a["state"], "asof": a["asof"], "records": a["records"],
+              "fetched": (a["fetched"] or "")[:16].replace("T", " ") or None,
+              "unmatched": len(a["unmatched"]) or None,
+              "note": a["error"] or (("UNMATCHED: " + ", ".join(a["unmatched"])) if a["unmatched"] else a["licence"])}
+             for a in d["audit"]]
+    audit = {"id": "side", "n": 5, "title": "SOURCES", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+             "key": "id", "sort": ["i", "asc"], "rows": [{**r, "i": i} for i, r in enumerate(arows)],
+             "cols": [{"k": "name", "label": "SOURCE", "fmt": "text", "vis": PRIV},
+                      {"k": "state", "label": "STATE", "fmt": "text", "vis": PRIV},
+                      {"k": "asof", "label": "DATA TO", "fmt": "text", "vis": PRIV},
+                      {"k": "records", "label": "RECORDS", "fmt": "int", "vis": PRIV, "align": "r"},
+                      {"k": "unmatched", "label": "UNMATCHED", "fmt": "int", "vis": PRIV, "align": "r"},
+                      {"k": "fetched", "label": "FETCHED (UTC)", "fmt": "text", "vis": PRIV},
+                      {"k": "note", "label": "LICENCE · ISSUE", "fmt": "text", "vis": PRIV}],
+             "context": {"text": "EVERY NODE NAMES ONE OF THESE · " + " · ".join(f"{s[0]} ({s[3]})" for s in sources.STATIC)}}
+    return {"id": "side", "n": 5, "span": 4, "vis": PRIV, "picks": ["MACRO", "TENSION", "SOURCES"], "pick": "MACRO",
+            "views": {"MACRO": macro, "TENSION": tension, "SOURCES": audit}}
+
+
+def assemble(parts: dict, meta: dict) -> dict:
+    d, q = parts["daily"], parts.get("quote") or {}
+    nodes = _nodes(d, q)
+    bad = [a["title"] for a in d["audit"] if a["state"] != "OK"]
+    return {"screen": "GEO", "title": "World", "meta": meta, "help": HELP,
+            "context": {"text": f"{len(nodes)} COUNTRIES · {len(d['edges'])} LINKS · {len(d['audit'])} SOURCES"
+                        + (f" · NOT CURRENT: {', '.join(bad)}" if bad else " · ALL CURRENT")},
+            "panels": [_map(d, q, nodes), _countries(nodes, bool(q.get("exposure"))), _conflicts(d),
+                       _chokepoints(d), _macro(d)]}
+
+
+SCREEN = Screen(id="GEO", title="World", fkey=None, status="live", public=False, tiers=("quote", "daily"),
+                deps=DEPS, compute=compute, assemble=assemble, uses_inputs=True)

@@ -1,0 +1,34 @@
+"""`python -m monitor geo refresh [--force]` — fetch every GEO source that is due (all with --force) and say per
+source what came in; `python -m monitor geo map` — rebuild the tracked map files from Natural Earth."""
+from __future__ import annotations
+
+import json
+import sys
+
+from monitor.data.files import write_text_atomic
+from monitor.geo import model, sources, world
+
+NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_{}.geojson"
+
+
+def build_map() -> None:
+    w, table = world.build(json.loads(sources._get(NE.format("countries"), timeout=120)))
+    disputed = world.build_disputed(json.loads(sources._get(NE.format("breakaway_disputed_areas"), timeout=120)))
+    write_text_atomic(world.WORLD_JSON, json.dumps(w, separators=(",", ":")))
+    write_text_atomic(world.COUNTRIES_JSON, json.dumps(table, indent=0, ensure_ascii=False))
+    write_text_atomic(world.DISPUTED_JSON, json.dumps(disputed, separators=(",", ":"), ensure_ascii=False))
+    print(f"{len(w['features'])} shapes, {len(table)} countries, {len(disputed)} disputed areas")
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["map"]:
+        build_map()
+        return 0
+    if argv[:1] != ["refresh"]:
+        print(__doc__, file=sys.stderr)
+        return 2
+    part = model.gather(force="--force" in argv)
+    for a in part["audit"]:
+        issue = a["error"] or (f"unmatched: {', '.join(a['unmatched'])}" if a["unmatched"] else "")
+        print(f"{a['title']:<30} {a['state']:<8} data to {a['asof'] or '—':<11} {a['records']:>7} records  {issue}")
+    return 0 if all(a["state"] in ("OK", "STALE") for a in part["audit"]) else 1

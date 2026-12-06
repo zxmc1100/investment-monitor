@@ -8,7 +8,8 @@ CORE = {"init": "create input/: an empty portfolio.csv, settings.toml from examp
         "export": "public static snapshot → docs/",
         "tui": "the terminal in your terminal, with vim keys (starts the server if none runs)",
         "service": "macOS: install | uninstall — open the terminal from a bookmark (http://localhost:47800)",
-        "universe": "refresh [--max-asks N]: the stock universe from Lang & Schwarz (first run: an hour or two)"}
+        "universe": "refresh [--max-asks N]: the stock universe from Lang & Schwarz (first run: an hour or two)",
+        "geo": "refresh [--force] | map: the GEO screen's sources (each on its own age) | rebuild the map files"}
 
 
 def usage(commands: dict) -> str:
@@ -45,6 +46,9 @@ def main(argv=None) -> int:
     if cmd == "universe":
         from monitor.universe.lstc_build import main as universe_main
         return universe_main(rest)
+    if cmd == "geo":
+        from monitor.geo.cli import main as geo_main
+        return geo_main(rest)
     if cmd in commands:
         return commands[cmd][0](rest)
     print(f"unknown command: {cmd}\n{usage(commands)}", file=sys.stderr)

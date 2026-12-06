@@ -508,7 +508,7 @@ function keepFocus() {
 // what fits); KPI, table and heatmap rows keep their content height (no grey band below the last row, no stretched number
 // strips — a heatmap's cells are fixed rows: grown, it only showed empty stripes, its row's tables too). A screen with
 // no such row gives the spare height to its last row.
-const GROWS = new Set(["chart", "scatter"]);
+const GROWS = new Set(["chart", "scatter", "map"]);
 function fitRows(grid) {
   grid.style.gridTemplateRows = "";
   const rows = new Map();

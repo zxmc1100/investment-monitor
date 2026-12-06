@@ -733,6 +733,43 @@ def paste_lines(p: dict, w: int, ui) -> list:
     return out
 
 
+def map_lines(p: dict, w: int, ui) -> list:
+    """GEO's map in text: the chosen view's countries ranked (web render/map.js paints them), the cursor's first;
+    CONTROL lists the areas held against a claim, SHIPPING the chokepoints."""
+    view = ui.pick_of(p) or p.get("pick")
+    nodes = p.get("nodes") or {}
+    out = [line(seg(f" {view}", AMBER, bold=True), seg("  · the browser draws this map; here, what paints it", DIM))]
+    if view == "CONTROL":
+        for f in (p.get("areas") or {}).get("features", []):
+            a = f["properties"]
+            who = ("contested" if a.get("kind") == "contested" else f"held by {a.get('holder') or 'self-rule'}"
+                   + (f", backed by {a['backer']}" if a.get("backer") else ""))
+            out.append(line(seg(" " + clip(f"{a['name']:<26} {who} · claimed by {', '.join(a.get('claimants') or []) or '—'}", w - 1), TEXT)))
+        return out
+    if view == "SHIPPING":
+        for c in sorted(p.get("chokepoints") or [], key=lambda c: -(c.get("day7") or 0)):
+            chg = c.get("chg")
+            out.append(line(seg(" " + clip(f"{c['name']:<28} {fmt(c.get('day7'), 'num:1')[0]:>7}/day ", w - 12), TEXT),
+                            seg(fmt(chg, "pct+:1")[0], UP if (chg or 0) >= 0 else DN)))
+        return out
+    key = {"WAR": "deaths", "TENSION": "gpr", "SANCTIONS": "regimes", "EXPOSURE": "held", "BLOCS": "align"}.get(view)
+
+    def val(n):
+        v = n.get(key)
+        return len(v) or None if isinstance(v, list) else v
+    rows = [(iso, n) for iso, n in nodes.items() if val(n) not in (None, "NONE")]
+    rows.sort(key=lambda r: (str(val(r[1])) if key == "align" else -float(val(r[1]))))
+    cur = ui.follow_key(p)
+    if cur in nodes:
+        rows = [(cur, nodes[cur])] + [r for r in rows if r[0] != cur]
+    for iso, n in rows:
+        v = val(n)
+        text = v if key == "align" else fmt(v, "int" if key in ("deaths", "regimes") else "num:1")[0]
+        out.append(line(seg(" " + clip(f"{iso} {n['name']:<24} {text:>10}  {' '.join(n.get('blocs') or [])}", w - 1),
+                            AMBER if iso == cur else TEXT)))
+    return out
+
+
 LINES = {
     "kpi": kpi_lines,
     "table": table_lines,
@@ -743,6 +780,7 @@ LINES = {
     "banner": banner_lines,
     "form": form_lines,
     "paste": paste_lines,
+    "map": map_lines,
 }
 
 
