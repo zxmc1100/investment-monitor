@@ -7,13 +7,16 @@ screen's daily part; `audit` says per source what came in, how fresh it is and w
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import math
 import re
+import struct
 import zlib
 from datetime import datetime, timezone
 
+import numpy as np
 import shapely
 from shapely.geometry import Point, shape
 
@@ -45,6 +48,7 @@ STEPS = {
     "sievcac": lambda raw: parse.sievcac(raw),
     "plants": lambda raw: parse.plants(raw),
     "ports": lambda raw: parse.ports(raw),
+    "density": lambda raw: parse.density(raw),
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
 TRADE_FILE = "trade_map.json"          # every reporter's partner shares (1 dp): the map's TRADE view fetches it
@@ -53,7 +57,10 @@ CELLS_FILE = "cells.json"              # UCDP's events in 1° cells (the WAR vie
 SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), "cells": (CELLS_FILE, {"cells": [], "names": []}),
           "trade": (TRADE_FILE, {}), "defence": ("defence_map.json", {"by": {}, "eu": []}),
           "bases": ("bases_map.json", {"bases": []}), "sea": ("sea_map.json", {}),
-          "plants": ("plants_map.json", {"fuels": [], "plants": []}), "ports": ("ports_map.json", {"types": [], "ports": []})}
+          "plants": ("plants_map.json", {"fuels": [], "plants": []}), "ports": ("ports_map.json", {"types": [], "ports": []}),
+          "density": ("density_map.json", {})}
+DENSITY_PX = 2048                       # the density picture's side, Web Mercator (the data: ~2,250 cells round)
+DENSITY_FLOOR = 60                      # percentile of the sea cells' log counts drawn as nothing
 COAST_DEG = 0.5                         # a lane end this near a country's main piece is on its coast
 FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
 LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "lp", "lps", "hmc", "state", "fc")
@@ -269,6 +276,45 @@ def write_sea(p: dict) -> str:
                                                separators=(",", ":")))
 
 
+def _png(rgba: np.ndarray) -> bytes:
+    """An RGBA picture (rows × cols × 4, uint8) as PNG bytes (stdlib zlib)."""
+    h, w, _ = rgba.shape
+    chunk = lambda t, b: struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b))
+    rows = np.concatenate([np.zeros((h, 1), np.uint8), rgba.reshape(h, w * 4)], axis=1).tobytes()
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+def density_picture(d: dict, px: int = DENSITY_PX) -> np.ndarray:
+    """The density grid as a Web Mercator picture of the world (±85.05°): log of the count, from the DENSITY_FLOOR
+    percentile of sea cells (nothing) to the busiest lanes (white). Pure."""
+    g, (ox, oy), res = d["grid"], d["origin"], d["res"]
+    lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (np.arange(px) + 0.5) / px))))
+    lon = -180 + (np.arange(px) + 0.5) * 360 / px
+    r, c = np.floor((oy - lat) / res).astype(int), np.floor((lon - ox) / res).astype(int)
+    ok_r, ok_c = (r >= 0) & (r < g.shape[0]), (c >= 0) & (c < g.shape[1])
+    v = np.full((px, px), np.nan, np.float32)
+    v[np.ix_(ok_r, ok_c)] = g[np.ix_(r[ok_r], c[ok_c])]
+    have = np.isfinite(v) & (v > 0)
+    out = np.zeros((px, px, 4), np.uint8)
+    if not have.any():
+        return out
+    logs = np.log10(v[have])
+    lo, hi = np.percentile(logs, DENSITY_FLOOR), np.percentile(logs, 99.5)
+    t = np.clip((logs - lo) / max(hi - lo, 1e-9), 0, 1)       # below the floor: a stray ship, not a lane — none
+    out[have] = np.stack([40 + 215 * t ** 2, 150 + 105 * t, 190 + 65 * t, 255 * t ** 0.6], axis=1).astype(np.uint8)
+    return out
+
+
+def write_density(p: dict) -> str:
+    """The density picture for SHIPPING → local/geo/density_map.json (a PNG data URL); its version for the map's URL."""
+    d = p.get("density")
+    if not d or "grid" not in d:
+        return ""
+    png = base64.b64encode(_png(density_picture(d))).decode()
+    return _write(SERVED["density"][0], json.dumps({"png": f"data:image/png;base64,{png}", "res": d["res"]}))
+
+
 def network(p: dict) -> dict[str, dict]:
     """Every country a node; what each source says about it, under that source's id."""
     acd = p.get("ucdp_acd", {}).get("conflicts", [])
@@ -465,7 +511,7 @@ def gather(*, force: bool = False) -> dict:
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
             "minerals": p.get("minerals", {}), "trade_v": write_trade(p), "cells_v": write_cells(p),
-            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "ports_v": _write(SERVED["ports"][0], json.dumps(p.get("ports") or SERVED["ports"][1],
+            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "density_v": write_density(p), "ports_v": _write(SERVED["ports"][0], json.dumps(p.get("ports") or SERVED["ports"][1],
                 separators=(",", ":"), ensure_ascii=False)), "plants_v": _write(SERVED["plants"][0], json.dumps(
                 {k: p.get("plants", {}).get(k, []) for k in ("fuels", "plants")}, separators=(",", ":"), ensure_ascii=False)), "bases_asof": p.get("bases", {}).get("asof"), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),
             "supply": p.get("supply", {}), "tpu": p.get("tpu", {}),

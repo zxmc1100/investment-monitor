@@ -229,7 +229,7 @@ function style(world, src) {
 
 const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS + BASES LIST · DEEPSTATEMAP · CNMH SIEVCAC · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
   WAR: "UCDP", TENSION: "CALDARA-IACOVIELLO GPR", SANCTIONS: "EU SANCTIONS MAP · US OFAC", TARIFFS: "USITC HTS CHAPTER 99",
-  "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "IMF PORTWATCH · UN COMTRADE", MINERALS: "WORLD MINING DATA", ENERGY: "WRI GLOBAL POWER PLANT DATABASE (CC BY 4.0)", EXPOSURE: "YOUR BOOK · BROKER UNIVERSE" };
+  "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "IMF PORTWATCH · WORLD BANK/IMF SHIP DENSITY · UN COMTRADE", MINERALS: "WORLD MINING DATA", ENERGY: "WRI GLOBAL POWER PLANT DATABASE (CC BY 4.0)", EXPOSURE: "YOUR BOOK · BROKER UNIVERSE" };
 const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED", presence: "ACTIVE" };
 const towns = (a) => (a.towns ? `${a.towns} ${a.kind === "presence" ? "MUNICIPALITIES" : "TOWNS"}` : "");
 const CARD_ROWS = 8;                       // a list's rows on the card: a display limit, the rest counted
@@ -427,7 +427,7 @@ export function cardHtml(iso, n, view, p = {}) {
 }
 
 function legendHtml(view, legend) {
-  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER)", "#8e6c3a73"], ["CONTESTED · GREY ZONE", "hatch"], ["FLAG: WHOSE BASE", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
+  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER)", "#8e6c3a73"], ["CONTESTED · GREY ZONE", "hatch"], ["FLAG: WHOSE BASE", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
     ENERGY: [["COAL", FUEL.Coal], ["GAS", FUEL.Gas], ["OIL", FUEL.Oil], ["NUCLEAR", FUEL.Nuclear], ["HYDRO", FUEL.Hydro], ["WIND · SOLAR", FUEL.Wind]] }[view] ?? [];
   return [...legend, ...extra].map(([k, c]) => `<span><i class="${c.startsWith("#") || c.startsWith("rgb") ? "" : `pat ${c}`}" style="${c.startsWith("#") || c.startsWith("rgb") ? `background:${c}` : ""}"></i>${esc(k)}</span>`).join("");
 }
@@ -436,13 +436,14 @@ function paint(m, p, view, iso) {
   const map = m.map;
   const { fill, legend } = viewPaint(view, p.nodes, view === "TRADE WAR" ? m.defence : m.trade, iso);
   map.setPaintProperty("land", "fill-color", fill ? matchExpr(fill, NODATA) : controlColour());
-  const show = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+  const show = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");   // density: once loaded
   for (const id of ["areas-fill", "areas-pattern", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held"]) show(id, view === "CONTROL" || view === "WAR");
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
   show("bases", view === "CONTROL" || view === "WAR");
   show("trade-lines", view === "TRADE");
   show("plants", view === "ENERGY");
   show("ports", view === "SHIPPING");
+  show("density", view === "SHIPPING");
   if (view === "TRADE") map.getSource("trade-lines")?.setData(tradeLines(iso, p.nodes, m.trade, 10, m.sea));
   for (const id of ["chokes", "chokes-label"]) show(id, view === "SHIPPING");
   m.legend.innerHTML = legendHtml(view, legend);
@@ -643,6 +644,16 @@ async function apply(m, p, ui) {
   if (view === "CONTROL" || view === "WAR") loadOnce(m, "bases", p.bases_url, (b) => m.map.getSource("bases")?.setData(pts(b.bases ?? [], (r) => r)));
   loadOnce(m, "cells", p.cells_url, (c) => m.map.getSource("cells")?.setData(pts(c.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: c.names?.[r[4]] ?? "" }))));
   if (view === "TRADE") loadOnce(m, "trade", p.trade_url, (t) => { m.trade = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
+  if (view === "SHIPPING") loadOnce(m, "density", p.density_url, (t) => {    // where ships sailed: one picture
+    const W = 85.0511, corners = [[-180, W], [180, W], [180, -W], [-180, -W]];
+    if (!t.png) return;
+    if (m.map.getSource("density")) m.map.getSource("density").updateImage({ url: t.png, coordinates: corners });
+    else {
+      m.map.addSource("density", { type: "image", url: t.png, coordinates: corners });
+      m.map.addLayer({ id: "density", type: "raster", source: "density", paint: { "raster-opacity": 0.9, "raster-fade-duration": 0 },
+        layout: { visibility: m.pick === "SHIPPING" ? "visible" : "none" } }, "ports");
+    }
+  });
   if (view === "SHIPPING") loadOnce(m, "ports", p.ports_url, (t) => m.map.getSource("ports")?.setData(
     pts(t.ports ?? [], (r) => ({ n: r[2], name: r[3], iso: r[4], k: r[5], kind: t.types[r[5]], mi: r[6], mx: r[7], ind: r[8] }))));
   if (view === "ENERGY") loadOnce(m, "plants", p.plants_url, (t) => m.map.getSource("plants")?.setData(

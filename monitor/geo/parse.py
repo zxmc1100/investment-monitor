@@ -4,6 +4,7 @@ the AUDIT view lists them."""
 from __future__ import annotations
 
 import ast
+import base64
 import csv
 import io
 import json
@@ -18,7 +19,7 @@ import shapely
 from shapely.geometry import shape
 import xlrd
 
-from monitor.geo import blocs, world
+from monitor.geo import blocs, lerc, world
 
 VIOLENCE = {1: "STATE", 2: "NON-STATE", 3: "ONE-SIDED"}
 CONFLICT_TYPE = {1: "EXTRASYSTEMIC", 2: "INTERSTATE", 3: "INTRASTATE", 4: "INTERNATIONALIZED"}
@@ -792,3 +793,17 @@ def ports(raw: bytes) -> dict:
                     round(a.get("share_country_maritime_export") or 0, 1),
                     " · ".join(x for x in (a.get("industry_top1"), a.get("industry_top2")) if x)])
     return {"types": [t.replace("_", " ").upper() for t in SHIP_TYPES], "ports": sorted(out, key=lambda x: -x[2])}
+
+
+def density(raw: bytes) -> dict:
+    """The density tiles → {origin [lon, lat] of the top-left corner, res (° a cell), grid (rows × cols, NaN where
+    none)}. Pure."""
+    d = json.loads(raw)
+    n, keys = d["size"], [tuple(map(int, k.split(","))) for k in d["tiles"]]
+    if not keys:
+        return {}
+    grid = np.full(((max(r for r, _ in keys) + 1) * n, (max(c for _, c in keys) + 1) * n), np.nan, np.float32)
+    for (r, c), k in zip(keys, d["tiles"]):
+        a = lerc.decode(base64.b64decode(d["tiles"][k]))
+        grid[r * n:(r + 1) * n, c * n:(c + 1) * n] = a.filled(np.nan)
+    return {"origin": d["origin"], "res": d["res"], "grid": grid}

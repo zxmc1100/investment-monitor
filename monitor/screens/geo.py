@@ -52,7 +52,8 @@ HELP = [
      "latest year each reported — countries that report nothing stay grey); the card names its three largest "
      "markets and suppliers. SHIPPING: "
      "ships a day through each chokepoint over 7 days against the same week a year before, and the ports by vessels "
-     "counted, coloured by their main kind of ship (IMF PortWatch). ENERGY: each country by "
+     "counted, coloured by their main kind of ship (IMF PortWatch), over where commercial ships sailed 2015–2021 "
+     "(World Bank / IMF ship density, faint to white by log of the count). ENERGY: each country by "
      "the fossil share (coal, gas, oil) of its power capacity, its plants of 300 MW or more and every nuclear plant "
      "by fuel (WRI Global Power Plant Database: data to 2019, frozen since 2021 — newer plants are missing). "
      "EXPOSURE: your book by "
@@ -205,6 +206,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "bases_url": f"api/geo/bases?v={d.get('bases_v', '')}", "bases_asof": d.get("bases_asof"),
             "sea_url": f"api/geo/sea?v={d.get('sea_v', '')}", "plants_url": f"api/geo/plants?v={d.get('plants_v', '')}",
             "ports_url": f"api/geo/ports?v={d.get('ports_v', '')}",
+            "density_url": f"api/geo/density?v={d.get('density_v', '')}" if d.get("density_v") else None,
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
             "mineral_names": list(d.get("minerals", {}).get("minerals", {})), "mineral_year": d.get("minerals", {}).get("year"),
             "blocs": {b: [name, kind, len(m)] for b, (name, kind, m, _, _) in blocs.BLOCS.items()},

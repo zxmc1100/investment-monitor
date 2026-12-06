@@ -7,7 +7,9 @@ worked around. Parsing is geo.parse's (pure).
 """
 from __future__ import annotations
 
+import base64
 import json
+import math
 import re
 import ssl
 import time
@@ -174,6 +176,31 @@ def _portwatch_ports() -> bytes:
         if not j.get("exceededTransferLimit") or not j["features"]:
             return json.dumps(out).encode()
         time.sleep(1)
+
+
+SHIP_DENSITY = ("https://tiledimageservices.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/"
+                "Global_Ship_Density_Commercial/ImageServer")
+DENSITY_LEVEL = 3                         # its 0.16° level: 45 tiles of 256 × 256 cover the world
+
+
+def _density() -> bytes:
+    """The World Bank / IMF commercial ship density (AIS positions 2015–2021, Esri's tiled copy): the raw tiles of
+    DENSITY_LEVEL (Esri LERC2, decoded by `lerc`), where each lies."""
+    info = json.loads(_get(f"{SHIP_DENSITY}?f=json"))
+    t, ext = info["tileInfo"], info["extent"]
+    res = next(lod["resolution"] for lod in t["lods"] if lod["level"] == DENSITY_LEVEL)
+    span = res * t["rows"]
+    tiles = {}
+    for r in range(math.ceil((t["origin"]["y"] - ext["ymin"]) / span)):
+        for c in range(math.ceil((ext["xmax"] - t["origin"]["x"]) / span)):
+            try:
+                tiles[f"{r},{c}"] = base64.b64encode(_get(f"{SHIP_DENSITY}/tile/{DENSITY_LEVEL}/{r}/{c}")).decode()
+            except HTTPError as e:
+                if e.code != 404:               # 404: open land, nothing sails there
+                    raise
+            time.sleep(0.3)
+    return json.dumps({"origin": [t["origin"]["x"], t["origin"]["y"]], "res": res, "size": t["rows"],
+                       "tiles": tiles}).encode()
 
 
 def ucdp_links(page: str) -> dict[str, list[str]]:
@@ -391,6 +418,10 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("ports", "IMF PortWatch ports", "~2,100 ports: vessels counted by type, main industries, share of their "
            "country's sea trade", "https://portwatch.imf.org", "IMF PortWatch (UN Global Platform AIS), free with "
            "attribution", 24 * 30, "json", _portwatch_ports),
+    Source("density", "Global shipping traffic density (World Bank / IMF)", "where commercial ships sailed: AIS "
+           "positions 2015–2021 in 0.16° cells (Esri's tiled copy of the World Bank dataset)",
+           "https://datacatalog.worldbank.org/search/dataset/0037580", "CC BY 4.0 (World Bank; IMF World Seaborne "
+           "Trade Monitoring System)", 24 * 365, "json", _density),
     Source("transits", "IMF PortWatch daily transits", "ships through each chokepoint, day by day",
            "https://portwatch.imf.org", "IMF PortWatch (UN Global Platform AIS), free with attribution", 24, "json",
            _portwatch_daily),
