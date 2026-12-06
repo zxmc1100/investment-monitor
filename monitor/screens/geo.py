@@ -25,7 +25,7 @@ from monitor.universe import lookup
 
 DEPS = ("monitor.screens.geo", "monitor.screens.common", "monitor.screens.base", "monitor.geo.model",
         "monitor.geo.parse", "monitor.geo.sources", "monitor.geo.world", "monitor.geo.blocs", "monitor.geo.control")
-VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "TARIFFS", "TRADE WAR", "TRADE", "SHIPPING", "MINERALS",
+VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "TARIFFS", "TRADE WAR", "TRADE", "SHIPPING", "MINERALS", "ENERGY",
          "EXPOSURE")
 CONFLICT_ROWS = 150                 # UCDP lists ~500 this year; the deadliest shown, labelled "n OF m"
 
@@ -51,7 +51,11 @@ HELP = [
      "TRADE: each country by the share of its goods imports that come from the cursor's country (UN Comtrade, the "
      "latest year each reported — countries that report nothing stay grey); the card names its three largest "
      "markets and suppliers. SHIPPING: "
-     "ships a day through each chokepoint over 7 days against the same week a year before. EXPOSURE: your book by "
+     "ships a day through each chokepoint over 7 days against the same week a year before, and the ports by vessels "
+     "counted, coloured by their main kind of ship (IMF PortWatch). ENERGY: each country by "
+     "the fossil share (coal, gas, oil) of its power capacity, its plants of 300 MW or more and every nuclear plant "
+     "by fuel (WRI Global Power Plant Database: data to 2019, frozen since 2021 — newer plants are missing). "
+     "EXPOSURE: your book by "
      "home country (funds looked through). Side views: SUPPLY = for each critical good (chips, chipmaking machines, "
      "batteries, lithium, rare earths, copper, oil, gas, uranium, medicines, cars, aircraft, wheat, fertilisers) the "
      "share of what reporting countries export that each one holds (UN Comtrade, the year before last; Taiwan "
@@ -172,7 +176,11 @@ def _nodes(d: dict, q: dict) -> dict:
                     if n.get("retaliation") else None,
                     "measures": n.get("measures", []), "held": _r(ex.get(iso), 2), "univ": len(un.get(iso) or []) or None,
                     # shares at the card's precision (one decimal): a 0.0 % line says nothing there
-                    "min": [[names.index(m), round(s, 1), r] for m, s, r in n.get("minerals", []) if round(s, 1) > 0]}
+                    "min": [[names.index(m), round(s, 1), r] for m, s, r in n.get("minerals", []) if round(s, 1) > 0],
+                    "ports": n.get("ports"),            # its three busiest ports [[name, vessels]]
+                    # power capacity (WRI): [fossil % of it, GW, [[fuel, GW] × 4]]
+                    "en": [n["power"]["fossil"], round(n["power"]["mw"] / 1000, 1),
+                           [[f, round(v / 1000, 1)] for f, v in n["power"]["by"]]] if n.get("power") else None}
     return out
 
 
@@ -195,7 +203,8 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "defence_since": (d.get("defence_period") or [None])[0],
             "cells_url": f"api/geo/cells?v={d.get('cells_v', '')}", "chokepoints": chokes,
             "bases_url": f"api/geo/bases?v={d.get('bases_v', '')}", "bases_asof": d.get("bases_asof"),
-            "sea_url": f"api/geo/sea?v={d.get('sea_v', '')}",
+            "sea_url": f"api/geo/sea?v={d.get('sea_v', '')}", "plants_url": f"api/geo/plants?v={d.get('plants_v', '')}",
+            "ports_url": f"api/geo/ports?v={d.get('ports_v', '')}",
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
             "mineral_names": list(d.get("minerals", {}).get("minerals", {})), "mineral_year": d.get("minerals", {}).get("year"),
             "blocs": {b: [name, kind, len(m)] for b, (name, kind, m, _, _) in blocs.BLOCS.items()},

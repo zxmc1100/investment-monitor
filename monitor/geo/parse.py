@@ -749,3 +749,45 @@ def sievcac(raw: bytes) -> dict:
     latest = max(((c[0], c[1]) for c in out), default=None)
     return {"asof": asof.isoformat() if asof else None,
             "latest": f"{latest[0]}-{latest[1]:02d}" if latest else None, "cases": out}
+
+
+FOSSIL = {"Coal", "Gas", "Oil", "Petcoke"}
+PLANT_MW = 300                        # the map's plants: this big, or nuclear (the country totals count every one)
+
+
+def plants(raw: bytes) -> dict:
+    """WRI's power plants → {fuels, plants [[lon, lat, fuel index, MW, name, iso]] (≥ PLANT_MW or nuclear, largest
+    first), by {iso: {fuel: MW}} over every plant}. Pure."""
+    fuels, out, by = [], [], {}
+    for r in csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))):
+        try:
+            mw, lon, lat = float(r["capacity_mw"]), float(r["longitude"]), float(r["latitude"])
+        except (KeyError, ValueError):
+            continue
+        f, iso = r.get("primary_fuel") or "Other", r.get("country") or ""
+        by.setdefault(iso, {})[f] = by.get(iso, {}).get(f, 0) + mw
+        if mw >= PLANT_MW or f == "Nuclear":
+            if f not in fuels:
+                fuels.append(f)
+            out.append([round(lon, 3), round(lat, 3), fuels.index(f), round(mw), r.get("name") or "", iso])
+    return {"fuels": fuels, "plants": sorted(out, key=lambda x: -x[3]),
+            "by": {iso: {f: round(v) for f, v in sorted(m.items(), key=lambda kv: -kv[1])} for iso, m in by.items()}}
+
+
+SHIP_TYPES = ("container", "dry_bulk", "general_cargo", "RoRo", "tanker")
+
+
+def ports(raw: bytes) -> dict:
+    """PortWatch's ports → {types, ports [[lon, lat, vessels, name, iso, main type index, % of its country's sea
+    imports, % of exports, top industries]]}, busiest first. Pure."""
+    out = []
+    for a in json.loads(raw):
+        n = a.get("vessel_count_total") or 0
+        if a.get("lon") is None or a.get("lat") is None or n <= 0:
+            continue
+        kinds = [a.get(f"vessel_count_{t}") or 0 for t in SHIP_TYPES]
+        out.append([round(a["lon"], 3), round(a["lat"], 3), n, a.get("portname") or "", a.get("ISO3") or "",
+                    kinds.index(max(kinds)), round(a.get("share_country_maritime_import") or 0, 1),
+                    round(a.get("share_country_maritime_export") or 0, 1),
+                    " · ".join(x for x in (a.get("industry_top1"), a.get("industry_top2")) if x)])
+    return {"types": [t.replace("_", " ").upper() for t in SHIP_TYPES], "ports": sorted(out, key=lambda x: -x[2])}

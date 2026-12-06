@@ -647,3 +647,27 @@ def test_sievcac_names_each_armed_group_of_a_case_at_its_point_and_drops_the_sta
     assert d["asof"] == "2026-11-19" and d["latest"] == "2026-06"
     assert d["cases"] == [[2026, 6, -74.1, 4.2, "ELN"], [2026, 6, -74.1, 4.2, "FARC dissidents"],
                           [2025, 4, -75.6, 7.9, "Clan del Golfo"]]
+
+
+def test_power_plants_keep_the_big_and_the_nuclear_and_sum_every_plant_by_fuel():
+    raw = ("country,name,capacity_mw,latitude,longitude,primary_fuel\n"
+           "FRA,Big Coal,1200,47.1,2.2,Coal\nFRA,Small Gas,50,48,2,Gas\nFRA,Small Reactor,40,45,1,Nuclear\n"
+           "FRA,Bad,,1,1,Gas\nDEU,Big Wind,400,54,8,Wind\n").encode()
+    d = parse.plants(raw)
+    assert [x[4] for x in d["plants"]] == ["Big Coal", "Big Wind", "Small Reactor"]     # largest first
+    assert d["fuels"] == ["Coal", "Nuclear", "Wind"] and d["plants"][0][:4] == [2.2, 47.1, 0, 1200]
+    assert d["by"]["FRA"] == {"Coal": 1200, "Gas": 50, "Nuclear": 40}
+    n = model.network({"plants": d})
+    assert n["FRA"]["power"]["fossil"] == pytest.approx(100 * 1250 / 1290, abs=0.1) and n["FRA"]["power"]["mw"] == 1290
+
+
+def test_ports_busiest_first_with_their_main_kind_of_ship():
+    raw = json.dumps([
+        {"portname": "Small", "ISO3": "NLD", "lat": 52, "lon": 4, "vessel_count_total": 10, "vessel_count_tanker": 9},
+        {"portname": "Big", "ISO3": "NLD", "lat": 51.95, "lon": 4.05, "vessel_count_total": 900, "vessel_count_container": 500,
+         "vessel_count_tanker": 300, "share_country_maritime_import": 61.23, "industry_top1": "Machinery"},
+        {"portname": "Nowhere", "ISO3": "NLD", "lat": None, "lon": 4, "vessel_count_total": 5}]).encode()
+    d = parse.ports(raw)
+    assert [x[3] for x in d["ports"]] == ["Big", "Small"] and d["types"][d["ports"][1][5]] == "TANKER"
+    assert d["ports"][0][5:] == [0, 61.2, 0, "Machinery"]
+    assert model.network({"ports": d})["NLD"]["ports"] == [["Big", 900], ["Small", 10]]

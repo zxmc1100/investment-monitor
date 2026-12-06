@@ -159,6 +159,23 @@ def _portwatch_points() -> bytes:
     return json.dumps([f["attributes"] for f in j["features"]]).encode()
 
 
+def _portwatch_ports() -> bytes:
+    """Every port PortWatch lists (~2,100), a thousand an ask."""
+    out, fields = [], ("portname,ISO3,lat,lon,vessel_count_total,vessel_count_container,vessel_count_dry_bulk,"
+                       "vessel_count_general_cargo,vessel_count_RoRo,vessel_count_tanker,industry_top1,industry_top2,"
+                       "share_country_maritime_import,share_country_maritime_export")
+    while True:
+        q = {"where": "1=1", "outFields": fields, "returnGeometry": "false", "orderByFields": "ObjectId",
+             "resultOffset": len(out), "resultRecordCount": 1000, "f": "json"}
+        j = json.loads(_get(f"{PORTWATCH}/PortWatch_ports_database/FeatureServer/0/query?{urlencode(q)}"))
+        if "error" in j:
+            raise OSError(f"PortWatch: {j['error'].get('message')}")
+        out += [f["attributes"] for f in j["features"]]
+        if not j.get("exceededTransferLimit") or not j["features"]:
+            return json.dumps(out).encode()
+        time.sleep(1)
+
+
 def ucdp_links(page: str) -> dict[str, list[str]]:
     """The downloads page's current files: candidate GED (monthly, this year) and UCDP/PRIO armed conflicts. Pure."""
     hrefs = re.findall(r'href="(https://ucdp\.uu\.se/downloads/[^"]+)"', page)
@@ -371,6 +388,9 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("chokepoints", "IMF PortWatch chokepoints", "the 28 maritime chokepoints, where and what passes",
            "https://portwatch.imf.org", "IMF PortWatch (UN Global Platform AIS), free with attribution", 24 * 30,
            "json", _portwatch_points),
+    Source("ports", "IMF PortWatch ports", "~2,100 ports: vessels counted by type, main industries, share of their "
+           "country's sea trade", "https://portwatch.imf.org", "IMF PortWatch (UN Global Platform AIS), free with "
+           "attribution", 24 * 30, "json", _portwatch_ports),
     Source("transits", "IMF PortWatch daily transits", "ships through each chokepoint, day by day",
            "https://portwatch.imf.org", "IMF PortWatch (UN Global Platform AIS), free with attribution", 24, "json",
            _portwatch_daily),
@@ -391,6 +411,11 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
            "armed group (combats, attacks on towns, killings, recruiting, mines, kidnaps, massacres, bombings)",
            "https://micrositios.centrodememoriahistorica.gov.co/observatorio/", "CC BY-SA 4.0 (Centro Nacional de "
            "Memoria Histórica, via datos.gov.co)", 24 * 7, "json", _sievcac),
+    Source("plants", "WRI Global Power Plant Database", "~35,000 power plants: where, fuel, capacity (v1.3.0, data to "
+           "2019 — frozen since 2021)", "https://datasets.wri.org/dataset/globalpowerplantdatabase",
+           "CC BY 4.0 (World Resources Institute)", 24 * 180, "csv",
+           lambda: _get("https://raw.githubusercontent.com/wri/global-power-plant-database/master/output_database/"
+                        "global_power_plant_database.csv", timeout=300)),
     Source("minerals", "World Mining Data", "production of 65 minerals and fuels by country, latest year",
            "https://www.world-mining-data.info", "free with citation (Reichl & Schatz, World Mining Data, Austrian "
            "Federal Ministry of Finance)", 24 * 30, "xlsx",

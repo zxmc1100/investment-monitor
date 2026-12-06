@@ -775,15 +775,20 @@ def map_lines(p: dict, w: int, ui) -> list:
             chg = c.get("chg")
             out.append(line(seg(" " + clip(f"{c['name']:<28} {fmt(c.get('day7'), 'num:1')[0]:>7}/day ", w - 12), TEXT),
                             seg(fmt(chg, "pct+:1")[0], UP if (chg or 0) >= 0 else DN)))
+        cur = ui.follow_key(p)
+        for name, n in (nodes.get(cur) or {}).get("ports") or []:      # the cursor's busiest ports (PortWatch)
+            out.append(line(seg(" " + clip(f"{cur} port {name:<26} {n:>8,} vessels", w - 1), AMBER)))
         return out
     key = {"WAR": "deaths", "TENSION": "gpr", "SANCTIONS": "regimes", "TARIFFS": "tar", "EXPOSURE": "held", "BLOCS": "align",
-           "MINERALS": "min"}.get(view)
+           "MINERALS": "min", "ENERGY": "en"}.get(view)
     names = p.get("mineral_names") or []
 
     def val(n):
         v = n.get(key)
         if key == "min":                     # the largest world share of any one mineral (web map.js viewPaint)
             return max((m[1] for m in v), default=None) if v else None
+        if key == "en":                      # the fossil share of its power capacity (web map.js viewPaint)
+            return v[0] if v else None
         if key == "tar":                     # US tariff headings naming it (web map.js viewPaint)
             return (v or [None])[0]
         if key == "regimes":                 # EU regimes + US OFAC programs (web map.js viewPaint)
@@ -798,7 +803,8 @@ def map_lines(p: dict, w: int, ui) -> list:
         v = val(n)
         text = v if key == "align" else fmt(v, "int" if key in ("deaths", "regimes", "tar") else "num:1")[0]
         tail = (" · ".join(f"{names[i] if i < len(names) else '?'} #{r}" for i, _, r in (n.get("min") or [])[:3])
-                if key == "min" else " ".join(n.get("blocs") or []))
+                if key == "min" else f"% fossil of {n['en'][1]} GW · " + " ".join(f"{f} {gw}" for f, gw in n["en"][2])
+                if key == "en" and n.get("en") else "" if key == "en" else " ".join(n.get("blocs") or []))
         out.append(line(seg(" " + clip(f"{iso} {n['name']:<24} {text:>10}  {tail}", w - 1),
                             AMBER if iso == cur else TEXT)))
     return out

@@ -42,6 +42,8 @@ STEPS = {
     "bases": lambda raw: parse.bases(raw),
     "sea": lambda raw: parse.sea(raw),
     "sievcac": lambda raw: parse.sievcac(raw),
+    "plants": lambda raw: parse.plants(raw),
+    "ports": lambda raw: parse.ports(raw),
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
 TRADE_FILE = "trade_map.json"          # every reporter's partner shares (1 dp): the map's TRADE view fetches it
@@ -49,7 +51,8 @@ CELLS_FILE = "cells.json"              # UCDP's events in 1° cells (the WAR vie
 # what /api/geo/<name> serves, and what it answers before the first gather
 SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), "cells": (CELLS_FILE, {"cells": [], "names": []}),
           "trade": (TRADE_FILE, {}), "defence": ("defence_map.json", {"by": {}, "eu": []}),
-          "bases": ("bases_map.json", {"bases": []}), "sea": ("sea_map.json", {})}
+          "bases": ("bases_map.json", {"bases": []}), "sea": ("sea_map.json", {}),
+          "plants": ("plants_map.json", {"fuels": [], "plants": []}), "ports": ("ports_map.json", {"types": [], "ports": []})}
 COAST_DEG = 0.5                         # a lane end this near a country's main piece is on its coast
 FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
 LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "lp", "hmc", "state", "fc")
@@ -293,6 +296,12 @@ def network(p: dict) -> dict[str, dict]:
             # the schedule keeps superseded and future-dated headings beside the ones in force: their range, no "rate"
             n["tariffs"] = {"n": len(tar), "add": [min(adds), max(adds)] if adds else None,
                             "flat": [min(flats), max(flats)] if flats else None}
+        if (pts := [x for x in p.get("ports", {}).get("ports", []) if x[4] == iso][:3]):
+            n["ports"] = [[x[3], x[2]] for x in pts]     # its three busiest (vessels PortWatch counted)
+        if (cap := p.get("plants", {}).get("by", {}).get(iso)):
+            total = sum(cap.values())       # MW by fuel, every plant WRI lists (data to 2019)
+            n["power"] = {"mw": total, "fossil": round(100 * sum(v for f, v in cap.items() if f in parse.FOSSIL) / total, 1),
+                          "by": list(cap.items())[:4]}
         sup = [(g["label"], share, rank + 1) for g in p.get("supply", {}).get("goods", {}).values()
                for rank, (who, share) in enumerate(g["x"]) if who == iso]
         if sup:                              # (good, share of reporters' exports %, exporter rank), best rank first
@@ -446,6 +455,8 @@ def gather(*, force: bool = False) -> dict:
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
             "minerals": p.get("minerals", {}), "trade_v": write_trade(p), "cells_v": write_cells(p),
-            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "bases_asof": p.get("bases", {}).get("asof"), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),
+            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "ports_v": _write(SERVED["ports"][0], json.dumps(p.get("ports") or SERVED["ports"][1],
+                separators=(",", ":"), ensure_ascii=False)), "plants_v": _write(SERVED["plants"][0], json.dumps(
+                {k: p.get("plants", {}).get(k, []) for k in ("fuels", "plants")}, separators=(",", ":"), ensure_ascii=False)), "bases_asof": p.get("bases", {}).get("asof"), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),
             "supply": p.get("supply", {}), "tpu": p.get("tpu", {}),
             "audit": checked}
