@@ -338,5 +338,5 @@ tr.dn td { color: var(--dn); }
 .geomap .tip span, .geomap .tip small { display: block; color: #9aa0a6; }
 .geomap .card small { display: block; margin-top: 6px; color: #5c6470; font-size: 9px; }
 .geomap .maplibregl-ctrl-group { background: #111; } .geomap .maplibregl-ctrl-group button { filter: invert(.85); }
-.geomap .maplibregl-ctrl-group button.sat-toggle { filter: none; color: var(--dim); font: 600 9px var(--mono); letter-spacing: .5px; }
-.geomap .maplibregl-ctrl-group button.sat-toggle.on { color: var(--amber); }
+.geomap .maplibregl-ctrl-group button:is(.sat-toggle, .sea-toggle) { filter: none; color: var(--dim); font: 600 9px var(--mono); letter-spacing: .5px; }
+.geomap .maplibregl-ctrl-group button:is(.sat-toggle, .sea-toggle).on { color: var(--amber); }

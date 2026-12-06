@@ -942,7 +942,9 @@ def density(raw: bytes) -> dict:
     return {"origin": d["origin"], "res": d["res"], "grid": grid}
 
 
-EEZ_SKIP = ("baseline", "12 NM")          # baselines (where a sea is measured from) and a lone 12 NM line: no border
+# baselines (where a sea is measured from), a lone 12 NM line, joint regimes (a shared fishing or resource zone's outline:
+# the Faroe–UK special area drew doubled lines, Iceland–Jan Mayen a box) and connection lines (stubs to the baselines)
+EEZ_SKIP = ("baseline", "12 NM", "Joint regime", "Connection line")
 
 
 def eez(raw: bytes) -> list[dict]:

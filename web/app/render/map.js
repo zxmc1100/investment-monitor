@@ -13,6 +13,7 @@ const OSM = "https://tiles.openfreemap.org/planet";
 // satellite style: EOX's Sentinel-2 cloudless mosaic (keyless, free for non-commercial use), asked only while shown
 const SAT = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg";
 const SAT_KEY = "monitor.geo.style";
+const EEZ_KEY = "monitor.geo.eez";            // "off": no sea borders
 const OSM_NAME = ["coalesce", ["get", "name:latin"], ["get", "name"]];     // the glyphs we ship are Latin only
 const MAPS = new Map();                      // panel id → { el, map, card, ready, p, sel, pick }
 let ML = null, WORLD = null;
@@ -645,7 +646,8 @@ function paint(m, p, view, iso) {
   map.setLayoutProperty("bases", "icon-allow-overlap", !!f);
   const show = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");   // density: once loaded
   for (const id of ["areas-fill", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held", "claims-line", "claims-label"]) show(id, view === "CONTROL" || view === "WAR");
-  for (const id of ["areas-pattern", "active-dots", "claim-hatch", "eez"]) show(id, view === "CONTROL");     // patterns are fills too; seas are CONTROL's
+  for (const id of ["areas-pattern", "active-dots", "claim-hatch"]) show(id, view === "CONTROL");     // patterns are fills too
+  show("eez", view === "CONTROL" && m.eezOn);                                                       // seas are CONTROL's, if wanted
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
   show("bases", view === "WAR" || (view === "CONTROL" && !!f));     // the whole world: no flags (a few colliding said nothing)
   show("trade-lines", view === "TRADE");
@@ -753,6 +755,17 @@ async function create(p, ui) {
         };
         box.append(b);
       }
+      const sea = document.createElement("button");       // sea borders on / off, remembered
+      try { m.eezOn = localStorage.getItem(EEZ_KEY) !== "off"; } catch { m.eezOn = true; }
+      sea.type = "button"; sea.className = "sea-toggle"; sea.title = "SEA BORDERS ON / OFF"; sea.textContent = "EEZ";
+      sea.classList.toggle("on", m.eezOn);
+      sea.onclick = () => {
+        m.eezOn = !m.eezOn;
+        sea.classList.toggle("on", m.eezOn);
+        try { localStorage.setItem(EEZ_KEY, m.eezOn ? "on" : "off"); } catch { /* not remembered */ }
+        if (m.p && m.pick) paint(m, m.p, m.pick, m.sel);
+      };
+      box.append(sea);
       return box;
     }, onRemove() {},
   }, "top-right");

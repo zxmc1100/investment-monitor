@@ -1072,7 +1072,8 @@ def test_sea_borders_keep_borders_and_limits_not_baselines():
     line = lambda t, a="Japan", b=None: {"properties": {"line_type": t, "sovereign1": a, "sovereign2": b},
                                          "geometry": {"type": "LineString", "coordinates": [[130, 30], [131, 31]]}}
     raw = json.dumps({"features": [line("Treaty", "Japan", "South Korea"), line("200 NM"), line("Straight baseline"),
-                                   line("Unsettled (maritime)", "China", "Japan"), line("Archipelagic baseline")]}).encode()
+                                   line("Unsettled (maritime)", "China", "Japan"), line("Archipelagic baseline"),
+                                   line("Joint regime", "Iceland", "Norway"), line("Connection line")]}).encode()
     assert [(x["k"], x["a"], x["b"]) for x in parse.eez(raw)] == [("s", "Japan", "South Korea"), ("o", "Japan", None),
                                                                   ("d", "China", "Japan")]
 
