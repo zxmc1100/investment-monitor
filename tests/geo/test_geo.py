@@ -377,3 +377,13 @@ def test_every_broker_name_is_placed_on_a_country_or_named_in_sources(monkeypatc
     row = next(r for r in pay["panels"][-1]["views"]["SOURCES"]["rows"] if r["id"] == "universe")
     assert row["records"] == 3 and row["unmatched"] == 1 and row["note"] == "UNPLACED: Atlantis ×1"
     assert [r["tkr"] for r in pay["panels"][-1]["views"]["UNIVERSE"]["rows_by_key"]["GBR"]["rows"]] == ["A.L"]
+
+
+def test_a_long_ask_keeps_what_others_recorded_meanwhile(monkeypatch):
+    def slow():                                     # another source finishes while this one is still asking
+        sources._save_meta({**sources.meta(), "ofac": {"fetched": "x", "bytes": 1}})
+        return b"{}"
+    monkeypatch.setitem(sources.SOURCES, "trade", sources.SOURCES["trade"].__class__(
+        **{**sources.SOURCES["trade"].__dict__, "get": slow}))
+    sources.fetch("trade", force=True)
+    assert set(sources.meta()) >= {"ofac", "trade"}

@@ -292,8 +292,7 @@ def fetch(sid: str, *, force: bool = False, now: float | None = None) -> bytes |
     now = time.time() if now is None else now
     if not force and p.exists() and now - p.stat().st_mtime < s.ttl_h * 3600:
         return p.read_bytes()
-    m = meta()
-    rec = m.get(sid, {})
+    rec = meta().get(sid, {})
     try:
         data = s.get()
         if not data:
@@ -304,6 +303,7 @@ def fetch(sid: str, *, force: bool = False, now: float | None = None) -> bytes |
         rec = {**rec, "error": f"{type(e).__name__}: {e}"[:200],
                "error_at": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds")}
         data = p.read_bytes() if p.exists() else None
+    m = meta()                              # read again: an ask can take an hour (Comtrade); others wrote meanwhile
     m[sid] = rec
     _save_meta(m)
     return data
