@@ -171,9 +171,11 @@ def iso3(name_or_code) -> str | None:
     s = str(name_or_code).strip()
     if len(s) == 3 and s.upper() in countries():
         return s.upper()
-    if len(s) == 2:
+    if len(s) == 2:                         # ISO-2, else a two-letter alias ("UK": the broker universe's Britain)
         up = s.upper()
-        return next((iso for iso, c in countries().items() if c.get("iso2") == up), None)
+        hit = next((iso for iso, c in countries().items() if c.get("iso2") == up), None)
+        if hit:
+            return hit
     return _index().get(norm(s))
 
 

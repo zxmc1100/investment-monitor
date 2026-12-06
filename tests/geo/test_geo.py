@@ -17,7 +17,8 @@ from monitor.screens.base import Ctx
     ("Russia (Soviet Union)", "RUS"), ("DR Congo (Zaire)", "COD"), ("Myanmar (Burma)", "MMR"),
     ("Yemen (North Yemen)", "YEM"), ("United States of America", "USA"), ("Bosnia-Herzegovina", "BIH"),
     ("Ivory Coast", "CIV"), ("DE", "DEU"), ("deu", "DEU"), ("Germany", "DEU"), ("South Korea", "KOR"),
-    ("Türkiye", "TUR"), ("Australia", "AUS"), ("Hong Kong", "HKG"), ("Atlantis", None), (None, None)])
+    ("Türkiye", "TUR"), ("Australia", "AUS"), ("Hong Kong", "HKG"), ("UK", "GBR"), ("XQ", None), ("Atlantis", None),
+    (None, None)])
 def test_every_spelling_a_source_uses_finds_its_country(name, iso):
     assert world.iso3(name) == iso
 
@@ -174,7 +175,8 @@ def test_the_screen_draws_offline_with_every_source_missing(tmp_path):
     shapes = json.loads((sources.GEO_DIR / model.AREAS_FILE).read_text(encoding="utf-8"))["features"]
     assert len(shapes) == len(m["areas"]) and shapes[0]["geometry"]["coordinates"]
     side = pay["panels"][-1]["views"]["SOURCES"]
-    assert {r["state"] for r in side["rows"]} == {"MISSING"} and "NOT CURRENT" in pay["context"]["text"]
+    fetched = [r for r in side["rows"] if r["id"] != "universe"]       # the broker universe is a tracked file
+    assert {r["state"] for r in fetched} == {"MISSING"} and "NOT CURRENT" in pay["context"]["text"]
 
 
 def test_the_tui_lists_every_view(tmp_path):
@@ -360,3 +362,18 @@ def test_the_universe_view_lists_a_countrys_names_most_traded_first_within_its_b
     deu = v["rows_by_key"]["DEU"]
     assert deu["rows"][0]["tkr"] == "D0.DE" and deu["context"].startswith(f"{len(deu['rows'])} OF 3000 LIVE NAMES")
     assert v["rows_by_key"]["FRA"]["rows"] == [{"tkr": "F.PA", "name": "One", "sector": None, "turn": None, "_i": 0}]
+
+
+def test_every_broker_name_is_placed_on_a_country_or_named_in_sources(monkeypatch, tmp_path):
+    import pandas as pd
+    from monitor.screens import geo as screen
+    df = pd.DataFrame({"ticker": ["A.L", "B.DE", "C.X"], "name": ["A", "B", "C"], "country": ["UK", "DE", "Atlantis"],
+                       "sector": ["x", "y", None], "med_turnover": [1e6, 2e6, float("nan")], "live": [True, True, True]})
+    monkeypatch.setattr(screen.lookup, "load_universe", lambda: df)
+    u = screen._universe()
+    assert set(u["universe"]) == {"GBR", "DEU"} and u["universe_audit"] == {"records": 3, "unplaced": {"Atlantis": 1}}
+    g = SCREENS["GEO"]
+    pay = g.build({"daily": g.run("daily", Ctx(portfolio_csv=tmp_path / "none.csv")), "quote": {"exposure": {}, **u}}, {})
+    row = next(r for r in pay["panels"][-1]["views"]["SOURCES"]["rows"] if r["id"] == "universe")
+    assert row["records"] == 3 and row["unmatched"] == 1 and row["note"] == "UNPLACED: Atlantis ×1"
+    assert [r["tkr"] for r in pay["panels"][-1]["views"]["UNIVERSE"]["rows_by_key"]["GBR"]["rows"]] == ["A.L"]

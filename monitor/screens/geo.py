@@ -58,7 +58,7 @@ def compute(tier: str, ctx: Ctx) -> dict:
     if tier == "daily":
         return model.gather(force=ctx.force)
     if tier == "quote":
-        return {"exposure": _exposure(ctx), "universe": _universe()}
+        return {"exposure": _exposure(ctx), **_universe()}
     raise ValueError(f"GEO has no {tier!r} tier")
 
 
@@ -86,21 +86,25 @@ def _exposure(ctx: Ctx) -> dict[str, float]:
     return out
 
 
-def _universe() -> dict[str, list[dict]]:
-    """The broker universe's live names by home country, most median € turnover first."""
+def _universe() -> dict:
+    """{universe: the broker universe's live names by home country, most median € turnover first; universe_audit:
+    its SOURCES row — live names, and every country spelling no map country answers (those names drawn nowhere)}."""
     try:
         df = lookup.load_universe()
     except Exception:                       # noqa: BLE001 — no universe files yet
         return {}
     live = df[df["live"]] if "live" in df else df
     out: dict[str, list[dict]] = {}
+    unplaced: dict[str, int] = {}
     for r in live.sort_values("med_turnover", ascending=False, na_position="last").itertuples():
         iso = world.iso3(r.country)
-        if iso:
+        if not iso:
+            unplaced[str(r.country)] = unplaced.get(str(r.country), 0) + 1
+        else:
             t = r.med_turnover
             out.setdefault(iso, []).append({"tkr": r.ticker, "name": r.name, "sector": r.sector or None,
                                             "turn": None if t != t or t is None else round(float(t) / 1e6, 1)})
-    return out
+    return {"universe": out, "universe_audit": {"records": len(live), "unplaced": unplaced}}
 
 
 def _r(v, nd=1):
@@ -261,6 +265,11 @@ def _macro(d: dict, q: dict | None = None) -> dict:
               "unmatched": len(a["unmatched"]) or None,
               "note": a["error"] or (("UNMATCHED: " + ", ".join(a["unmatched"])) if a["unmatched"] else a["licence"])}
              for a in d["audit"]]
+    if (ua := (q or {}).get("universe_audit")):       # the broker's names: every one placed on a country, or named here
+        bad = [f"{c} ×{k}" for c, k in sorted(ua["unplaced"].items(), key=lambda x: -x[1])]
+        arows.append({"id": "universe", "name": "Broker universe", "state": "OK" if ua["records"] else "MISSING",
+                      "asof": None, "records": ua["records"], "fetched": None, "unmatched": len(bad) or None,
+                      "note": ("UNPLACED: " + ", ".join(bad)) if bad else "python -m monitor universe refresh"})
     audit = {"id": "side", "n": 5, "title": "SOURCES", "type": "table", "span": 4, "vis": PRIV, "fit": True,
              "key": "id", "sort": ["i", "asc"], "rows": [{**r, "i": i} for i, r in enumerate(arows)],
              "cols": [{"k": "name", "label": "SOURCE", "fmt": "text", "vis": PRIV},
