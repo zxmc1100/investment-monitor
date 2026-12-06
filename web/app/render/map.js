@@ -104,6 +104,8 @@ export function focus(cur, nodes, ties = [], mc = {}) {
   return { accent, held: mix(accent, "#ffffff", 0.4), fill, ties: shown };
 }
 const NODATA = "#23272e";
+// DARK (Atlynx's): black land, a slate sea, borders and zones as lines; a data view keeps its colours
+const DARK_LAND = "#111316", DARK_SEA = "#2b3038", SEA = "#06080b";
 
 // value → colour on a dark → hot ramp; t in [0, 1]
 function ramp(t, hue) {
@@ -595,9 +597,12 @@ function paint(m, p, view, iso) {
   const f = view === "CONTROL" ? focus(iso, p.nodes, p.ties, m.mc) : null;
   const world = view === "CONTROL" && !f, pal = world ? WORLD_MC : MC;    // no country: every one in its colour, no lines
   const groups = f ? groupsOn(m.areasFc, iso) : [];
-  map.setPaintProperty("land", "fill-color", fill ? matchExpr(fill, NODATA) : f ? matchExpr(f.fill, controlColour()) : controlColour(pal));
+  const nd = (c) => (m.dark && c === NODATA ? DARK_LAND : c);       // no data: the dark land, not a grey on the slate sea
+  const night = m.dark && view === "CONTROL";
+  map.setPaintProperty("land", "fill-color", fill ? matchExpr(Object.fromEntries(Object.entries(fill).map(([k, c]) => [k, nd(c)])), nd(NODATA))
+    : night ? (f ? matchExpr({ [iso]: f.accent }, DARK_LAND) : DARK_LAND) : f ? matchExpr(f.fill, controlColour()) : controlColour(pal));
   map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held, zoneFill(MC_HELD, factionsBeside(f.accent))] : zoneFill(pal));
-  map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(m.sat, f ? iso : null, groups));
+  map.setPaintProperty("areas-fill", "fill-opacity", night && world ? 0 : zoneOpacity(m.sat, f ? iso : null, groups));
   m.data = Boolean(fill);                       // a view whose colours are its data keeps them thin over the imagery
   map.setPaintProperty("land", "fill-opacity", landOpacity(m));
   if (map.getLayer("claim-hatch")) {
@@ -609,7 +614,7 @@ function paint(m, p, view, iso) {
   // country: its own groups only — others' are faint)
   if (map.getLayer("active-dots")) map.setFilter("active-dots", ["all", ["==", ["get", "kind"], "presence"], ...(f ? [mine(iso, groups)] : [])]);
   for (const [id, base] of Object.entries(LINES)) {
-    if (map.getLayer(id)) map.setFilter(id, f ? ["all", base, mine(iso, groups)] : world && id === "areas-line" ? NEVER : base);
+    if (map.getLayer(id)) map.setFilter(id, f ? ["all", base, mine(iso, groups)] : world && !night && id === "areas-line" ? NEVER : base);
   }
   // a picked armed group: all its pieces outlined and full, every other zone faint
   const g = m.group && (view === "CONTROL" || view === "WAR") ? ["all", ["!=", ["get", "fc"], null], ["==", GKEY, m.group]] : null;
@@ -631,21 +636,26 @@ function paint(m, p, view, iso) {
   if (view === "TRADE") map.getSource("trade-lines")?.setData(tradeLines(iso, p.nodes, m.trade, 10, m.sea));
   for (const id of ["chokes", "chokes-label"]) show(id, view === "SHIPPING");
   m.legend.innerHTML = legendHtml(view, f ? [[(p.nodes[iso]?.name ?? iso).toUpperCase(), f.accent], ["ITS GROUND BEYOND ITS BORDER", f.held], ["ITS CLAIM, HELD BY ANOTHER", `claim:${f.accent}`],
-    ...f.ties.map(([t, name, c, k]) => [`${t === "MNNA" ? name : t} · ${k}`, c])] : legend, world);
+    ...f.ties.map(([t, name, c, k]) => [`${t === "MNNA" ? name : t} · ${k}`, c])] : legend.map(([k, c]) => [k, nd(c)]), world);
 }
 
 const landOpacity = (m) => (!m.sat ? 0.92 : m.data ? 0.22 : 0);
 
-function satellite(m, on) {     // the imagery bare (a data view's colours thin over it), or the dark map
+// the map's style: "colors" (every country in its colour), "night" (DARK: black land, slate sea, lines) or "sat" (the
+// imagery bare, a data view's colours thin over it)
+function setStyle(m, s) {
   const map = m.map;
   if (!map.getLayer("sat")) return;
-  map.setLayoutProperty("sat", "visibility", on ? "visible" : "none");
-  map.setLayoutProperty("osm-water", "visibility", on ? "none" : "visible");
-  m.sat = on;
+  m.sat = s === "sat";
+  m.dark = s === "night";
+  map.setLayoutProperty("sat", "visibility", m.sat ? "visible" : "none");
+  map.setLayoutProperty("osm-water", "visibility", m.sat ? "none" : "visible");
+  map.setPaintProperty("bg", "background-color", m.dark ? DARK_SEA : SEA);
+  map.setPaintProperty("osm-water", "fill-color", m.dark ? DARK_SEA : SEA);
   map.setPaintProperty("land", "fill-opacity", landOpacity(m));
   if (m.p && m.pick) paint(m, m.p, m.pick, m.sel);
-  else map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(on));
-  m.el.querySelector(".sat-toggle")?.classList.toggle("on", on);
+  else map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(m.sat));
+  for (const b of m.el.querySelectorAll(".sat-toggle")) b.classList.toggle("on", b.dataset.style === s);
 }
 
 // No country (the whole world in its colours) or the cursor's country again.
@@ -707,20 +717,23 @@ async function create(p, ui) {
   m.boxes = boxes(await WORLD);
   m.mc = Object.fromEntries((await WORLD).features.map((f) => [f.properties.iso, f.properties.mc]));
   m.map = new ML.Map({ container: el.querySelector(".mapbox"), style: style(await WORLD, sourcesOf(p)), center: [20, 25], zoom: 1.3,
-    attributionControl: false, renderWorldCopies: false, dragRotate: false, maxPitch: 0 });
+    attributionControl: false, renderWorldCopies: true, dragRotate: false, maxPitch: 0 });
   m.map.addControl(new ML.NavigationControl({ showCompass: false }), "top-right");
   m.map.addControl(new ML.GlobeControl(), "top-right");
-  m.map.addControl({                              // DARK ⇄ SATELLITE, remembered (Atlynx's map-style picker)
+  m.map.addControl({                              // DARK · SATELLITE, remembered (Atlynx's map-style picker); again: colours
     onAdd() {
-      const box = document.createElement("div"), b = document.createElement("button");
+      const box = document.createElement("div");
       box.className = "maplibregl-ctrl maplibregl-ctrl-group";
-      b.type = "button"; b.className = "sat-toggle"; b.title = "SATELLITE / DARK"; b.textContent = "SAT";
-      b.onclick = () => {
-        const on = !b.classList.contains("on");
-        try { localStorage.setItem(SAT_KEY, on ? "sat" : "dark"); } catch { /* not remembered */ }
-        satellite(m, on);
-      };
-      box.append(b);
+      for (const [s, label, title] of [["night", "DRK", "DARK: LAND BLACK, ZONES AS LINES"], ["sat", "SAT", "SATELLITE"]]) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "sat-toggle"; b.dataset.style = s; b.title = title; b.textContent = label;
+        b.onclick = () => {
+          const to = b.classList.contains("on") ? "colors" : s;
+          try { localStorage.setItem(SAT_KEY, to); } catch { /* not remembered */ }
+          setStyle(m, to);
+        };
+        box.append(b);
+      }
       return box;
     }, onRemove() {},
   }, "top-right");
@@ -735,9 +748,9 @@ async function create(p, ui) {
       paint: { "fill-pattern": "claim", "fill-opacity": 0.9 } }, "areas-edge");
     m.map.addLayer({ id: "active-dots", type: "fill", source: "areas", filter: ["==", ["get", "kind"], "presence"],
       paint: { "fill-pattern": "dots", "fill-opacity": 0.6 } }, "areas-edge");
-    let sat = false;
-    try { sat = localStorage.getItem(SAT_KEY) === "sat"; } catch { /* no storage: the dark map */ }
-    satellite(m, sat);
+    let s = "colors";
+    try { s = localStorage.getItem(SAT_KEY) ?? "colors"; } catch { /* no storage: the colours */ }
+    setStyle(m, s === "sat" || s === "night" ? s : "colors");        // an older "dark" = the colours
     res();
   }));
   m.map.on("mousemove", "land", (e) => {
