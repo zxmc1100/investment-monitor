@@ -137,7 +137,8 @@ SNAP = 0.04         # ° — a strip of a country no zone covers, thinner than t
 def absorb_slivers(out: list[dict]) -> list[dict]:
     """A zone drawn on its source's own borders stops a hair short of ours: the strip between (a country's colour and
     a double line along the border) goes to the zone it touches most. Only strips thinner than 2 × SNAP, only beside
-    a zone — a country's own thin ground elsewhere stays."""
+    an Atlynx zone (Natural Earth's areas share our borders), never most of a country (Cyprus's UN buffer zone is a
+    thin country: N. Cyprus took it whole, and Dhekelia) — a country's own thin ground elsewhere stays."""
     shapes = control._shapes()
     geoms = [shapely.make_valid(shape(a["geometry"])) for a in out]
     tree = shapely.STRtree(geoms)
@@ -158,11 +159,11 @@ def absorb_slivers(out: list[dict]) -> list[dict]:
         # square-cornered opening: a convex corner comes back whole (round joins left crumbs at every corner)
         thin = shapely.difference(rest, shapely.buffer(shapely.buffer(rest, -SNAP, join_style="mitre"), SNAP, join_style="mitre"))
         for part in shapely.get_parts(shapely.intersection(thin, rest)):
-            if part.area < 1e-6:                # numeric dust
+            if part.area < 1e-6 or part.area > c.area / 2:      # numeric dust / the country itself
                 continue
             touch = shapely.buffer(part, SNAP / 8, quad_segs=2)
             k = max(range(len(near)), key=lambda j: shapely.intersection(touch, mine[j]).area)
-            if shapely.intersection(touch, mine[k]).area > 0:
+            if shapely.intersection(touch, mine[k]).area > 0 and out[near[k]].get("src") == "atlynx":
                 grow.setdefault(near[k], []).append(part)
     return [a if i not in grow else {**a, "geometry": world._geojson(_union([geoms[i], *grow[i]])) or a["geometry"]}
             for i, a in enumerate(out)]

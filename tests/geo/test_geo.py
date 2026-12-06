@@ -1040,13 +1040,22 @@ def test_ucdp_actors_give_each_short_name_its_full_english_one_the_newest_entry_
 def test_a_strip_of_a_country_no_zone_covers_goes_to_the_zone_beside_it_only_when_thin(monkeypatch):
     from shapely.geometry import box, mapping, shape
     monkeypatch.setattr(model.control, "_shapes", lambda: {"AAA": box(0, 0, 10, 10)})
-    short = {"kind": "held", "holder": "X", "geometry": mapping(box(0, 0, 9.95, 10))}     # stops 0.05° short of the border
-    half = {"kind": "held", "holder": "Y", "geometry": mapping(box(0, 0, 5, 10))}         # half the country: the rest stays
+    short = {"kind": "held", "holder": "X", "src": "atlynx", "geometry": mapping(box(0, 0, 9.95, 10))}   # 0.05° short of the border
+    half = {"kind": "held", "holder": "Y", "src": "atlynx", "geometry": mapping(box(0, 0, 5, 10))}       # half the country: the rest stays
     got = model.absorb_slivers([short])[0]
     assert shape(got["geometry"]).bounds == (0.0, 0.0, 10.0, 10.0)
     assert shape(model.absorb_slivers([half])[0]["geometry"]).bounds == (0.0, 0.0, 5.0, 10.0)
-    holed = {"kind": "presence", "holder": "Z", "geometry": mapping(box(0, 0, 10, 10).difference(box(4, 4, 4.05, 4.03)))}
+    holed = {"kind": "presence", "holder": "Z", "src": "atlynx", "geometry": mapping(box(0, 0, 10, 10).difference(box(4, 4, 4.05, 4.03)))}
     assert shape(model.absorb_slivers([holed])[0]["geometry"]).area == pytest.approx(100)   # a small hole (water cut out) filled
+    ne = {**short, "src": "naturalearth"}                       # Natural Earth's own area shares our borders: nothing to mend
+    assert shape(model.absorb_slivers([ne])[0]["geometry"]).bounds == (0.0, 0.0, 9.95, 10.0)
+
+
+def test_a_thin_country_beside_a_zone_is_a_country_not_a_sliver(monkeypatch):
+    from shapely.geometry import box, mapping, shape
+    monkeypatch.setattr(model.control, "_shapes", lambda: {"AAA": box(0, 0, 10, 10), "BUF": box(10, 0, 10.05, 10)})
+    zone = {"kind": "self", "holder": "N", "src": "atlynx", "geometry": mapping(box(0, 0, 10.01, 10))}  # a hair over it
+    assert shape(model.absorb_slivers([zone])[0]["geometry"]).bounds == (0.0, 0.0, 10.01, 10.0)    # the buffer zone stays
 
 
 def test_a_groups_touching_pieces_are_named_once_a_far_one_keeps_its_name():
@@ -1075,7 +1084,7 @@ def test_sea_borders_keep_borders_and_limits_not_baselines():
                                    line("Unsettled (maritime)", "China", "Japan"), line("Archipelagic baseline"),
                                    line("Joint regime", "Iceland", "Norway"), line("Connection line")]}).encode()
     assert [(x["k"], x["a"], x["b"]) for x in parse.eez(raw)] == [("s", "Japan", "South Korea"), ("o", "Japan", None),
-                                                                  ("d", "China", "Japan")]
+                                                                  ("d", "China", "Japan"), ("s", "Japan", None)]
 
 
 def test_a_small_island_joins_the_nearest_country_unless_another_is_nearly_as_near():
