@@ -458,8 +458,8 @@ export function cardHtml(iso, n, view, p = {}) {
       const zones = grouped(on, (a) => [a.label ?? a.name ?? name(a.holder),
         a.towns ? towns(a) : a.kind === "held" && /^[A-Z]{3}$/.test(a.holder ?? "") ? `BY ${a.holder}` : KIND[a.kind]]);
       body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war)
-        + (zones.length ? head("GROUND HELD AGAINST ITS CLAIM") + list(zones, (r) => r) : row("GROUND HELD AGAINST ITS CLAIM", "NONE"))
-        + (active.length ? head("ARMED GROUPS ACTIVE") + list(grouped(active, (a) => [a.label ?? a.name ?? "?", towns(a)]), (r) => r)
+        + (zones.length ? head("GROUND IT DOES NOT HOLD") + list(zones, (r) => r) : row("GROUND IT DOES NOT HOLD", "NONE"))
+        + (active.length ? head("ARMED GROUPS ACTIVE") + list(grouped(active, (a) => [a.label ?? a.name ?? "?", towns(a) || KIND.presence]), (r) => r)
           + row(active[0].rev?.split(" ")[0] ?? "", active[0].rev?.replace(/^\S+ /, "") ?? "") : "")
         + (its.length ? head("IT HOLDS, OTHERS CLAIM") + list(grouped(its, (a) => [a.label ?? a.name ?? "?", `CLAIMED BY ${(a.claimants ?? []).join(" ")}`]), (r) => r) : "")
         + (hosted.length ? head("FOREIGN BASES HERE") + list(hosted, ([op, c]) => row(name(op), `${c} ${c > 1 ? "SITES" : "SITE"}`)) : "")

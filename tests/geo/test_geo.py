@@ -861,7 +861,9 @@ def test_atlynx_zones_draw_who_holds_ground_never_a_state_on_its_own_and_replace
                    {"layer": "mexico_influence", "props": {"label": "CJNG", "g": "cjng"}, "geometry": sq(-103, 21)}]}
     out, covered = model.atlynx_zones(files, "2026-12-06")
     by = {a["holder"]: a for a in out}
-    assert "Mali" not in by and {"MLI", "BFA", "SYR", "MEX"} <= covered
+    assert "Mali" not in by and {"MLI", "BFA", "SYR", "MEX"} <= set(covered)
+    ours = lambda c, x, y: {"claimants": [c], "geometry": sq(x, y, 0.2)}
+    assert model._theirs(ours("BFA", -1.4, 12.1), covered) and not model._theirs(ours("BFA", -4.5, 11), covered)
     assert by["JNIM (al-Qaeda)"]["kind"] == "held" and by["JNIM (al-Qaeda)"]["state"] is None and by["JNIM (al-Qaeda)"]["claimants"] == ["BFA"]
     assert by["Israeli Occupation of Southern Syria"]["state"] == "ISR" and by["Israeli Occupation of Southern Syria"]["claimants"] == ["SYR"]
     assert by["Turkish Influence in Northern Syria"]["state"] == "TUR"
