@@ -45,7 +45,8 @@ def test_simplify_keeps_rings_closed_and_small_islands():
 
 def test_neighbours_keep_one_border_simplified_no_gap_no_overlap():
     from shapely.geometry import shape
-    edge = [[1 + (0.004 if i % 2 else 0), i / 20] for i in range(21)]          # a wiggle under the tolerance
+    t = world.BORDER_TOL
+    edge = [[1 + (t / 10 if i % 2 else 0), i * 2 * t] for i in range(51)]      # a wiggle under the tolerance
     a = {"type": "Polygon", "coordinates": [[[0, 0], *edge, [0, 1], [0, 0]]]}
     b = {"type": "Polygon", "coordinates": [[[2, 0], [2, 1], *edge[::-1], [2, 0]]]}
     w, _ = world.build({"features": [{"properties": {"ISO_A3": "AAA", "NAME": "A"}, "geometry": a},
