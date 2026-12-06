@@ -133,10 +133,12 @@ test("CONTROL around the cursor: it, then its allies tie by tie, the closest fir
   assert.equal(focus("XXX", n, ties), null);
 });
 
-test("bases on one spot fan round it a flag apart; a lone base stays put", () => {
-  const a = { lon: 43.14, lat: 11.59 }, b = { lon: 43.145, lat: 11.592 }, c = { lon: 43.141, lat: 11.588 }, far = { lon: 12.5, lat: 41.9 };
-  const off = fan([a, b, c, far]);
-  assert.equal(off.get(far), undefined);
+test("bases on the very same point fan round it a flag apart; bases a kilometre apart keep their places", () => {
+  const a = { lon: 43.1450, lat: 11.5880 }, b = { lon: 43.1450, lat: 11.5880 }, c = { lon: 43.1455, lat: 11.5884 };
+  const lemonnier = { lon: 43.159, lat: 11.547 }, ba188 = { lon: 43.150, lat: 11.553 };
+  const off = fan([a, b, c, lemonnier, ba188]);
+  assert.equal(off.get(lemonnier), undefined);
+  assert.equal(off.get(ba188), undefined);
   const pts = [a, b, c].map((r) => off.get(r));
   for (let i = 0; i < 3; i++) for (let k = i + 1; k < 3; k++) assert.ok(Math.hypot(pts[i][0] - pts[k][0], pts[i][1] - pts[k][1]) >= 25);
 });

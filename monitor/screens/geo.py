@@ -209,6 +209,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "bases_url": f"api/geo/bases?v={d.get('bases_v', '')}", "bases_asof": d.get("bases_asof"),
             "sea_url": f"api/geo/sea?v={d.get('sea_v', '')}", "plants_url": f"api/geo/plants?v={d.get('plants_v', '')}",
             "ports_url": f"api/geo/ports?v={d.get('ports_v', '')}",
+            "flags_url": f"api/geo/flags?v={d.get('flags_v', '')}" if d.get("flags_v") else None,
             "density_url": f"api/geo/density?v={d.get('density_v', '')}" if d.get("density_v") else None,
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
             "mineral_names": list(d.get("minerals", {}).get("minerals", {})), "mineral_year": d.get("minerals", {}).get("year"),

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 import urllib.request
 from urllib.error import HTTPError
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 
 import certifi
 
@@ -202,6 +202,37 @@ def _density() -> bytes:
             time.sleep(0.3)
     return json.dumps({"origin": [t["origin"]["x"], t["origin"]["y"]], "res": res, "size": t["rows"],
                        "tiles": tiles}).encode()
+
+
+WIKIDATA = "https://query.wikidata.org/sparql?"
+COMMONS = "https://commons.wikimedia.org/w/api.php?"
+FLAG_PX = 60                            # a flag's width as Commons renders it (its height: the flag's own proportions)
+
+
+def _flags() -> bytes:
+    """Every country's flag as Wikidata states it (P41, the current one; dissolved states left out), by ISO 3166
+    alpha-2, rendered by Wikimedia Commons FLAG_PX wide at the flag's own proportions: {alpha-2: base64 PNG}."""
+    q = "SELECT ?iso ?flag WHERE { ?c wdt:P297 ?iso; wdt:P41 ?flag. FILTER NOT EXISTS { ?c wdt:P576 [] } } ORDER BY ?iso ?flag"
+    files: dict[str, str] = {}
+    for r in json.loads(_get(WIKIDATA + urlencode({"query": q, "format": "json"})))["results"]["bindings"]:
+        files.setdefault(r["iso"]["value"].upper(), "File:" + unquote(r["flag"]["value"].rsplit("/", 1)[1]))
+    names, thumbs = list(files.items()), {}
+    for i in range(0, len(names), 50):                  # 50 titles an ask
+        chunk = dict(names[i:i + 50])
+        ans = json.loads(_get(COMMONS + urlencode({"action": "query", "format": "json", "prop": "imageinfo",
+                                                   "iiprop": "url", "iiurlwidth": FLAG_PX,
+                                                   "titles": "|".join(chunk.values())})))["query"]
+        norm = {n["from"]: n["to"] for n in ans.get("normalized", [])}
+        url = {pg["title"]: pg["imageinfo"][0].get("thumburl") for pg in ans["pages"].values() if pg.get("imageinfo")}
+        for iso, title in chunk.items():
+            if u := url.get(norm.get(title, title)):
+                thumbs[iso] = u.split("?")[0]
+        time.sleep(0.3)
+    out = {}
+    for iso, u in thumbs.items():
+        out[iso] = base64.b64encode(_get(u)).decode()
+        time.sleep(0.1)
+    return json.dumps(out).encode()
 
 
 def ucdp_links(page: str) -> dict[str, list[str]]:
@@ -432,6 +463,9 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("districts", "geoBoundaries districts", "official district borders the conflict zones follow (the finest "
            "level each country has)", "https://www.geoboundaries.org", "per country as geoBoundaries states it "
            "(CC BY 3.0 IGO, CC BY 4.0, ODbL …)", 24 * 90, "json", _districts),
+    Source("flags", "Wikidata + Wikimedia Commons: national flags", "each country's current flag (Wikidata P41) as "
+           "Commons draws it, at its own proportions: the bases' markers", "https://www.wikidata.org/wiki/Property:P41",
+           "Wikimedia Commons (national flags, mostly public domain)", 24 * 30, "json", _flags),
     Source("bases", "Wikipedia: overseas military bases", "which country keeps forces or bases in which (the list's "
            "rows), placed at each base's (else its town's) own coordinates", "https://en.wikipedia.org/wiki/"
            "List_of_countries_with_overseas_military_bases", "CC BY-SA 4.0 (Wikipedia contributors)", 24 * 7, "json", _bases),

@@ -1,5 +1,6 @@
 """GEO: country matching, map simplification, every parser on a small sample of its source's real shape, the
 blocs table, the fetch fallback, and the screen end to end offline."""
+import base64
 import io
 import json
 import zlib
@@ -696,3 +697,29 @@ def test_a_grey_zone_is_named_on_each_piece_big_enough():
     from shapely.geometry import box
     g = mapping(shapely.union_all([box(32.6, 46.6, 33.0, 46.7), box(37, 48, 37.3, 48.2), box(36, 49, 36.01, 49.01)]))
     assert len(model.label_points(g, model.GREY_KM2)) == 2                  # the ~1 km² sliver: no name of its own
+
+
+def test_flags_come_by_alpha2_at_commons_size_and_follow_its_title_normalisation(monkeypatch):
+    sparql = {"results": {"bindings": [
+        {"iso": {"value": "jp"}, "flag": {"value": "http://commons.wikimedia.org/wiki/Special:FilePath/Flag%20of%20Japan.svg"}},
+        {"iso": {"value": "US"}, "flag": {"value": "http://commons.wikimedia.org/wiki/Special:FilePath/Flag%20of%20the%20United%20States.svg"}},
+        {"iso": {"value": "US"}, "flag": {"value": "http://commons.wikimedia.org/wiki/Special:FilePath/Old.svg"}}]}}
+    commons = {"query": {"normalized": [{"from": "File:Flag of Japan.svg", "to": "File:Flag of Japan.svg"}],
+                         "pages": {"1": {"title": "File:Flag of Japan.svg", "imageinfo": [{"thumburl": "https://t/jp.png?utm=1"}]},
+                                   "2": {"title": "File:Flag of the United States.svg", "imageinfo": [{"thumburl": "https://t/us.png"}]}}}}
+    asked = []
+
+    def get(url, timeout=60):
+        asked.append(url)
+        if url.startswith(sources.WIKIDATA):
+            return json.dumps(sparql).encode()
+        if url.startswith(sources.COMMONS):
+            assert f"iiurlwidth={sources.FLAG_PX}" in url
+            return json.dumps(commons).encode()
+        return b"PNG:" + url.encode()
+    monkeypatch.setattr(sources, "_get", get)
+    monkeypatch.setattr(sources.time, "sleep", lambda s: None)
+    out = json.loads(sources._flags())
+    assert set(out) == {"JP", "US"}                                       # first flag of a code, upper-cased
+    assert base64.b64decode(out["JP"]) == b"PNG:https://t/jp.png"         # tracking query left off
+    assert "Old.svg" not in " ".join(asked)

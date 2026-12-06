@@ -49,6 +49,7 @@ STEPS = {
     "plants": lambda raw: parse.plants(raw),
     "ports": lambda raw: parse.ports(raw),
     "density": lambda raw: parse.density(raw),
+    "flags": lambda raw: json.loads(raw),
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
 TRADE_FILE = "trade_map.json"          # every reporter's partner shares (1 dp): the map's TRADE view fetches it
@@ -58,7 +59,7 @@ SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), 
           "trade": (TRADE_FILE, {}), "defence": ("defence_map.json", {"by": {}, "eu": []}),
           "bases": ("bases_map.json", {"bases": []}), "sea": ("sea_map.json", {}),
           "plants": ("plants_map.json", {"fuels": [], "plants": []}), "ports": ("ports_map.json", {"types": [], "ports": []}),
-          "density": ("density_map.json", {})}
+          "density": ("density_map.json", {}), "flags": ("flags_map.json", {})}
 DENSITY_PX = 2048                       # the density picture's side, Web Mercator (the data: ~2,250 cells round)
 DENSITY_BLUR = 0.4                      # ° a cell's value is averaged over (its samples are single 500 m cells)
 DENSITY_SEEN = 3                        # samples with ships a window needs to be drawn (fewer: a stray ship)
@@ -460,7 +461,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "districts": sum(len(d["shapes"]) for d in p.get("districts", {}).values()),
              "bases": len(p.get("bases", {}).get("bases", [])), "sea": len(p.get("sea", {}).get("edges", [])),
              "sievcac": len(p.get("sievcac", {}).get("cases", [])), "plants": len(p.get("plants", {}).get("plants", [])),
-             "ports": len(p.get("ports", {}).get("ports", [])),
+             "ports": len(p.get("ports", {}).get("ports", [])), "flags": len(p.get("flags", {})),
              "density": int(np.isfinite(p["density"]["grid"]).sum()) if "grid" in p.get("density", {}) else 0}
     out = []
     for sid, s in sources.SOURCES.items():
@@ -543,7 +544,8 @@ def gather(*, force: bool = False) -> dict:
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
             "minerals": p.get("minerals", {}), "trade_v": write_trade(p), "cells_v": write_cells(p),
-            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "density_v": write_density(p), "ports_v": _write(SERVED["ports"][0], json.dumps(p.get("ports") or SERVED["ports"][1],
+            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "density_v": write_density(p), "flags_v": _write(SERVED["flags"][0], json.dumps(
+                {k: f"data:image/png;base64,{v}" for k, v in sorted(p.get("flags", {}).items())}, separators=(",", ":"))), "ports_v": _write(SERVED["ports"][0], json.dumps(p.get("ports") or SERVED["ports"][1],
                 separators=(",", ":"), ensure_ascii=False)), "plants_v": _write(SERVED["plants"][0], json.dumps(
                 {k: p.get("plants", {}).get(k, []) for k in ("fuels", "plants")}, separators=(",", ":"), ensure_ascii=False)), "bases_asof": p.get("bases", {}).get("asof"), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),
             "supply": p.get("supply", {}), "tpu": p.get("tpu", {}),

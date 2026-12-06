@@ -149,9 +149,29 @@ function pattern(kind, colour = "rgba(255,255,255,0.55)") {
 }
 
 // a base's marker: its operator's flag (the system's emoji, cut round) in a ring; letters where a system has no flags
-// Bases on one spot (an article's coordinates are often its town's: Djibouti's French and Italian bases sat under the
-// Chinese one) fanned round it, a flag's width apart, so every flag shows at any zoom: Map row → [dx, dy]. Pure.
-export function fan(rows, near = 0.02, w = 26) {
+// The served flags (Commons PNGs at their own proportions) as the bases' markers: a flat flag in a thin dark frame,
+// put in place of the drawn round one when it was asked for before the flags came.
+function addFlags(m, flags) {
+  for (const [cc, url] of Object.entries(flags)) {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.width + 2; c.height = img.height + 2;
+      const g = c.getContext("2d");
+      g.fillStyle = "#0b0d10"; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 1, 1);
+      const id = `flag-${cc}`;
+      if (m.map.hasImage(id)) m.map.removeImage(id);
+      m.map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: 2 });
+    };
+    img.src = url;
+  }
+}
+
+// Bases on the very same point (an article without coordinates of its own is placed at its town's) fanned round it, a
+// flag's width apart; bases a kilometre apart keep their own places (they part as the map zooms in): Map row → [dx, dy].
+// Pure.
+export function fan(rows, near = 0.002, w = 26) {
   const spots = [], out = new Map();
   for (const r of rows) {                     // a spot = the bases within `near`° of its first
     const g = spots.find((x) => Math.abs(x[0].lon - r.lon) < near && Math.abs(x[0].lat - r.lat) < near);
@@ -268,8 +288,11 @@ function style(world, src) {
         "line-width": ["interpolate", ["linear"], ["get", "share"], 0, 0.8, 10, 3, 30, 6],
         "line-offset": ["interpolate", ["linear"], ["get", "share"], 0, 0.8, 10, 2, 30, 3.5] } },     // two lanes: out, in
       { id: "bases", type: "symbol", source: "bases", layout: { visibility: "none", "icon-image": ["concat", "flag-", ["get", "o2"]],
-        "icon-size": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 0.8], "icon-padding": 1, "icon-ignore-placement": true,
-        "icon-offset": ["coalesce", ["get", "fan"], ["literal", [0, 0]]] } },   // flags collide: fewer when far, all when near
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 1, 0.45, 6, 0.8, 10, 1], "icon-padding": 1, "icon-ignore-placement": true,
+        "icon-offset": ["coalesce", ["get", "fan"], ["literal", [0, 0]]],
+        "text-field": ["step", ["zoom"], "", 7, ["get", "name"]], "text-font": FONT, "text-size": 10, "text-anchor": "top",
+        "text-offset": [0, 1], "text-optional": true, "text-max-width": 10 },     // its name when near, as Atlynx
+        paint: { "text-color": "#e6e6e6", "text-halo-color": "#06080b", "text-halo-width": 1.2 } },   // flags collide: fewer when far, all when near
       { id: "labels", type: "symbol", source: "labels",
         // Natural Earth's label rank: the big countries named first, a micro-state only when near (no GUERNSEY at world zoom)
         filter: ["<=", ["get", "rk"], ["step", ["zoom"], 3, 2.5, 4, 3.5, 5, 4.5, 6, 5.5, 10]], layout: { "symbol-sort-key": ["get", "rk"], "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 1, 9, 5, 13], "text-max-width": 7,
@@ -600,7 +623,7 @@ async function create(p, ui) {
       return box;
     }, onRemove() {},
   }, "top-right");
-  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · geoBoundaries · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · US ITA · WTO · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data · WRI Global Power Plant Database (CC BY 4.0) · CNMH SIEVCAC (CC BY-SA 4.0) · Eurostat SeaRoute · World Bank / IMF ship density (CC BY 4.0), via Esri" }));
+  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · geoBoundaries · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · US ITA · WTO · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data · WRI Global Power Plant Database (CC BY 4.0) · CNMH SIEVCAC (CC BY-SA 4.0) · Eurostat SeaRoute · World Bank / IMF ship density (CC BY 4.0), via Esri · flags: Wikidata, Wikimedia Commons" }));
   el.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");   // folded to its ⓘ (MapLibre opens it until a drag)
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
@@ -738,6 +761,7 @@ async function apply(m, p, ui) {
       .flatMap((f) => (f.properties.lps?.length ? f.properties.lps : [f.properties.lp])      // a grey zone: on each piece
         .map((c) => ({ type: "Feature", properties: f.properties, geometry: { type: "Point", coordinates: c } }))) });
   });
+  if (view === "CONTROL" || view === "WAR") loadOnce(m, "flags", p.flags_url, (t) => addFlags(m, t));
   if (view === "CONTROL" || view === "WAR") loadOnce(m, "bases", p.bases_url, (b) => {
     const rows = b.bases ?? [], off = fan(rows);
     m.map.getSource("bases")?.setData(pts(rows, (r) => (off.get(r) ? { ...r, fan: off.get(r) } : r)));
