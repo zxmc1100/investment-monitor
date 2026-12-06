@@ -40,7 +40,7 @@ def panel(p, pid):
 def test_the_screen_is_private_key_6_inline_and_needs_no_portfolio():
     s = SCREENS["TRADES"]
     assert (s.fkey, s.public, s.inline, s.needs_portfolio, s.uses_inputs, s.tiers) == (6, False, True, False, True, ("quote",))
-    assert {k: v.fkey for k, v in SCREENS.items()} == {"PORT": 1, "OPT": 2, "RISK": 3, "SEC": None, "MKT": 4, "GEO": None, "UNIV": None,
+    assert {k: v.fkey for k, v in SCREENS.items()} == {"PORT": 1, "OPT": 2, "RISK": 3, "SEC": None, "MKT": 4, "GEO": None, "UNIV": None, "ODDS": None,
                                                       "ALRT": 5, "TRADES": 6, "BOOKS": 7, "BOOK": None}
 
 

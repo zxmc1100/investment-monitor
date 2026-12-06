@@ -50,6 +50,18 @@ def _no_geo_sources(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _no_odds_sources(monkeypatch, tmp_path):
+    """Polymarket and Kalshi (monitor.odds.sources) are never asked in a test: the one network call raises unless a
+    test scripts it, and the kept answers live in the test's tmp dir."""
+    from monitor.odds import sources
+
+    def offline(url, timeout=60):
+        raise OSError("no network in tests")
+    monkeypatch.setattr(sources, "_get", offline)
+    monkeypatch.setattr(sources, "ODDS_DIR", tmp_path / "odds")
+
+
+@pytest.fixture(autouse=True)
 def _no_sec(monkeypatch, tmp_path):
     """SEC EDGAR (monitor.data.sec) is never asked in a test and keeps nothing in local/buffer."""
     from monitor.data import sec

@@ -2,7 +2,7 @@
 screens a local add-on registers (monitor.plugins applies them). `soon` screens appear greyed in the
 command bar and the key strip until they are built."""
 from monitor import plugins
-from monitor.screens import alrt, books, geo, mkt, opt, port, risk, sec, trades, univ
+from monitor.screens import alrt, books, geo, mkt, odds, opt, port, risk, sec, trades, univ
 from monitor.screens.base import Ctx, Screen  # noqa: F401 — public API of the package
 
 SCREENS: dict[str, Screen] = {s.id: s for s in (
@@ -13,6 +13,7 @@ SCREENS: dict[str, Screen] = {s.id: s for s in (
     mkt.SCREEN,
     geo.SCREEN,
     univ.SCREEN,
+    odds.SCREEN,
     alrt.SCREEN,
     trades.SCREEN,
     books.SCREEN,

@@ -1,0 +1,135 @@
+"""ODDS sources (monitor.odds.sources): Polymarket and Kalshi asked through the one network call `_get` (scripted here),
+kept in ODDS_DIR (tmp, tests/conftest.py), a failed ask keeping the last good answer and recording the error."""
+import json
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+from monitor.odds import sources
+
+LATER, SOON = "2027-03-01T00:00:00Z", "2000-01-01T00:00:00Z"
+
+
+def route(table):
+    """A fake _get: the first (path, {param: value}) rule matching the URL answers (a dict/list → JSON bytes)."""
+    asked = []
+
+    def get(url, timeout=60):
+        u = urlparse(url)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        asked.append((u.path, q))
+        for path, want, answer in table:
+            if u.path.endswith(path) and all(q.get(k) == v for k, v in want.items()):
+                return json.dumps(answer(q) if callable(answer) else answer).encode()
+        raise OSError(f"unscripted {url}")
+    get.asked = asked
+    return get
+
+
+def pm_event(i, **kw):
+    return {"id": str(i), "title": f"E{i}", "slug": f"e{i}", "description": "long text " * 50, "tags": [{"label": "Politics", "id": "2"}],
+            "markets": [{"id": f"m{i}", "question": "Q?", "description": "long", "bestBid": 0.4, "bestAsk": 0.42,
+                         "volume24hr": 1000, "clobTokenIds": "[...]"}], **kw}
+
+
+def test_polymarket_reads_pages_until_a_short_one_and_keeps_only_what_the_model_reads(monkeypatch):
+    pages = {"0": [pm_event(i) for i in range(sources.PM_PAGE)], str(sources.PM_PAGE): [pm_event(999)]}
+    get = route([("/events", {}, lambda q: pages.get(q["offset"], []))])
+    monkeypatch.setattr(sources, "_get", get)
+    evs = sources.polymarket()
+    assert len(evs) == sources.PM_PAGE + 1 and len(get.asked) == 2
+    assert get.asked[0][1]["exclude_tag_id"] == "1" and get.asked[0][1]["order"] == "volume24hr"
+    assert "description" not in evs[0] and "description" not in evs[0]["markets"][0]
+    assert evs[0]["tags"] == [{"label": "Politics"}] and evs[0]["markets"][0]["bestBid"] == 0.4
+
+
+def k_series(t, vol, cat="Economics", freq="monthly", tags=("Economy",)):
+    return {"ticker": t, "volume_fp": str(vol), "category": cat, "frequency": freq, "tags": list(tags), "title": t}
+
+
+def k_market(t, series, close=LATER, oi="10", vol="0"):
+    return {"ticker": t, "event_ticker": f"{series}-E", "close_time": close, "yes_bid_dollars": "0.40",
+            "open_interest_fp": oi, "volume_24h_fp": vol, "rules_primary": "long", "status": "active"}
+
+
+def test_kalshi_discovery_follows_the_most_traded_open_series_of_each_category_read(monkeypatch):
+    monkeypatch.setattr(sources, "K_SERIES_N", 2)
+    events = [{"event_ticker": f"{s}-E", "series_ticker": s, "category": c, "title": s, "mutually_exclusive": True}
+              for s, c in (("BIG", "Economics"), ("MID", "Economics"), ("SMALL", "Economics"), ("FAST", "Economics"),
+                           ("GAME", "Sports"), ("BIG", "Financials"))]
+    get = route([
+        ("/events", {"cursor": "p2"}, {"events": events[2:], "cursor": ""}),
+        ("/events", {}, {"events": events[:2], "cursor": "p2"}),
+        ("/series", {"category": "Financials"}, {"series": [k_series("BIG", 9e6, cat="Financials")]}),
+        ("/series", {"category": "Economics"}, {"series": [
+            k_series("BIG", 9e6), k_series("MID", 5e6), k_series("SMALL", 1e3), k_series("FAST", 8e9, freq="fifteen_min"),
+            k_series("CLOSED", 7e9)]}),
+        ("/series", {}, {"series": []}),
+        ("/markets", {"series_ticker": "BIG"}, {"markets": [k_market("BIG-1", "BIG"), k_market("BIG-2", "BIG", SOON)],
+                                                "cursor": ""}),
+        ("/markets", {"series_ticker": "MID"}, {"markets": [k_market("MID-1", "MID"),
+                                                            k_market("MID-DEAD", "MID", oi="0.00")], "cursor": ""}),
+    ])
+    monkeypatch.setattr(sources, "_get", get)
+    d = sources.kalshi_discover()
+    # the 2 most traded open series, BIG once though Kalshi lists it under two categories; BIG-2 ends, MID-DEAD never held
+    assert d["tickers"] == ["BIG-1", "MID-1"]
+    assert set(d["events"]) == {"BIG-E", "MID-E", "SMALL-E", "FAST-E"}    # Sports never read
+    assert d["series"]["BIG"] == {"tags": ["Economy"], "category": "Economics", "volume": 9e6, "frequency": "monthly"}
+    assert {q.get("category") for p, q in get.asked if p.endswith("/series")} == {"Economics", "Financials"}
+    assert "rules_primary" not in d["markets"][0]
+
+
+def test_kalshi_prices_ask_the_followed_tickers_in_batches(monkeypatch):
+    monkeypatch.setattr(sources, "K_BATCH", 2)
+    get = route([("/markets", {}, lambda q: {"markets": [k_market(t, "S") for t in q["tickers"].split(",")]})])
+    monkeypatch.setattr(sources, "_get", get)
+    ms = sources.kalshi_prices(["A", "B", "C"])
+    assert [m["ticker"] for m in ms] == ["A", "B", "C"] and [q["tickers"] for _, q in get.asked] == ["A,B", "C"]
+
+
+def test_a_kept_answer_younger_than_its_ttl_is_not_asked_again(monkeypatch):
+    calls = []
+    assert sources.kept("x", 600, lambda: calls.append(1) or {"a": 1}) == {"a": 1}
+    assert sources.kept("x", 600, lambda: calls.append(1) or {"a": 2}) == {"a": 1} and len(calls) == 1
+    assert sources.kept("x", 600, lambda: {"a": 3}, force=True) == {"a": 3}
+    assert sources.audit()["x"]["fetched"]
+
+
+def test_a_failed_ask_keeps_the_last_good_answer_and_records_the_error():
+    sources.kept("y", 0, lambda: [1, 2])
+
+    def refused():
+        raise OSError("HTTP 429")
+    assert sources.kept("y", 0, refused) == [1, 2]
+    a = sources.audit()["y"]
+    assert a["fetched"] and "HTTP 429" in a["error"] and a["n"] == 2
+
+
+def test_a_first_ask_that_fails_gives_none():
+    def refused():
+        raise OSError("down")
+    assert sources.kept("z", 0, refused) is None and "down" in sources.audit()["z"]["error"]
+
+
+def test_get_reads_a_gzip_answer(monkeypatch):
+    import gzip
+
+    class R:
+        status, headers = 200, {"Content-Encoding": "gzip"}
+        def read(self): return gzip.compress(b'{"ok": 1}')
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    seen = {}
+    monkeypatch.setattr(sources.urllib.request, "urlopen", lambda req, **kw: seen.update(h=dict(req.header_items())) or R())
+    assert json.loads(sources.real_get("https://x/y")) == {"ok": 1}
+    assert seen["h"]["Accept-encoding"] == "gzip" and seen["h"]["User-agent"] == sources.UA
+
+
+def test_prices_are_not_asked_again_right_after_a_discovery_brought_them(monkeypatch):
+    disc = {"events": {}, "series": {}, "tickers": ["A"], "markets": [k_market("A", "S")]}
+    monkeypatch.setattr(sources, "polymarket", lambda: [])
+    monkeypatch.setattr(sources, "kalshi_discover", lambda: disc)
+    monkeypatch.setattr(sources, "kalshi_prices", lambda t: pytest.fail("asked again"))
+    g = sources.gather()
+    assert [m["ticker"] for m in g["k_markets"]] == ["A"] and sources.audit()["kalshi_prices"]["n"] == 1
