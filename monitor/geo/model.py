@@ -169,6 +169,7 @@ OURS = ("wikipedia", "sievcac", "ucdp")      # our own drawing of who holds what
 SLIVER = 0.02                       # ° — a zone's piece in a country thinner than twice this is where borders differ
 SPILL = 0.1                         # ° — a piece beyond its zone's main country is real only thicker than twice this
 MEXICO = {"mexico_zone": "contested", "mexico_influence": "presence", "zapatista_zone": "held"}
+TYPOS = {"Kaching ": "Kachin ", "Revolutionarmy": "Revolutionary", "demobilsing": "demobilising"}   # in their names
 
 
 def redrawn(out: list[dict], theirs: list[dict]) -> list[dict]:
@@ -231,6 +232,8 @@ def atlynx_zones(files: dict[str, list[dict]], fetched: str = "") -> tuple[list[
             holder = pr.get("WP_Name") or pr.get("Map_Label") or (
                 (pr.get("groups") or pr.get("label")) if f["layer"] in MEXICO else None) or (
                 "Zapatistas (EZLN)" if f["layer"] == "zapatista_zone" else None)
+            for bad, good in TYPOS.items():
+                holder = holder and holder.replace(bad, good)
             if not holder or holder.lower() == cs[main]["name"].lower():
                 continue                        # a state's own ground (Somaliland's too)
             tint, owner = pr.get("MapTint_3"), pr.get("GENC_3")
@@ -511,9 +514,9 @@ def atlynx_bases(rows: list[dict]) -> list[dict]:
     for r in rows:
         if r.get("former") or re.search(r"\bwithdrawn\b", r.get("status") or "", re.I):
             continue
-        host = r.get("host")
-        if host not in cs:
-            i = tree.query_nearest(Point(r["lon"], r["lat"]), max_distance=0.1)
+        host, at = r.get("host"), Point(r["lon"], r["lat"])
+        if host not in cs or host in shapes and shapely.distance(at, shapes[host]) > 1:     # Wake Island: USA → UMI
+            i = tree.query_nearest(at, max_distance=0.1)
             host = isos[int(i[0])] if len(i) else host
         out.append({"op": r["op"], "host": host, "name": r["name"], "lon": r["lon"], "lat": r["lat"], "note": r.get("fn"),
                     "staff": r.get("soldiers"), "opened": r.get("opened"),

@@ -827,13 +827,15 @@ def test_atlynx_bases_keep_facts_only_and_drop_former_and_withdrawn_ones():
           '{name:"Gao, former French base",nation:"FRA",territory:"MLI",lat:16.2,lon:-0.0,fn:"Former hub",description:"x",former:!0},'
           '{name:"Old Site",nation:"USA",territory:"DJI",lat:11.6,lon:43.1,fn:"x",description:"x",status:"Withdrawn"},'
           '{name:"Cincu",nation:"FRA",participatingNations:["BEL","ROU"],territory:"ROU",lat:45.9,lon:24.8,fn:"Hub",description:"x"},'
-          '{name:"UNIFIL HQ",nation:"UN",participatingNations:["FRA"],territory:"UNI",lat:33.12,lon:35.14,fn:"HQ",description:"x"}]')
+          '{name:"UNIFIL HQ",nation:"UN",participatingNations:["FRA"],territory:"UNI",lat:33.12,lon:35.14,fn:"HQ",description:"x"},'
+          '{name:"Wake Island Airfield",nation:"USA",territory:"USA",lat:19.2825,lon:166.6367,fn:"Airfield",description:"x"}]')
     rows = parse.atlynx_js(js)
-    assert [r["name"] for r in rows] == ["Camp Lemonnier", "Base Aérienne 188", "Gao, former French base", "Old Site", "Cincu", "UNIFIL HQ"]
+    assert [r["name"] for r in rows][:6] == ["Camp Lemonnier", "Base Aérienne 188", "Gao, former French base", "Old Site", "Cincu", "UNIFIL HQ"]
     assert "description" not in rows[0] and rows[0]["partners"] == ["DJI"] and rows[0]["opened"] == "2002"
     assert rows[2]["former"] and not rows[0]["former"]
     kept = {b["name"]: b for b in model.atlynx_bases(rows)}
-    assert set(kept) == {"Camp Lemonnier", "Base Aérienne 188", "Cincu", "UNIFIL HQ"}
+    assert set(kept) == {"Camp Lemonnier", "Base Aérienne 188", "Cincu", "UNIFIL HQ", "Wake Island Airfield"}
+    assert kept["Wake Island Airfield"]["host"] == "UMI"          # the USA named, but its ground is a territory
     assert kept["Base Aérienne 188"]["host"] == "DJI" and kept["UNIFIL HQ"]["host"] == "LBN"   # placed by its ground
     assert kept["Cincu"]["partners"] == ["BEL"] and kept["Camp Lemonnier"]["partners"] == []   # the host is no partner
     assert kept["UNIFIL HQ"]["o2"] == "@UN" and kept["Cincu"]["o2"] == "FR"
