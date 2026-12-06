@@ -723,3 +723,32 @@ def test_flags_come_by_alpha2_at_commons_size_and_follow_its_title_normalisation
     assert set(out) == {"JP", "US"}                                       # first flag of a code, upper-cased
     assert base64.b64decode(out["JP"]) == b"PNG:https://t/jp.png"         # tracking query left off
     assert "Old.svg" not in " ".join(asked)
+
+
+def test_a_row_naming_a_town_then_the_base_places_the_base_not_the_town():
+    text = """==China==
+{| class="wikitable"
+|-
+| {{flag|Djibouti}} || [[Djibouti City]]
+|[[People's Liberation Army Support Base in Djibouti|People's Liberation Army Support Base]], its first.
+|}
+==Italy==
+{| class="wikitable"
+|-
+| {{flag|Djibouti}} || [[Djibouti City]] ||[[Italian Military Support Base in Djibouti|National Military Support Base]].
+|}
+==United States==
+{| class="wikitable"
+|-
+| {{flag|Djibouti}}
+| [[Camp Lemonnier]], [[Chabelley Airport|CSL Chabelley]]
+| [[Camp Lemonnier]] is the largest U.S. base in Africa, flying the [[MQ-9 Reaper]].
+|}"""
+    coords = {"Djibouti City": [43.148, 11.594], "People's Liberation Army Support Base in Djibouti": [43.061, 11.587],
+              "Camp Lemonnier": [43.149, 11.544], "Chabelley Airport": [43.067, 11.517], "MQ-9 Reaper": [0, 0]}
+    d = parse.bases(json.dumps({"text": text, "coords": coords}).encode())
+    got = {(b["op"], b["name"], b["lon"]) for b in d["bases"]}
+    assert ("CHN", "People's Liberation Army Support Base", 43.061) in got     # the base's own place, not its town's
+    assert ("CHN", "Djibouti City", 43.148) not in got
+    assert ("ITA", "National Military Support Base", 43.148) in got           # no place of its own: its town's, its name
+    assert {("USA", "Camp Lemonnier", 43.149), ("USA", "CSL Chabelley", 43.067)} <= got   # bases listed: all kept

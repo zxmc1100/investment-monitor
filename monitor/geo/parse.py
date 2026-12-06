@@ -507,6 +507,7 @@ def gpr_daily(raw: bytes, days: int = 730) -> dict:
 
 _REF = re.compile(r"<ref[^>]*/>|<ref[^>]*>.*?</ref>", re.S)
 _LINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]")
+_BASE = re.compile(r"\b(?:bases?|camp|station|barracks|garrison|facility|forces?|airfield|air ?base|naval)\b", re.I)
 _HOST = re.compile(r"\{\{\s*(?:[Ff]lag\w*\s*\|\s*([^}|]+?)\s*(?:\|[^}]*)?|([A-Z]{3}))\s*\}\}")
 
 
@@ -545,15 +546,29 @@ def bases(raw: bytes) -> dict:
             cells = [c for c in cells if c and not re.fullmatch(r"\W*", c)]
             last = cells[-1] if cells else ""     # the details, else a head count ("Est. 1,500")
             staff = last if len(last) <= 40 and re.search(r"\d", last) else None
-            for cell in re.split(r"\n[|!]|\|\|", row):
+            found, cut = [], re.split(r"\n[|!]|\|\|", row)
+            filled = [i for i, c in enumerate(cut) if (p := _plain(c)) and not re.fullmatch(r"\W*", p)]
+            tail = (filled[:-1] if staff else filled)[-1:] or [-1]                  # the details cell
+            tail = tail[0]
+            for i, cell in enumerate(cut):
                 plain = _plain(cell)
                 note = (plain if staff or plain == last else last)[:160]
                 for m in _LINK.finditer(cell):
                     t = m.group(1).strip()
-                    c = coords.get(t) or coords.get(t[:1].upper() + t[1:])
-                    if c:
-                        out.append({"op": op, "host": host, "name": (m.group(2) or t).strip(), "lon": c[0], "lat": c[1],
-                                    "note": note, "staff": staff})
+                    found.append((i, t, (m.group(2) or t).strip(), coords.get(t) or coords.get(t[:1].upper() + t[1:]), note))
+            # a row often names the base's town, then the base's own article: a town cell gives way to a details link
+            # that reads as a base (its place when the article has coordinates, else its name at the town's spot)
+            # (a proper name — "listening post" is no base's article; a details link the town cells also name means
+            # those cells list bases, not towns)
+            towns = {t for i, t, *_ in found if i < tail}
+            own = [(name, c) for i, t, name, c, _ in found if i == tail and _BASE.search(t) and name[:1].isupper()]
+            own = [] if any(t in towns for i, t, *_ in found if i == tail) else own
+            for i, t, name, c, note in found:
+                town = i < tail and own and not _BASE.search(t)
+                if not c or (town and any(oc for _, oc in own)):
+                    continue
+                out.append({"op": op, "host": host, "name": own[0][0] if town else name, "lon": c[0], "lat": c[1],
+                            "note": note, "staff": staff})
     return {"asof": (j.get("ts") or "")[:10] or None, "rev": j.get("rev"), "bases": out}
 
 
