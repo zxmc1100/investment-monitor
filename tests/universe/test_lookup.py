@@ -89,7 +89,7 @@ def test_exact_ticker_beats_a_name_prefix_of_another(tmp_path):
     assert tickers(lookup.search("rhm", root=tmp_path)) == ["RHM"]
 
 
-# ── fresh clone: the tracked universe_meta.csv stands in for the gitignored TR files (fix 7) ──────
+# ── a universe_meta.csv alone stands in for the TR files (fix 7) ─────────────────────────────────
 
 def _meta_only(tmp_path):
     tmp_path.mkdir(parents=True, exist_ok=True)

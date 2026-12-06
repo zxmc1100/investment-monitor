@@ -15,13 +15,12 @@ __pycache__/
 .DS_Store
 .vscode/
 
-# data/: only its README and the universe the security lookup and MKT read are tracked — anything else
-# there is generated on your machine (large, derived from your broker account, or naming persons)
+# data/: only its README and the sector map are tracked — anything else there is generated on your machine
+# (large, derived from your broker account or a paid source, or naming persons)
 /data/*
 !/data/README.md
 !/data/universe/
 /data/universe/*
-!/data/universe/universe_meta.csv
 !/data/universe/sector_map.json
 
 # temp files of the atomic writers and the export's staging folder

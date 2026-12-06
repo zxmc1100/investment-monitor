@@ -7,7 +7,7 @@ Nothing here is about your portfolio: your trades live in `input/` (gitignored),
 
 | file | tracked | what it is |
 |------|---------|------------|
-| `universe_meta.csv` | ✅ | the Trade-Republic-tradeable stock universe, one row per name: ticker (Yahoo), name, sector, country, isin, currency, `delisting_date` / `exit_reason` (blank = live), med_turnover (median daily EUR turnover). |
+| `universe_meta.csv` | ❌ private | not in the repo (built from a paid source): where it exists, the Trade-Republic-tradeable stock universe, one row per name: ticker (Yahoo), name, sector, country, isin, currency, `delisting_date` / `exit_reason` (blank = live), med_turnover (median daily EUR turnover). |
 | `sector_map.json` | ✅ | ticker → sector, from Yahoo profiles. |
 | `lstc_universe.csv` | ❌ generated | Lang & Schwarz's stock list (isin, wkn, name, country, lstc_id, spread_bps) — written by `python -m monitor universe refresh`. When it exists it **is** the list; its bid/ask spread ranks liquidity. |
 | `lstc_isins.json` | ❌ generated | WKN → ISIN, the refresh's cache of L&S's search. |

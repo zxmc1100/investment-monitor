@@ -3,9 +3,8 @@ ticker / ISIN / name, the most liquid live names, tradeability.
 
 Sources under config.UNIVERSE_DIR: lstc_universe.csv (isin, wkn, name, country, lstc_id, spread_bps — written by
 `python -m monitor universe refresh` from Lang & Schwarz's stock list; when present it IS the list, its spread ranks
-liquidity), universe_meta.csv (ticker, name, country, isin, med_turnover,
-exit_reason) and sector_map.json (ticker → sector), both tracked — on a fresh clone universe_meta.csv
-alone is the universe. Optional and gitignored: tr_universe.csv (isin,name,country) and
+liquidity), universe_meta.csv (ticker, name, country, isin, med_turnover, exit_reason — gitignored, kept only
+where it was built: alone it is the universe) and sector_map.json (ticker → sector, tracked). Optional and gitignored: tr_universe.csv (isin,name,country) and
 tr_ticker_map.json (ISIN → home ticker); when both exist they list the names and the meta adds turnover
 and exits. With no files at all the universe is EMPTY, never an error.
 The table is built once per directory and rebuilt when a source file's mtime changes (a refreshed file

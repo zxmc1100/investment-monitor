@@ -28,9 +28,9 @@ def test_gitignore_keeps_your_data_out_and_the_examples_in():
 def test_gitignore_keeps_generated_data_and_a_linked_venv_out():
     for path in (".venv", "data/universe/universe_prices.csv", "data/universe/tr_universe.csv",
                  "data/universe/tr_ticker_map.json", "data/anything.csv", "data/some/dir/x.csv",
-                 "docs/.export-ab12.tmp", "data/universe/.universe_meta.csv.x1.tmp"):
+                 "docs/.export-ab12.tmp", "data/universe/.universe_meta.csv.x1.tmp", "data/universe/universe_meta.csv"):
         assert _ignored(path), path
-    for path in ("data/universe/universe_meta.csv", "data/universe/sector_map.json", "data/README.md",
+    for path in ("data/universe/sector_map.json", "data/README.md",
                  "LICENSE", "README.md"):
         assert not _ignored(path), path
 

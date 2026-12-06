@@ -1,7 +1,7 @@
 """UNIV <ISO> — the broker universe of one country: every live name whose home it is (GEO's UNIVERSE view shows only
 the most traded few; Enter on GEO's COUNTRIES opens this), most median € turnover first, Enter → SEC, and beside
 them what GEO's sources state about the country (local/geo/facts.json, each fact with its source and date).
-MINE = HELD / WATCHED (your line by ticker or the same company's name: a held NVD.F is NVIDIA's NVDA here); WATCH
+MINE = HELD / WATCHED (your line by ticker or the same company's name: a held ACME.F is Acme's ACME here); WATCH
 alone adds the cursor's row to the watchlist. Private; parameter = ISO-3 country code (any map country)."""
 from __future__ import annotations
 
