@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import ssl
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -17,14 +18,21 @@ from typing import Callable
 import urllib.request
 from urllib.parse import urlencode
 
+import certifi
+
 from monitor import config
 from monitor.data.files import write_bytes_durable, write_text_atomic
 
+# Mozilla's roots (certifi): some Pythons' own store lacks the Sectigo R46 root OFAC's chain ends in — verified, never off
+TLS = ssl.create_default_context(cafile=certifi.where())
 GEO_DIR = config.LOCAL_DIR / "geo"
 UA = "investment-monitor/1.0 (local research tool)"
 PORTWATCH = "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services"
 UCDP_DOWNLOADS = "https://ucdp.uu.se/downloads/"
 PORTWATCH_DAYS = 400                       # a year back and its same weeks a year before
+COMTRADE = "https://comtradeapi.un.org"
+TRADE_ASKS: int | None = 12                # reporters asked per run; None = every one (`geo trade`)
+TRADE_PACE_S = 6                           # between asks: the keyless preview answers 429 to a faster client
 # FRED series (keyless CSV): what moves every market, then the strain gauges
 FRED = {
     "DGS10": "US 10Y YIELD", "DGS2": "US 2Y YIELD", "T10Y2Y": "US 10Y − 2Y", "DFF": "FED FUNDS",
@@ -37,10 +45,50 @@ FRED = {
 
 def _get(url: str, timeout: float = 60) -> bytes:
     """The one network call: GET, raise OSError on anything but 200 (urllib's HTTPError and URLError are OSErrors)."""
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=timeout) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=timeout,
+                                context=TLS) as r:
         if r.status != 200:
             raise OSError(f"HTTP {r.status} from {url.split('?')[0]}")
         return r.read()
+
+
+def _comtrade() -> bytes:
+    """Each country's goods exports and imports by partner country, the latest year it reported (last year, else the
+    one before): UN Comtrade's public preview, no key, one ask per reporter (both flows × every partner < its 500
+    rows). Never-asked reporters first, then the longest unasked, TRADE_ASKS a run; the others kept from the last
+    file. A refused ask stops the run (what came is kept). Values in US$, partner codes as Comtrade gives them."""
+    p = GEO_DIR / "trade.json"
+    old = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    partners = old.get("partners") or {
+        str(r["PartnerCode"]): r.get("PartnerCodeIsoAlpha3")
+        for r in json.loads(_get(f"{COMTRADE}/files/v1/app/reference/partnerAreas.json"))["results"]}
+    reps = {r["reporterCodeIsoAlpha3"]: r["reporterCode"]
+            for r in json.loads(_get(f"{COMTRADE}/files/v1/app/reference/Reporters.json"))["results"]
+            if not r.get("isGroup") and not r.get("entryExpiredDate") and r.get("reporterCodeIsoAlpha3")}
+    have = dict(old.get("reporters") or {})
+    order = sorted(reps, key=lambda iso: ((have.get(iso) or {}).get("asked") or "", iso))
+    year, today = datetime.now(timezone.utc).year, datetime.now(timezone.utc).date().isoformat()
+    asked = 0
+    for iso in order[:TRADE_ASKS] if TRADE_ASKS is not None else order:
+        try:
+            for y in (year - 1, year - 2):
+                q = (f"{COMTRADE}/public/v1/preview/C/A/HS?reporterCode={reps[iso]}&period={y}&flowCode=X,M"
+                     "&cmdCode=TOTAL&customsCode=C00&motCode=0&partner2Code=0")
+                rows = json.loads(_get(q, 120)).get("data") or []
+                time.sleep(TRADE_PACE_S)
+                if rows:
+                    break
+        except (OSError, ValueError):
+            if not asked:
+                raise
+            break
+        flows = {"X": {}, "M": {}}
+        for r in rows:
+            if r.get("flowCode") in flows and r.get("primaryValue"):
+                flows[r["flowCode"]][str(r["partnerCode"])] = r["primaryValue"]
+        have[iso] = {"asked": today, "year": y if rows else None, **flows}
+        asked += 1
+    return json.dumps({"partners": partners, "reporters": have}).encode()
 
 
 def _portwatch_daily() -> bytes:
@@ -179,6 +227,9 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("eu_sanctions", "EU sanctions map", "EU and UN restrictive measures in force in the EU, by country",
            "https://www.sanctionsmap.eu", "© European Union, reuse authorised with acknowledgement", 24, "json",
            lambda: _get("https://www.sanctionsmap.eu/api/v1/regime")),
+    Source("ofac", "US OFAC sanctions list", "every person, firm and vessel the US sanctions, under its programs",
+           "https://sanctionslist.ofac.treas.gov", "public domain (US Treasury, OFAC)", 24, "csv",
+           lambda: _get("https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV", 300)),
     Source("gpr", "Geopolitical Risk index", "newspaper-counted geopolitical risk, world and 44 countries, monthly",
            "https://www.matteoiacoviello.com/gpr.htm", "free with citation (Caldara & Iacoviello, AER 2022)",
            24 * 7, "xls", lambda: _get("https://www.matteoiacoviello.com/gpr_files/data_gpr_export.xls", 120)),
@@ -199,6 +250,9 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
            "Federal Ministry of Finance)", 24 * 30, "xlsx",
            lambda: _get("https://www.world-mining-data.info/wmd/downloads/XLS/6.4.%20Production_of_Mineral_Raw_"
                         "Materials_of_individual_Countries_by_Minerals.xlsx", 120)),
+    Source("trade", "UN Comtrade", "goods exports and imports of every country by partner, latest reported year",
+           "https://comtradeplus.un.org", "free with attribution (United Nations Comtrade database)", 24, "json",
+           _comtrade),
     Source("fred", "FRED", "rates, spreads, dollar, oil, gas, copper, stress and policy uncertainty",
            "https://fred.stlouisfed.org", "public data (Federal Reserve Bank of St. Louis and its sources)", 12,
            "json", _fred),

@@ -319,13 +319,15 @@ def create_app(engine: Engine | None = None, *, web_dir: Path = config.WEB_DIR,
     def lookup_route(q: str = ""):
         return lookup.search(q)
 
-    @app.get("/api/geo/areas")
-    def geo_areas():
-        """GEO's area shapes (public geography, written by the screen's daily part): too big for its payload."""
+    @app.get("/api/geo/{name}")
+    def geo_file(name: str):
+        """GEO's served files (written by its daily part, too big for its payload): areas, cells, trade."""
         from monitor.geo import model, sources as geo_sources
-        f = geo_sources.GEO_DIR / model.AREAS_FILE
+        if name not in model.SERVED:
+            raise HTTPException(status_code=404, detail="no such GEO file")
+        f = geo_sources.GEO_DIR / model.SERVED[name][0]
         if not f.is_file():
-            return JSONResponse({"type": "FeatureCollection", "features": []})
+            return JSONResponse(model.SERVED[name][1])
         return FileResponse(f, media_type="application/json", headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/watchlist")

@@ -36,3 +36,11 @@ test("MINERALS paints a country by its largest share of any one mineral", () => 
   assert.equal(fill.DEU, "#23272e");
   assert.equal(legend[1][0], "100 % OF A MINERAL");
 });
+
+test("SANCTIONS counts EU regimes and US programs together", () => {
+  const n = { IRN: { regimes: ["a"], us: [["IRAN", 9], ["IRGC", 3]] }, CUB: { us: [["CUBA", 1]] }, DEU: { regimes: [] } };
+  const { fill, legend } = viewPaint("SANCTIONS", n);
+  assert.notEqual(fill.IRN, fill.CUB);
+  assert.equal(fill.DEU, "#23272e");
+  assert.equal(legend[1][0], "3");
+});

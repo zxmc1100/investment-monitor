@@ -735,7 +735,8 @@ def paste_lines(p: dict, w: int, ui) -> list:
 
 def map_lines(p: dict, w: int, ui) -> list:
     """GEO's map in text: the chosen view's countries ranked (web render/map.js paints them), the cursor's first;
-    CONTROL lists the areas held against a claim, SHIPPING the chokepoints."""
+    CONTROL lists the areas held against a claim, SHIPPING the chokepoints, TRADE the cursor's markets and suppliers
+    and the countries that have it among their three largest suppliers (the browser paints every reporter's share)."""
     view = ui.pick_of(p) or p.get("pick")
     nodes = p.get("nodes") or {}
     out = [line(seg(f" {view}", AMBER, bold=True), seg("  · the browser draws this map; here, what paints it", DIM))]
@@ -746,6 +747,16 @@ def map_lines(p: dict, w: int, ui) -> list:
             src = " · ".join(str(x) for x in (a.get("src"), a.get("rev"), a.get("towns") and f"{a['towns']} towns") if x)
             out.append(line(seg(" " + clip(f"{', '.join(a.get('claimants') or []) or '—':<4} {who}", w - 30), TEXT),
                             seg("  " + clip(src, 28), DIM)))
+        return out
+    if view == "TRADE":
+        cur = ui.follow_key(p)
+        n = nodes.get(cur) or {}
+        pairs = lambda xs: " · ".join(f"{q} {s:.1f} %" for q, s in xs or []) or "not reported"
+        out.append(line(seg(" " + clip(f"{cur or '—'} EXPORTS {n.get('ty') or ''} → {pairs(n.get('tx'))}", w - 1), AMBER)))
+        out.append(line(seg(" " + clip(f"{cur or '—'} IMPORTS ← {pairs(n.get('tm'))}", w - 1), AMBER)))
+        deps = sorted(((s, iso, x) for iso, x in nodes.items() for q, s in x.get("tm") or [] if q == cur), reverse=True)
+        for s, iso, x in deps:
+            out.append(line(seg(" " + clip(f"{iso} {x['name']:<24} {s:>5.1f} % of its imports from {cur}", w - 1), TEXT)))
         return out
     if view == "SHIPPING":
         for c in sorted(p.get("chokepoints") or [], key=lambda c: -(c.get("day7") or 0)):
@@ -761,6 +772,8 @@ def map_lines(p: dict, w: int, ui) -> list:
         v = n.get(key)
         if key == "min":                     # the largest world share of any one mineral (web map.js viewPaint)
             return max((m[1] for m in v), default=None) if v else None
+        if key == "regimes":                 # EU regimes + US OFAC programs (web map.js viewPaint)
+            return len(n.get("regimes") or []) + len(n.get("us") or []) or None
         return len(v) or None if isinstance(v, list) else v
     rows = [(iso, n) for iso, n in nodes.items() if val(n) not in (None, "NONE")]
     rows.sort(key=lambda r: (str(val(r[1])) if key == "align" else -float(val(r[1]))))

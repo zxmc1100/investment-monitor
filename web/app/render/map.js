@@ -18,14 +18,22 @@ const NODATA = "#23272e";
 // value → colour on a dark → hot ramp; t in [0, 1]
 function ramp(t, hue) {
   const k = Math.max(0, Math.min(1, t));
-  const H = { red: [255, 61, 61], amber: [255, 176, 0], green: [0, 230, 118], violet: [190, 120, 255], cyan: [0, 200, 255] }[hue];
+  const H = { red: [255, 61, 61], amber: [255, 176, 0], green: [0, 230, 118], violet: [190, 120, 255], cyan: [0, 200, 255], blue: [90, 150, 255] }[hue];
   const base = [35, 39, 46];
   return `rgb(${base.map((b, i) => Math.round(b + (H[i] - b) * (0.15 + 0.85 * k))).join(",")})`;
 }
 
-// { iso: colour } for a view, and its legend [[label, colour]]. Pure.
-export function viewPaint(view, nodes) {
+// { iso: colour } for a view, and its legend [[label, colour]]. Pure. TRADE reads `trade` (the served shares,
+// {iso: {y, x: {partner: %}, m: {…}}}) and `cur`: each country by the share of its imports from `cur`.
+export function viewPaint(view, nodes, trade = null, cur = null) {
   const out = {}, N = Object.entries(nodes ?? {});
+  if (view === "TRADE") {
+    const vals = Object.entries(trade ?? {}).map(([iso, t]) => [iso, t.m?.[cur]]).filter(([iso, v]) => v > 0 && iso !== cur);
+    const hi = Math.max(1e-9, ...vals.map(([, v]) => v));
+    for (const [iso] of N) out[iso] = NODATA;
+    for (const [iso, v] of vals) out[iso] = ramp(v / hi, "blue");
+    return { fill: out, legend: [[`LITTLE FROM ${cur ?? "—"}`, ramp(0.05, "blue")], [`${hi.toFixed(1)} % OF ITS IMPORTS`, ramp(1, "blue")], ["NOT REPORTED / NONE", NODATA]] };
+  }
   if (view === "BLOCS") {
     for (const [iso, n] of N) out[iso] = CAMP[n.align] ?? CAMP.NONE;
     return { fill: out, legend: Object.entries(CAMP).map(([k, c]) => [k, c]) };
@@ -34,7 +42,8 @@ export function viewPaint(view, nodes) {
   if (!metric) return { fill: null, legend: [] };    // CONTROL / SHIPPING: political colours
   const hue = { WAR: "red", TENSION: "amber", SANCTIONS: "violet", EXPOSURE: "green", MINERALS: "cyan" }[view];
   // MINERALS: the country's largest share of world output of any one mineral
-  const val = (n) => (metric === "regimes" ? (n.regimes?.length || null) : metric === "min" ? (n.min?.length ? Math.max(...n.min.map((m) => m[1])) : null) : n[metric]);
+  // SANCTIONS: EU regimes + US OFAC programs placed on the country
+  const val = (n) => (metric === "regimes" ? ((n.regimes?.length ?? 0) + (n.us?.length ?? 0) || null) : metric === "min" ? (n.min?.length ? Math.max(...n.min.map((m) => m[1])) : null) : n[metric]);
   const vals = N.map(([, n]) => val(n)).filter((v) => typeof v === "number" && v > 0);
   const hi = Math.max(1e-9, ...vals);
   // deaths span five orders of magnitude: log scale; the others are linear (percentile, counts, %)
@@ -43,7 +52,7 @@ export function viewPaint(view, nodes) {
     const v = val(n);
     out[iso] = typeof v === "number" && v > 0 ? ramp(t(v), hue) : NODATA;
   }
-  const label = { WAR: ["FEW DEATHS", "MOST"], TENSION: ["LOW IN OWN HISTORY", "HIGHEST"], SANCTIONS: ["1 REGIME", `${hi}`], EXPOSURE: ["SMALL", `${hi.toFixed(1)} %`], MINERALS: ["SMALL SHARE", "100 % OF A MINERAL"] }[view];
+  const label = { WAR: ["FEW DEATHS", "MOST"], TENSION: ["LOW IN OWN HISTORY", "HIGHEST"], SANCTIONS: ["1 REGIME / PROGRAM", `${hi}`], EXPOSURE: ["SMALL", `${hi.toFixed(1)} %`], MINERALS: ["SMALL SHARE", "100 % OF A MINERAL"] }[view];
   return { fill: out, legend: [[label[0], ramp(0.05, hue)], [label[1], ramp(1, hue)], ["NO DATA", NODATA]] };
 }
 
@@ -79,18 +88,17 @@ const pts = (rows, props) => ({ type: "FeatureCollection", features: rows.map((r
 function sourcesOf(p) {
   const nodes = p.nodes ?? {};
   const labels = pts(Object.entries(nodes).map(([iso, n]) => [n.lon, n.lat, iso, n.name]), (r) => ({ iso: r[2], name: r[3] }));
-  const cells = pts(p.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: p.cell_names?.[r[4]] ?? "" }));
   const chokes = pts((p.chokepoints ?? []).map((c) => [c.lon, c.lat, c]), (r) => ({ ...r[2], chg: r[2].chg ?? 0 }));
   const edges = { type: "FeatureCollection", features: (p.edges ?? []).flatMap(([a, b, kind]) => (nodes[a] && nodes[b]
     ? [{ type: "Feature", properties: { kind, a, b }, geometry: { type: "LineString", coordinates: [[nodes[a].lon, nodes[a].lat], [nodes[b].lon, nodes[b].lat]] } }] : [])) };
-  return { labels, cells, chokes, edges };      // the areas' shapes come from p.areas_url (too big for the payload)
+  return { labels, chokes, edges };      // areas, cells and trade come from p.*_url (too big for the payload)
 }
 
 function style(world, src) {
   const geo = (data) => ({ type: "geojson", data });
   return {
     version: 8, glyphs: GLYPHS,
-    sources: { world: geo(world), areas: geo({ type: "FeatureCollection", features: [] }), cells: geo(src.cells), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
+    sources: { world: geo(world), areas: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
     layers: [
       { id: "bg", type: "background", paint: { "background-color": "#06080b" } },
       { id: "land", type: "fill", source: "world", paint: { "fill-color": controlColour(), "fill-opacity": 0.92, "fill-color-transition": { duration: 400 } } },
@@ -127,11 +135,13 @@ function cardHtml(iso, n, year, minNames) {
     + row("CAMP", n.align) + row("BLOCS", n.blocs?.join(" ") || "—")
     + row("GPR %ILE", n.gpr ?? null) + row("DEATHS YTD", n.deaths?.toLocaleString("en-US") ?? null)
     + row("LAST 90D", n.d90?.toLocaleString("en-US") ?? null) + row(`ARMED CONFLICT ${year ?? ""}`.trim(), n.war ? (n.war === 2 ? "WAR (1000+/YR)" : "MINOR (25-999/YR)") : null)
-    + row("EU REGIMES", n.regimes?.length || null) + row("HELD", n.held != null ? `${n.held.toFixed(1)} %` : null)
+    + row("EU REGIMES", n.regimes?.length || null) + row("US PROGRAMS", n.us?.length || null) + row("HELD", n.held != null ? `${n.held.toFixed(1)} %` : null)
     + row("UNIVERSE", n.univ ?? null)
+    + (n.tx?.length ? `<p>EXPORTS ${n.ty ?? ""} → ${n.tx.map(([q, s]) => `${esc(q)} <b>${s.toFixed(1)} %</b>`).join(" · ")}<br>IMPORTS ← ${(n.tm ?? []).map(([q, s]) => `${esc(q)} <b>${s.toFixed(1)} %</b>`).join(" · ")}</p>` : "")
     + (n.min?.length ? `<p>${n.min.slice(0, 6).map(([i, s, r]) => `${esc(minNames?.[i] ?? "?")} <b>${s.toFixed(1)} %</b> #${r}`).join("<br>")}${n.min.length > 6 ? `<br>+${n.min.length - 6} MORE` : ""}</p>` : "")
     + (n.regimes?.length ? `<p>${n.regimes.map((r) => esc(r)).join("<br>")}</p>` : "")
-    + `<small>UCDP · CALDARA-IACOVIELLO · EU SANCTIONS MAP · WORLD MINING DATA · BLOCS: OWN LISTS</small>`;
+    + (n.us?.length ? `<p>${n.us.map(([t, k]) => `US ${esc(t)} <b>${k.toLocaleString("en-US")}</b>`).join("<br>")}</p>` : "")
+    + `<small>UCDP · CALDARA-IACOVIELLO · EU SANCTIONS MAP · US OFAC · UN COMTRADE · WORLD MINING DATA · BLOCS: OWN LISTS</small>`;
 }
 
 function legendHtml(view, legend) {
@@ -139,9 +149,9 @@ function legendHtml(view, legend) {
   return [...legend, ...extra].map(([k, c]) => `<span><i class="${c.startsWith("#") || c.startsWith("rgb") ? "" : `pat ${c}`}" style="${c.startsWith("#") || c.startsWith("rgb") ? `background:${c}` : ""}"></i>${esc(k)}</span>`).join("");
 }
 
-function paint(m, p, view) {
+function paint(m, p, view, iso) {
   const map = m.map;
-  const { fill, legend } = viewPaint(view, p.nodes);
+  const { fill, legend } = viewPaint(view, p.nodes, m.trade, iso);
   map.setPaintProperty("land", "fill-color", fill ? matchExpr(fill, NODATA) : controlColour());
   const show = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
   for (const id of ["areas-fill", "areas-pattern", "areas-line"]) show(id, view === "CONTROL" || view === "WAR");
@@ -190,7 +200,7 @@ async function create(p, ui) {
     attributionControl: false, renderWorldCopies: false, dragRotate: false, maxPitch: 0 });
   m.map.addControl(new ML.NavigationControl({ showCompass: false }), "top-right");
   m.map.addControl(new ML.GlobeControl(), "top-right");
-  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · Caldara-Iacoviello GPR · World Mining Data" }));
+  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data" }));
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
     m.map.addLayer({ id: "areas-pattern", type: "fill", source: "areas",
@@ -233,11 +243,12 @@ async function create(p, ui) {
 const CREATING = new Map();                  // panel id → the newest call while its map loads: { holder, p, ui }
 const AREA_SRC = { deepstate: "DEEPSTATEMAP", naturalearth: "NATURAL EARTH", wikipedia: "WIKIPEDIA CONFLICT MAP (TOWNS → ZONE DRAWN HERE)" };
 
-function loadAreas(m, url) {                 // fetched once per version; a failure keeps what is drawn
-  if (!url || m.areas === url) return;
-  m.areas = url;
-  fetch(url).then((r) => (r.ok ? r.json() : null)).then((fc) => { if (fc && m.areas === url) m.map.getSource("areas")?.setData(fc); })
-    .catch(() => { if (m.areas === url) m.areas = null; });
+function loadOnce(m, key, url, done) {    // a served file, fetched once per version; a failure keeps what is drawn
+  m.urls ??= {};
+  if (!url || m.urls[key] === url) return;
+  m.urls[key] = url;
+  fetch(url).then((r) => (r.ok ? r.json() : null)).then((v) => { if (v && m.urls[key] === url) done(v); })
+    .catch(() => { if (m.urls[key] === url) m.urls[key] = null; });
 }
 
 async function apply(m, p, ui) {
@@ -250,8 +261,10 @@ async function apply(m, p, ui) {
     m.p = p;
     m.pick = null;
   }
-  loadAreas(m, p.areas_url);
-  if (m.pick !== view) { paint(m, p, view); m.pick = view; }
+  loadOnce(m, "areas", p.areas_url, (fc) => m.map.getSource("areas")?.setData(fc));
+  loadOnce(m, "cells", p.cells_url, (c) => m.map.getSource("cells")?.setData(pts(c.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: c.names?.[r[4]] ?? "" }))));
+  if (view === "TRADE") loadOnce(m, "trade", p.trade_url, (t) => { m.trade = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
+  if (m.pick !== view || (view === "TRADE" && m.sel !== iso)) { paint(m, p, view, iso); m.pick = view; }
   if (m.sel !== iso) { select(m, p, iso, true); m.sel = iso; }
 }
 

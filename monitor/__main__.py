@@ -9,7 +9,8 @@ CORE = {"init": "create input/: an empty portfolio.csv, settings.toml from examp
         "tui": "the terminal in your terminal, with vim keys (starts the server if none runs)",
         "service": "macOS: install | uninstall — open the terminal from a bookmark (http://localhost:47800)",
         "universe": "refresh [--max-asks N]: the stock universe from Lang & Schwarz (first run: an hour or two)",
-        "geo": "refresh [--force] | map: the GEO screen's sources (each on its own age) | rebuild the map files"}
+        "geo": "refresh [--force] | trade | map: the GEO screen's sources (each on its own age) | every country's "
+               "trade now | rebuild the map files"}
 
 
 def usage(commands: dict) -> str:

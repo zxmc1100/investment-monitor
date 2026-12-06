@@ -1,12 +1,14 @@
 """`python -m monitor geo refresh [--force]` — fetch every GEO source that is due (all with --force) and say per
-source what came in; `python -m monitor geo map` — rebuild the tracked map files from Natural Earth."""
+source what came in; `python -m monitor geo trade` — ask UN Comtrade for every reporter now (a run asks
+sources.TRADE_ASKS of them; all ~220 take ~30 min at its pace); `python -m monitor geo map` — rebuild the tracked
+map files from Natural Earth."""
 from __future__ import annotations
 
 import json
 import sys
 
 from monitor.data.files import write_text_atomic
-from monitor.geo import model, sources, world
+from monitor.geo import model, parse, sources, world
 
 NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_{}.geojson"
 
@@ -24,6 +26,13 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["map"]:
         build_map()
         return 0
+    if argv[:1] == ["trade"]:
+        sources.TRADE_ASKS = None
+        sources.fetch("trade", force=True)
+        t = parse.trade(sources.path("trade").read_bytes()) if sources.path("trade").exists() else {}
+        err = sources.meta().get("trade", {}).get("error")
+        print(f"{len(t.get('reporters', {}))} countries reported (mostly {t.get('year')})" + (f" · {err}" if err else ""))
+        return 0 if not err else 1
     if argv[:1] != ["refresh"]:
         print(__doc__, file=sys.stderr)
         return 2

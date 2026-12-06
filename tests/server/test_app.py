@@ -505,3 +505,13 @@ def test_the_service_idle_watch_reads_the_real_stream_and_jobs_and_requests_touc
     TestClient(app, base_url="http://127.0.0.1").get("/")
     assert w.last > 0
     assert create_app(eng, web_dir=web).state.idle is None          # a start file's terminal never stops
+
+
+def test_geo_serves_only_its_own_files(env):
+    from monitor.geo import model, sources as geo_sources
+    c = env[0]
+    assert c.get("/api/geo/../meta").status_code == 404 and c.get("/api/geo/meta").status_code == 404
+    assert c.get("/api/geo/trade").json() == {}                                   # before the first gather
+    (geo_sources.GEO_DIR / model.TRADE_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (geo_sources.GEO_DIR / model.TRADE_FILE).write_text('{"FRA":{"y":2025,"x":{},"m":{}}}', encoding="utf-8")
+    assert c.get("/api/geo/trade").json()["FRA"]["y"] == 2025

@@ -3,7 +3,7 @@
 A map (vendored MapLibre GL: pan, zoom, globe, fly-to) painted by one of its views — CONTROL (who holds the ground
 against whose claim), BLOCS (the camp a country's memberships put it in), WAR (deaths this year, UCDP events),
 TENSION (each country's geopolitical-risk index against its own history), SANCTIONS (EU and UN regimes in force in
-the EU), SHIPPING (chokepoint traffic against a year ago), EXPOSURE (your holdings by home country) — beside the
+the EU, US OFAC programs), TRADE (who depends on the cursor's country for its imports, UN Comtrade), SHIPPING (chokepoint traffic against a year ago), EXPOSURE (your holdings by home country) — beside the
 COUNTRIES table it follows (cursor ↔ click), then CONFLICTS, CHOKEPOINTS and MACRO · TENSION · SOURCES.
 Every node names its source; SOURCES says per source when it was fetched, what date its data runs to, how many
 records came in and which names matched no country. Private (never exported).
@@ -13,7 +13,7 @@ quote = your holdings by home country and the broker universe's names per countr
 """
 from __future__ import annotations
 
-from collections import Counter
+import json
 
 from monitor.geo import blocs, model, sources, world
 from monitor.portfolio import snapshot
@@ -25,7 +25,7 @@ from monitor.universe import lookup
 
 DEPS = ("monitor.screens.geo", "monitor.screens.common", "monitor.screens.base", "monitor.geo.model",
         "monitor.geo.parse", "monitor.geo.sources", "monitor.geo.world", "monitor.geo.blocs", "monitor.geo.control")
-VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "SHIPPING", "MINERALS", "EXPOSURE")
+VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "TRADE", "SHIPPING", "MINERALS", "EXPOSURE")
 CAMP = {"WESTERN": "WEST", "EASTERN": "EAST", "BOTH": "BOTH", "NONE": "—"}
 CONFLICT_ROWS = 150                 # UCDP lists ~500 this year; the deadliest shown, labelled "n OF m"
 
@@ -39,7 +39,11 @@ HELP = [
      "BOTH = some of each, NONE = neither — memberships alone, no score. WAR: UCDP's best estimate of deaths this "
      "year, events as circles. TENSION: where this month's Caldara-Iacoviello index stands in the country's own "
      "history since 1985 (share of months at or below it; 44 countries). SANCTIONS: EU and UN regimes in force in "
-     "the EU tied to the country — a regime may protect it (Ukraine's are about the occupied areas). SHIPPING: "
+     "the EU tied to the country — a regime may protect it (Ukraine's are about the occupied areas) — plus the US "
+     "OFAC programs placed on it (by the program's name, or OFAC's tag definition when the name is no country). "
+     "TRADE: each country by the share of its goods imports that come from the cursor's country (UN Comtrade, the "
+     "latest year each reported — countries that report nothing stay grey); the card names its three largest "
+     "markets and suppliers. SHIPPING: "
      "ships a day through each chokepoint over 7 days against the same week a year before. EXPOSURE: your book by "
      "home country (funds looked through)."},
     {"h": "SOURCES", "vis": PRIV, "body": "Each source is taken from its origin, kept in local/geo/ and asked again "
@@ -82,19 +86,21 @@ def _exposure(ctx: Ctx) -> dict[str, float]:
     return out
 
 
-def _universe() -> dict[str, int]:
-    """The broker universe's live names per home country."""
+def _universe() -> dict[str, list[dict]]:
+    """The broker universe's live names by home country, most median € turnover first."""
     try:
         df = lookup.load_universe()
     except Exception:                       # noqa: BLE001 — no universe files yet
         return {}
     live = df[df["live"]] if "live" in df else df
-    out = Counter()
-    for c in live["country"]:
-        iso = world.iso3(c)
+    out: dict[str, list[dict]] = {}
+    for r in live.sort_values("med_turnover", ascending=False, na_position="last").itertuples():
+        iso = world.iso3(r.country)
         if iso:
-            out[iso] += 1
-    return dict(out)
+            t = r.med_turnover
+            out.setdefault(iso, []).append({"tkr": r.ticker, "name": r.name, "sector": r.sector or None,
+                                            "turn": None if t != t or t is None else round(float(t) / 1e6, 1)})
+    return out
 
 
 def _r(v, nd=1):
@@ -111,20 +117,14 @@ def _nodes(d: dict, q: dict) -> dict:
         out[iso] = {"name": n["name"], "lon": c["lon"], "lat": c["lat"], "align": n["align"], "blocs": n["blocs"],
                     "gpr": _r((n.get("gpr") or {}).get("pct")), "deaths": w.get("deaths"),
                     "d90": w.get("deaths_90d"), "war": n.get("war_level"), "regimes": n.get("sanctions", []),
-                    "measures": n.get("measures", []), "held": _r(ex.get(iso), 2), "univ": un.get(iso),
+                    "us": [list(x) for x in n.get("us", [])],
+                    # its three largest markets / suppliers (% of its goods trade), the year it reported
+                    "tx": [[q, round(s, 1)] for q, s in (n.get("trade") or {}).get("x", [])],
+                    "tm": [[q, round(s, 1)] for q, s in (n.get("trade") or {}).get("m", [])],
+                    "ty": (n.get("trade") or {}).get("year"), "measures": n.get("measures", []), "held": _r(ex.get(iso), 2), "univ": len(un.get(iso) or []) or None,
                     # shares at the card's precision (one decimal): a 0.0 % line says nothing there
                     "min": [[names.index(m), round(s, 1), r] for m, s, r in n.get("minerals", []) if round(s, 1) > 0]}
     return out
-
-
-def _cells(d: dict) -> tuple[list, list]:
-    names, idx, out = [], {}, []
-    for c in d["events"].get("cells", []):
-        i = idx.setdefault(c["top"], len(idx))
-        if i == len(names):
-            names.append(c["top"])
-        out.append([c["lon"], c["lat"], c["deaths"], c["events"], i])
-    return out, names
 
 
 def _lean(row: dict, *drop: str) -> dict:
@@ -133,7 +133,6 @@ def _lean(row: dict, *drop: str) -> dict:
 
 
 def _map(d: dict, q: dict, nodes: dict) -> dict:
-    cells, cell_names = _cells(d)
     chokes = [{k: c[k] for k in ("id", "name", "lon", "lat", "chg", "day7", "tanker_share")}
               for c in d["chokepoints"].get("chokepoints", [])]
     picks = [v for v in VIEWS if v != "EXPOSURE" or q.get("exposure")]
@@ -142,7 +141,8 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "picks": picks, "pick": "CONTROL", "world": "app/geo/world.json",
             "nodes": {iso: _lean(n, "measures") for iso, n in nodes.items()},
             "areas": [_lean({**a, "name": None} if a.get("name") == a.get("holder") else a) for a in d["areas"]], "areas_url": f"api/geo/areas?v={d.get('areas_v', '')}",
-            "cells": cells, "cell_names": cell_names, "chokepoints": chokes,
+            "trade_url": f"api/geo/trade?v={d.get('trade_v', '')}",
+            "cells_url": f"api/geo/cells?v={d.get('cells_v', '')}", "chokepoints": chokes,
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
             "mineral_names": list(d.get("minerals", {}).get("minerals", {})), "mineral_year": d.get("minerals", {}).get("year"),
             "blocs": {b: [name, kind, len(m)] for b, (name, kind, m, _, _) in blocs.BLOCS.items()},
@@ -152,7 +152,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
 def _countries(nodes: dict, held: bool) -> dict:
     rows = [{"iso": iso, "name": n["name"], "camp": CAMP[n["align"]], "blocs": " ".join(n["blocs"]) or "—",
              "gpr": n["gpr"], "deaths": n["deaths"], "d90": n["d90"], "regimes": len(n["regimes"]) or None,
-             "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()]
+             "us": len(n["us"]) or None, "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()]
     cols = [{"k": "iso", "label": "ISO", "fmt": "tkr", "vis": PRIV},
             {"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
             {"k": "camp", "label": "CAMP", "fmt": "text", "vis": PRIV},
@@ -160,6 +160,7 @@ def _countries(nodes: dict, held: bool) -> dict:
             {"k": "deaths", "label": "DEATHS YTD", "fmt": "int", "vis": PRIV, "align": "r"},
             {"k": "d90", "label": "90D", "fmt": "int", "vis": PRIV, "align": "r"},
             {"k": "regimes", "label": "EU REGIMES", "fmt": "int", "vis": PRIV, "align": "r"},
+            {"k": "us", "label": "US PROGRAMS", "fmt": "int", "vis": PRIV, "align": "r"},
             *([{"k": "held", "label": "HELD %", "fmt": "pct:1", "vis": PRIV, "align": "r"}] if held else []),
             {"k": "univ", "label": "UNIVERSE", "fmt": "int", "vis": PRIV, "align": "r"},
             {"k": "blocs", "label": "BLOCS", "fmt": "text", "vis": PRIV}]
@@ -205,7 +206,30 @@ def _chg(a, b):
     return None if a is None or b is None else a - b
 
 
-def _macro(d: dict) -> dict:
+UNIVERSE_BYTES = 40_000          # the UNIVERSE view's share of the payload (< 300 KB in all): a display limit, labelled
+
+
+def _names(un: dict[str, list[dict]]) -> dict:
+    """The side panel's UNIVERSE view: the COUNTRIES cursor's names in the broker universe, as many per country as
+    UNIVERSE_BYTES holds (the same count for every country), Enter → SEC."""
+    by = {}
+    for n in range(30, 0, -1):
+        by = {iso: {"rows": [{**r, "_i": i} for i, r in enumerate(rows[:n])],
+                    "context": f"{min(n, len(rows))} OF {len(rows)} LIVE NAMES · MOST TRADED FIRST · ENTER → SEC"}
+              for iso, rows in un.items()}
+        if len(json.dumps(by)) <= UNIVERSE_BYTES:
+            break
+    return {"id": "side", "n": 5, "title": "UNIVERSE → {key}", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+            "key": "tkr", "follows": "countries", "rows_by_key": by, "rows": [], "sort": ["_i", "asc"],
+            "enter": "SEC {key}", "empty": "NONE OF ITS COMPANIES IN THE BROKER UNIVERSE",
+            "cols": [{"k": "tkr", "label": "TICKER", "fmt": "tkr", "vis": PRIV},
+                     {"k": "name", "label": "NAME", "fmt": "text", "vis": PRIV},
+                     {"k": "sector", "label": "SECTOR", "fmt": "text", "vis": PRIV, "lo": True},
+                     {"k": "turn", "label": "€M/DAY", "fmt": "num:1", "vis": PRIV, "align": "r"}],
+            "context": {"text": "THE BROKER UNIVERSE BY HOME COUNTRY"}}
+
+
+def _macro(d: dict, q: dict | None = None) -> dict:
     rows = [{"id": sid, "name": s["label"], "last": s["last"], "d1m": _chg(s["last"], s["m1"]),
              "d1y": _chg(s["last"], s["y1"]), "trend": s["weekly"][-104:], "day": s["day"]}
             for sid, s in d["fred"].items()]
@@ -263,8 +287,10 @@ def _macro(d: dict) -> dict:
                      {"k": "who", "label": "LEADERS", "fmt": "text", "vis": PRIV},
                      {"k": "year", "label": "YEAR", "fmt": "text", "vis": PRIV}],
             "context": {"text": "WORLD MINING DATA · SHARE OF WORLD PRODUCTION"}}
-    return {"id": "side", "n": 5, "span": 4, "vis": PRIV, "picks": ["MACRO", "TENSION", "MINERALS", "SOURCES"],
-            "pick": "MACRO", "views": {"MACRO": macro, "TENSION": tension, "MINERALS": mins, "SOURCES": audit}}
+    return {"id": "side", "n": 5, "span": 4, "vis": PRIV,
+            "picks": ["MACRO", "TENSION", "MINERALS", "UNIVERSE", "SOURCES"], "pick": "MACRO",
+            "views": {"MACRO": macro, "TENSION": tension, "MINERALS": mins,
+                      "UNIVERSE": _names((q or {}).get("universe") or {}), "SOURCES": audit}}
 
 
 def assemble(parts: dict, meta: dict) -> dict:
@@ -275,7 +301,7 @@ def assemble(parts: dict, meta: dict) -> dict:
             "context": {"text": f"{len(nodes)} COUNTRIES · {len(d['edges'])} LINKS · {len(d['audit'])} SOURCES"
                         + (f" · NOT CURRENT: {', '.join(bad)}" if bad else " · ALL CURRENT")},
             "panels": [_map(d, q, nodes), _countries(nodes, bool(q.get("exposure"))), _conflicts(d),
-                       _chokepoints(d), _macro(d)]}
+                       _chokepoints(d), _macro(d, q)]}
 
 
 SCREEN = Screen(id="GEO", title="World", fkey=None, status="live", public=False, tiers=("quote", "daily"),

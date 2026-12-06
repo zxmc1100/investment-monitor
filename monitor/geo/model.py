@@ -20,13 +20,20 @@ STEPS = {
     "ucdp_events": lambda raw: parse.ucdp_events(raw),
     "ucdp_acd": lambda raw: parse.ucdp_acd(raw),
     "eu_sanctions": lambda raw: parse.eu_sanctions(raw),
+    "ofac": lambda raw: parse.ofac(raw),
     "gpr": lambda raw: parse.gpr(raw),
     "gpr_daily": lambda raw: parse.gpr_daily(raw),
     "fred": lambda raw: parse.fred(raw, sources.FRED),
     "wiki_control": lambda raw: control.parse(raw),
     "minerals": lambda raw: parse.minerals(raw),
+    "trade": lambda raw: parse.trade(raw),
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
+TRADE_FILE = "trade_map.json"          # every reporter's partner shares (1 dp): the map's TRADE view fetches it
+CELLS_FILE = "cells.json"              # UCDP's events in 1° cells (the WAR view's circles)
+# what /api/geo/<name> serves, and what it answers before the first gather
+SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), "cells": (CELLS_FILE, {"cells": [], "names": []}),
+          "trade": (TRADE_FILE, {})}
 FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
 LIGHT = ("name", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "color")
 
@@ -64,10 +71,35 @@ def write_areas(found: list[dict]) -> str:
     text = json.dumps({"type": "FeatureCollection", "features": [
         {"type": "Feature", "properties": {k: a.get(k) for k in LIGHT}, "geometry": a["geometry"]} for a in found]},
         separators=(",", ":"), ensure_ascii=False)
-    f = sources.GEO_DIR / AREAS_FILE
+    return _write(AREAS_FILE, text)
+
+
+def _write(name: str, text: str) -> str:
+    f = sources.GEO_DIR / name
     if not f.is_file() or f.read_text(encoding="utf-8") != text:
         write_text_atomic(f, text)
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
+
+
+def write_cells(p: dict) -> str:
+    """UCDP's events by 1° cell → local/geo/cells.json {cells: [[lon, lat, deaths, events, name index]], names:
+    [the conflict with most deaths in a cell]}; its version for the map's URL."""
+    names, idx, out = [], {}, []
+    for c in p.get("ucdp_events", {}).get("cells", []):
+        i = idx.setdefault(c["top"], len(idx))
+        if i == len(names):
+            names.append(c["top"])
+        out.append([c["lon"], c["lat"], c["deaths"], c["events"], i])
+    return _write(CELLS_FILE, json.dumps({"cells": out, "names": names}, separators=(",", ":"), ensure_ascii=False))
+
+
+def write_trade(p: dict) -> str:
+    """Each reporter's partner shares at the map's precision (1 dp; a share that rounds to 0.0 is left out) to
+    local/geo/trade_map.json — {iso: {y, x: {partner: %}, m: {…}}}; its version for the map's URL."""
+    text = json.dumps({iso: {"y": r["year"], **{k: {q: round(s, 1) for q, s in r[k].items() if round(s, 1) > 0}
+                                                for k in ("x", "m")}}
+                       for iso, r in p.get("trade", {}).get("reporters", {}).items()}, separators=(",", ":"))
+    return _write(TRADE_FILE, text)
 
 
 def network(p: dict) -> dict[str, dict]:
@@ -98,6 +130,11 @@ def network(p: dict) -> dict[str, dict]:
         if s:
             n["sanctions"] = [r["name"] for r in s]
             n["measures"] = sorted({m for r in s for m in r["measures"]})
+        if (t := p.get("trade", {}).get("reporters", {}).get(iso)):
+            n["trade"] = {"year": t["year"], "x_total": t["x_total"], "m_total": t["m_total"],
+                          "x": list(t["x"].items())[:3], "m": list(t["m"].items())[:3]}   # its top markets / suppliers
+        if (us := p.get("ofac", {}).get("countries", {}).get(iso)):
+            n["us"] = sorted(us.items(), key=lambda x: (-x[1], x[0]))     # (OFAC program, entries listed under it)
         nodes[iso] = n
     return nodes
 
@@ -121,21 +158,25 @@ def audit(p: dict, errors: dict) -> list[dict]:
     asof = {"deepstate": p.get("deepstate", {}).get("asof"), "ucdp_events": p.get("ucdp_events", {}).get("last"),
             "ucdp_acd": str(p.get("ucdp_acd", {}).get("year") or "") or None,
             "eu_sanctions": p.get("eu_sanctions", {}).get("last"),
+            "ofac": (m.get("ofac", {}).get("fetched") or "")[:10] or None,         # the list is today's when asked
             "gpr": (p.get("gpr", {}).get("WORLD") or {}).get("month"),
             "gpr_daily": (p.get("gpr_daily", {}).get("x") or [None])[-1],
             "transits": p.get("chokepoints", {}).get("last"),
             "fred": max((s["day"] for s in p.get("fred", {}).values()), default=None),
             "minerals": str(p.get("minerals", {}).get("year") or "") or None,
+            "trade": str(p.get("trade", {}).get("year") or "") or None,
             "wiki_control": min((m["rev"][:10] for m in p.get("wiki_control", {}).values() if m.get("rev")), default=None)}
     count = {"deepstate": len(p.get("deepstate", {}).get("areas", [])),
              "ucdp_events": sum(c["events"] for c in p.get("ucdp_events", {}).get("countries", {}).values()),
              "ucdp_acd": len(p.get("ucdp_acd", {}).get("conflicts", [])),
              "eu_sanctions": sum(len(v) for v in p.get("eu_sanctions", {}).get("countries", {}).values()),
+             "ofac": p.get("ofac", {}).get("entries", 0),
              "gpr": len(p.get("gpr", {})), "gpr_daily": len(p.get("gpr_daily", {}).get("x", [])),
              "chokepoints": len(p.get("chokepoints", {}).get("chokepoints", [])),
              "transits": sum(len(c["weekly"]) for c in p.get("chokepoints", {}).get("chokepoints", [])),
              "fred": len(p.get("fred", {})),
              "minerals": len(p.get("minerals", {}).get("minerals", {})),
+             "trade": len(p.get("trade", {}).get("reporters", {})),
              "wiki_control": sum(len(m["marks"]) for m in p.get("wiki_control", {}).values())}
     out = []
     for sid, s in sources.SOURCES.items():
@@ -163,8 +204,9 @@ def country_facts(nodes: dict, found: list[dict], asof: dict, acd: list[dict] = 
     so where this year's georeferenced events of that conflict happened (`fought`, conflict id → countries) decides;
     a conflict without events this year keeps ACD's location. abroad = where it fights as a side elsewhere.
     deaths = UCDP candidate events this
-    year, sanctions = EU regimes naming the country, gpr_pct = its GPR against its own history, contested = areas
-    inside or claimed by it held by another, top_minerals = minerals where it is the world's #1 producer."""
+    year, sanctions = EU regimes naming the country, us_sanctions = OFAC programs placed on it, gpr_pct = its GPR against its own history, contested = areas
+    inside or claimed by it held by another, top_minerals = minerals where it is the world's #1 producer,
+    exports_to / imports_from = its three largest partners, % of its goods trade (UN Comtrade, its latest year)."""
     held: dict[str, list[str]] = {}
     for a in found:
         for iso in a.get("claimants") or []:
@@ -176,9 +218,10 @@ def country_facts(nodes: dict, found: list[dict], asof: dict, acd: list[dict] = 
         away = {w for c in acd if (iso in c["a"] or iso in c["b"]) and iso not in ground[c["id"]]
                 for w in ground[c["id"]]}
         f = {"war": max(home) if home else None, "abroad": sorted(away), "deaths": (n.get("war") or {}).get("deaths"),
-             "sanctions": n.get("sanctions") or [], "gpr_pct": (n.get("gpr") or {}).get("pct"),
+             "sanctions": n.get("sanctions") or [], "us_sanctions": [t for t, _ in n.get("us", [])], "gpr_pct": (n.get("gpr") or {}).get("pct"),
              "contested": sorted(set(held.get(iso, []))),
-             "top_minerals": [m for m, _, r in n.get("minerals", []) if r == 1]}
+             "top_minerals": [m for m, _, r in n.get("minerals", []) if r == 1],
+             "exports_to": (n.get("trade") or {}).get("x", []), "imports_from": (n.get("trade") or {}).get("m", [])}
         if any(v not in (None, []) for v in f.values()):
             out[iso] = f
     return {"asof": asof, "countries": out}
@@ -204,5 +247,5 @@ def gather(*, force: bool = False) -> dict:
             "areas": [{k: a.get(k) for k in LIGHT} for a in found], "areas_v": write_areas(found), "acd": p.get("ucdp_acd", {}), "events": p.get("ucdp_events", {}),
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
-            "minerals": p.get("minerals", {}),
+            "minerals": p.get("minerals", {}), "trade_v": write_trade(p), "cells_v": write_cells(p),
             "audit": checked}

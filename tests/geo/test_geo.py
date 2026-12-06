@@ -274,8 +274,9 @@ def test_country_facts_state_only_what_sources_say():
            {"id": 2, "where": ["SYR"], "a": ["USA"], "b": [], "intensity": 1},
            {"id": 3, "where": ["GBR", "USA", "YEM"], "a": ["GBR", "USA"], "b": ["YEM"], "intensity": 1}]
     f = model.country_facts(nodes, found, {"ucdp_acd": "2025"}, acd, {3: ["YEM"]})
-    assert f["countries"]["UKR"] == {"war": 2, "abroad": [], "deaths": 70000, "sanctions": ["a"], "gpr_pct": 88.0,
-                                     "contested": ["RUS", "Unknown status"], "top_minerals": []}
+    assert f["countries"]["UKR"] == {"war": 2, "abroad": [], "deaths": 70000, "sanctions": ["a"], "us_sanctions": [], "gpr_pct": 88.0,
+                                     "contested": ["RUS", "Unknown status"], "top_minerals": [],
+                                     "exports_to": [], "imports_from": []}
     assert f["countries"]["COD"]["top_minerals"] == ["Cobalt"] and "CHE" not in f["countries"]
     # a side abroad, and an interstate conflict UCDP locates in its parties' countries but fought in Yemen this year
     assert f["countries"]["USA"]["war"] is None and f["countries"]["USA"]["abroad"] == ["SYR", "YEM"]
@@ -293,3 +294,69 @@ def test_the_blocking_statute_is_no_sanction_on_its_country():
     embargo = {"id": 10, "name": "Specific restrictive measures", "by": "EU", "measures": ["Arms embargo"]}
     n = model.network({"eu_sanctions": {"countries": {"USA": [shield], "CHN": [embargo]}}})
     assert "sanctions" not in n["USA"] and n["CHN"]["sanctions"] == ["Specific restrictive measures"]
+
+
+def test_ofac_places_each_program_by_its_name_or_ofacs_tag_definition():
+    raw = ('36,"AIRLINE A",-0- ,"CUBA",-0- ,-0- \r\n'
+           '37,"BANK B",-0- ,"RUSSIA-EO14024] [UKRAINE-EO13662",-0- \r\n'
+           '38,"PERSON C","individual","IRGC] [SDGT",-0- \r\n'
+           '39,"FIRM D",-0- ,"UKRAINE-EO13685",-0- \r\n'
+           '40,"FIRM E",-0- ,"DPRK3] [CAATSA - RUSSIA",-0- \r\n'
+           '41,"FIRM F",-0- ,"NEWTAG-EO99999",-0- \r\n\x1a').encode()
+    o = parse.ofac(raw)
+    assert o["entries"] == 6 and o["unmatched"] == ["NEWTAG-EO99999"]          # a new program is shown, never guessed
+    c = o["countries"]
+    assert c["CUB"] == {"CUBA": 1} and c["IRN"] == {"IRGC": 1} and c["PRK"] == {"DPRK3": 1}
+    assert c["RUS"] == {"RUSSIA-EO14024": 1, "UKRAINE-EO13662": 1, "CAATSA - RUSSIA": 1}   # EO 13662: Russia's economy
+    assert c["UKR"] == {"UKRAINE-EO13685": 1} and o["thematic"] == {"SDGT": 1, "NEWTAG-EO99999": 1}
+    n = model.network({"ofac": o})
+    assert n["RUS"]["us"][0] == ("CAATSA - RUSSIA", 1) and "us" not in n["DEU"]
+
+
+def test_trade_shares_by_partner_and_the_served_file():
+    raw = json.dumps({"partners": {"0": "W00", "276": "DEU", "842": "USA", "156": "CHN", "899": "_X "},
+                      "reporters": {"FRA": {"asked": "2026-12-06", "year": 2025,
+                                            "X": {"0": 200.0, "276": 100.0, "842": 60.0, "899": 40.0},
+                                            "M": {"0": 100.0, "156": 30.0, "276": 70.0}},
+                                    "ABW": {"asked": "2026-12-06", "year": None, "X": {}, "M": {}}}}).encode()
+    t = parse.trade(raw)
+    assert t["year"] == 2025 and list(t["reporters"]) == ["FRA"] and t["unmatched"] == []    # "_X ": Comtrade's own area
+    assert t["reporters"]["FRA"]["x"] == {"DEU": 50.0, "USA": 30.0} and t["reporters"]["FRA"]["m"]["CHN"] == 30.0
+    n = model.network({"trade": t})
+    assert n["FRA"]["trade"]["x"] == [("DEU", 50.0), ("USA", 30.0)] and "trade" not in n["DEU"]
+    v = model.write_trade({"trade": t})
+    served = json.loads((sources.GEO_DIR / model.TRADE_FILE).read_text(encoding="utf-8"))
+    assert served == {"FRA": {"y": 2025, "x": {"DEU": 50.0, "USA": 30.0}, "m": {"CHN": 30.0, "DEU": 70.0}}} and len(v) == 12
+
+
+def test_comtrade_stops_at_a_refusal_and_keeps_what_came(monkeypatch):
+    calls = []
+
+    def get(url, timeout=60):
+        calls.append(url)
+        if url.endswith("partnerAreas.json"):
+            return json.dumps({"results": [{"PartnerCode": 0, "PartnerCodeIsoAlpha3": "W00"}]}).encode()
+        if url.endswith("Reporters.json"):
+            return json.dumps({"results": [{"reporterCode": 1, "reporterCodeIsoAlpha3": "AAA", "isGroup": False},
+                                           {"reporterCode": 2, "reporterCodeIsoAlpha3": "BBB", "isGroup": False},
+                                           {"reporterCode": 3, "reporterCodeIsoAlpha3": "OLD", "isGroup": False,
+                                            "entryExpiredDate": "1990-12-31"}]}).encode()
+        if "reporterCode=2" in url:
+            raise OSError("HTTP Error 429: Too Many Requests")
+        return json.dumps({"data": [{"flowCode": "X", "partnerCode": 0, "primaryValue": 5.0}]}).encode()
+    monkeypatch.setattr(sources, "_get", get)
+    monkeypatch.setattr(sources, "TRADE_PACE_S", 0)
+    d = json.loads(sources._comtrade())
+    assert list(d["reporters"]) == ["AAA"] and d["reporters"]["AAA"]["X"] == {"0": 5.0}
+    assert not any("reporterCode=3" in u for u in calls)                     # a reporter that no longer exists
+
+
+def test_the_universe_view_lists_a_countrys_names_most_traded_first_within_its_budget():
+    from monitor.screens import geo as screen
+    un = {"DEU": [{"tkr": f"D{i}.DE", "name": f"Firm {i}", "sector": "Industrials", "turn": 100.0 - i} for i in range(3000)],
+          "FRA": [{"tkr": "F.PA", "name": "One", "sector": None, "turn": None}]}
+    v = screen._names(un)
+    assert len(json.dumps(v["rows_by_key"])) <= screen.UNIVERSE_BYTES and v["enter"] == "SEC {key}"
+    deu = v["rows_by_key"]["DEU"]
+    assert deu["rows"][0]["tkr"] == "D0.DE" and deu["context"].startswith(f"{len(deu['rows'])} OF 3000 LIVE NAMES")
+    assert v["rows_by_key"]["FRA"]["rows"] == [{"tkr": "F.PA", "name": "One", "sector": None, "turn": None, "_i": 0}]

@@ -4,8 +4,10 @@ the AUDIT view lists them."""
 from __future__ import annotations
 
 import ast
+import csv
 import io
 import json
+import re
 import zipfile
 from datetime import datetime, timezone
 
@@ -160,6 +162,84 @@ def _list(v):
         return ast.literal_eval(v) if isinstance(v, str) and v.startswith("[") else []
     except (ValueError, SyntaxError):
         return []
+
+
+# OFAC program tags whose name is no country's, placed by OFAC's own tag definitions (sanctionslist.ofac.treas.gov
+# "Program Tags"); a tag named after a country (IRAN-EO13902, LIBYA3, CAATSA - RUSSIA) is matched by that name —
+# except the Ukraine-/Russia-related orders whose operative text targets Russia: EO 13661 (officials of the Russian
+# government, its arms sector) and EO 13662 (sectors of the Russian economy), and the SSIDES act; EO 13660 (persons
+# undermining Ukraine) and EO 13685 (the Crimea region) stay on Ukraine
+OFAC_PLACE = {"DPRK": "PRK", "BURMA": "MMR", "CAR": "CAF", "DRCONGO": "COD", "DARFUR": "SDN", "HK": "HKG",
+              "IFSR": "IRN", "IRGC": "IRN", "IFCA": "IRN", "HRIT-IR": "IRN", "HRIT-SY": "SYR", "PAARSSR": "SYR",
+              "PEESA": "RUS", "MAGNIT": "RUS", "SSIDES": "RUS", "UKRAINE-EO13661": "RUS", "UKRAINE-EO13662": "RUS",
+              "UHRPA": "CHN", "NS-PLC": "PSE"}
+# programs about a kind of act, not a country: terrorism, narcotics, proliferation, cyber, rights abuse, …
+OFAC_THEMATIC = {"SDGT", "SDNTK", "SDNT", "NPWMD", "ILLICIT", "GLOMAG", "TCO", "CYBER", "ELECTION", "FTO",
+                 "HOSTAGES", "ICC", "BALKANS", "PAIPA", "NS", "FSE", "CAATSA", "SDT"}
+
+
+def _ofac_place(tag: str, unmatched: set) -> str | None:
+    t = tag.split(" - ", 1)[-1].strip()               # "CAATSA - RUSSIA" → RUSSIA
+    base = re.sub(r"\d+$", "", t.split("-")[0]).strip()
+    for k in (t, base):
+        if k in OFAC_PLACE:
+            return OFAC_PLACE[k]
+    if base in OFAC_THEMATIC:
+        return None
+    iso = world.iso3(base.title())
+    if iso is None:
+        unmatched.add(tag)
+    return iso
+
+
+def ofac(raw: bytes) -> dict:
+    """OFAC's SDN list (no header: ent_num, name, type, programs "A] [B", …) → per country the entries under each of
+    its programs; the thematic ones apart; tags placed nowhere in `unmatched` (a new program shows there)."""
+    unmatched: set = set()
+    countries: dict[str, dict[str, int]] = {}
+    thematic: dict[str, int] = {}
+    entries = 0
+    for row in csv.reader(io.StringIO(raw.decode("utf-8", "replace"))):
+        if len(row) < 4 or not row[0].strip().isdigit():
+            continue
+        entries += 1
+        for tag in {x.strip(" []") for x in row[3].split("] [")} - {"", "-0-"}:
+            iso = _ofac_place(tag, unmatched)
+            if iso:
+                countries.setdefault(iso, {})
+                countries[iso][tag] = countries[iso].get(tag, 0) + 1
+            else:
+                thematic[tag] = thematic.get(tag, 0) + 1
+    return {"countries": countries, "thematic": thematic, "entries": entries, "unmatched": sorted(unmatched)}
+
+
+def trade(raw: bytes) -> dict:
+    """Comtrade's per-reporter flows → {iso: {year, x_total, m_total, x: {partner: % of its exports}, m: {…imports}}}.
+    Partner "0" is the world (the total); Comtrade's own areas (ISO codes starting "_", "nes" areas) are no country."""
+    d = json.loads(raw)
+    ref, unmatched, out = d.get("partners") or {}, set(), {}
+    for iso, r in (d.get("reporters") or {}).items():
+        if not r.get("year") or world.countries().get(iso) is None:
+            continue
+        rec = {"year": r["year"]}
+        for f, k in (("X", "x"), ("M", "m")):
+            vals = r.get(f) or {}
+            total = vals.get("0")
+            rec[f"{k}_total"] = total
+            shares = {}
+            for code, v in vals.items():
+                p = ref.get(code)
+                if code == "0" or not total:
+                    continue
+                if p and world.countries().get(p) is not None:
+                    shares[p] = shares.get(p, 0) + 100 * v / total
+                elif p and not p.startswith("_") and p not in ("W00", "R4 ", "X1 "):
+                    unmatched.add(p)
+            rec[k] = dict(sorted(shares.items(), key=lambda x: -x[1]))
+        out[iso] = rec
+    years = [r["year"] for r in out.values()]
+    return {"reporters": out, "year": max(set(years), key=years.count) if years else None,
+            "unmatched": sorted(unmatched)}
 
 
 def eu_sanctions(raw: bytes) -> dict:
