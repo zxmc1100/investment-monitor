@@ -1373,7 +1373,10 @@ class App:
             body = {"all": True} if a.get("all") else {"id": a["id"]}
             self.bg(lambda: self.api.ack(body), lambda r: self.note(f"ACKED {r.get('acked')}"), fail)
         elif kind == "watch":
-            self.do_watch(a["query"])
+            if a["query"]:
+                self.do_watch(a["query"])
+            else:
+                self.watch_cursor()
         elif kind == "trade":
             self.do_trade(a["values"])
         elif kind == "fresh":
@@ -1407,6 +1410,15 @@ class App:
                 self.note(msg, True)
 
         self.bg(lambda: self.api.lookup(query), done, lambda _e: self.note(msg, True))
+
+    def watch_cursor(self) -> None:
+        """WATCH alone: the cursor's row of a ticker table (web app.js watchCursor) — never another key."""
+        p = self.focused_table()
+        k = self.tables.get(p["id"], {}).get("cursor") if p and p.get("key") == "tkr" else None
+        if k is None:
+            self.note("WATCH <NAME|TICKER> — OR MOVE TO A TICKER ROW FIRST", True)
+        else:
+            self.do_watch(js_str(k))
 
     def do_watch(self, query: str) -> None:
         def done(rows):

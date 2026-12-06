@@ -686,6 +686,12 @@ function lookupSoon(q) {
   }, 200);
 }
 
+// WATCH alone: the cursor's row of a ticker table (UNIV's names, MKT's movers, RISK…) — never another key
+function watchCursor() {
+  const p = focusedTable(), k = p?.key === "tkr" && S.tables[p.id]?.cursor;
+  if (k) doWatch(String(k)); else notice("WATCH <NAME|TICKER> — OR MOVE TO A TICKER ROW FIRST", true);
+}
+
 async function doWatch(query) {
   try {
     const rows = await api.lookup(query);
@@ -768,7 +774,7 @@ function run(text) {
     case "ack":
       api.ack(a.all ? { all: true } : { id: a.id }).then((r) => notice(`ACKED ${r.acked}`)).catch(fail);
       break;
-    case "watch": doWatch(a.query); break;
+    case "watch": if (a.query) doWatch(a.query); else watchCursor(); break;
     case "trade": doTrade(a.values); break;
     case "fresh": startFresh(); break;
     case "undo": doUndo(); break;

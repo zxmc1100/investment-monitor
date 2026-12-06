@@ -66,7 +66,7 @@ test("CASH opens Cashflow Monitor when settings.toml names it", () => {
 test("WATCH and UNWATCH", () => {
   assert.deepEqual(parse("watch rheinmetall", CTX), { type: "watch", query: "RHEINMETALL" });
   assert.deepEqual(parse("WATCH deutsche bank <GO>", CTX), { type: "watch", query: "DEUTSCHE BANK" });
-  assert.deepEqual(parse("watch", CTX), { type: "error", msg: "WATCH <NAME|TICKER>" });
+  assert.deepEqual(parse("watch", CTX), { type: "watch", query: null });             // the cursor's ticker row
   assert.deepEqual(parse("unwatch rhm.de", CTX), { type: "unwatch", ticker: "RHM.DE" });
   assert.deepEqual(parse("unwatch", CTX), { type: "error", msg: "UNWATCH <TICKER>" });
 });
@@ -147,7 +147,7 @@ test("HELP lists exactly the parser's verbs, each by its usage, plus the registr
   assert.ok(!cmds.some((c) => /LEGACY|\bF[2-9]\b/.test(c)));
 });
 test("a verb missing its argument answers with the usage HELP shows", () => {
-  for (const v of VERBS.filter((x) => x.arg && x.verb !== "BUILD" && x.verb !== "TARGET" && x.verb !== "ALERT")) {
+  for (const v of VERBS.filter((x) => x.arg && !["BUILD", "TARGET", "ALERT", "WATCH"].includes(x.verb))) {  // WATCH alone: the cursor
     assert.deepEqual(parse(v.verb, LIVE), { type: "error", msg: v.usage(LIVE) }, v.verb);
   }
   assert.deepEqual(parse("target nope", LIVE), { type: "error", msg: "TARGET <MINVAR|HRP>" });
@@ -163,7 +163,7 @@ test("the palette offers every verb the terminal runs here; an argument verb fil
   for (const w of ["WATCH <NAME|TICKER>", "UNWATCH <TICKER>", "ALERT <RULE>", "UNALERT <ID>", "ACK <ID|ALL>", "ALERTS", "CLOSED",
                    "REFRESH [SCREEN] [TIER]", "FULL", "HELP [SCREEN]"]) assert.ok(live.includes(w), w);
   assert.deepEqual(verbItems(LIVE).find((i) => i.label === "WATCH <NAME|TICKER>"), {
-    label: "WATCH <NAME|TICKER>", desc: "add a name to MKT's watchlist", run: "WATCH ", fill: true });
+    label: "WATCH <NAME|TICKER>", desc: "add a name to MKT's watchlist (alone: the cursor's ticker row)", run: "WATCH ", fill: true });
   assert.deepEqual(verbItems({ ...LIVE, static: true }).map((i) => i.label), ["FULL", "HELP [SCREEN]"]);
   const it = { label: "WATCH <NAME|TICKER>", run: "WATCH ", fill: true };
   assert.equal(fillsBar("wat", it, enterText("wat", LIVE, it, false)), true);          // "wat" Enter -> "WATCH " in the bar

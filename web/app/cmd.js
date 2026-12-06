@@ -66,8 +66,9 @@ export const VERBS = [
     desc: "the optimizer's target portfolio (alone: shows it; Enter on OPT's PORTFOLIOS sets it too)",
     parse: (rest, c) => (!rest[0] ? { type: "target", name: null }     // no target list (static): the name passes
       : !c.targets?.length || c.targets.includes(rest[0]) ? { type: "target", name: rest[0] } : err(VERB.TARGET.usage(c))) },
-  { verb: "WATCH", usage: fixed("WATCH <NAME|TICKER>"), local: true, arg: true, desc: "add a name to MKT's watchlist",
-    parse: (rest) => (rest.length ? { type: "watch", query: rest.join(" ") } : err(VERB.WATCH.usage())) },
+  { verb: "WATCH", usage: fixed("WATCH <NAME|TICKER>"), local: true, arg: true,
+    desc: "add a name to MKT's watchlist (alone: the cursor's ticker row)",
+    parse: (rest) => ({ type: "watch", query: rest.length ? rest.join(" ") : null }) },
   { verb: "UNWATCH", usage: fixed("UNWATCH <TICKER>"), local: true, arg: true, desc: "drop it from the watchlist",
     parse: (rest) => (rest[0] ? { type: "unwatch", ticker: rest[0] } : err(VERB.UNWATCH.usage())) },
   { verb: "ALERT", usage: fixed("ALERT <RULE>"), local: true, arg: true, desc: "add an alert rule (ALERT alone lists the forms)",

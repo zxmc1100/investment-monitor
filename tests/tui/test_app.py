@@ -1163,3 +1163,10 @@ def test_a_panel_flagged_focus_takes_the_keys_before_the_first_table(app, api):
     assert app.focused_table()["id"] == "main"
     press(app, "j")
     assert app.tables["main"]["cursor"] == "INITECH.F" and app.tables.get("side", {}).get("cursor") != "GLOBEX.F"
+
+
+def test_watch_alone_takes_the_cursors_ticker_row(app, api):
+    t = cursor(app)
+    typed(app, ":watch")
+    press(app, "enter")
+    assert ("lookup", t) in api.calls                     # resolved like a typed WATCH <TICKER>

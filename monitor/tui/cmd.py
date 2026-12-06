@@ -143,10 +143,8 @@ VERBS = [
         "usage": _fixed("WATCH <NAME|TICKER>"),
         "local": True,
         "arg": True,
-        "desc": "add a name to MKT's watchlist",
-        "parse": lambda rest, _c: (
-            {"type": "watch", "query": " ".join(rest)} if rest else _err(VERB["WATCH"]["usage"]())
-        ),
+        "desc": "add a name to MKT's watchlist (alone: the cursor's ticker row)",
+        "parse": lambda rest, _c: {"type": "watch", "query": " ".join(rest) if rest else None},
     },
     {
         "verb": "UNWATCH",

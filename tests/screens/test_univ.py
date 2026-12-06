@@ -42,3 +42,11 @@ def test_more_names_than_the_budget_are_labelled(monkeypatch):
     assert 0 < shown < 4000 and f"{shown} OF 4000 LIVE NAMES" in out["context"]["text"]
     assert len(json.dumps(out)) < 300_000
     assert out["panels"][0]["rows"] == [] and univ.accept(None, "DEU") and not univ.accept(None, "XXX")
+
+
+def test_mine_marks_held_before_watched_by_ticker_or_the_same_company():
+    rows = [{"tkr": "ACME", "name": "Acme Corp"}, {"tkr": "BOLT", "name": "Bolt Industries"},
+            {"tkr": "CRAN", "name": "Crane Holdings"}, {"tkr": "DUNE", "name": "Dune Mining"}]
+    out = univ.mark(rows, held={"ACM.F": "Acme Corp", "DUNE": "Dune Mining"}, watched={"BOLT": "", "DUNE": "Dune Mining"})
+    assert [r.get("mine") for r in out] == ["HELD", "WATCHED", None, "HELD"]
+    assert univ.mark(rows, {}, {}) == rows
