@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { viewPaint } from "../../web/app/render/map.js";
+import { focus, viewPaint } from "../../web/app/render/map.js";
 
 const nodes = { UKR: { align: "NONE", deaths: 70000, gpr: 88, regimes: ["a", "b"], held: null },
   DEU: { align: "WESTERN", deaths: null, gpr: 40, regimes: [], held: 12.5 }, RUS: { align: "EASTERN", deaths: 9000, gpr: null, regimes: ["a"], held: null } };
@@ -114,4 +114,21 @@ test("TRADE's lines follow the sea lanes from the nearest coast, name the passag
   assert.deepEqual(m.geometry.coordinates, [...x.geometry.coordinates].reverse());               // from the supplier
   assert.equal(fc.find((f) => f.properties.partner === "NNN").properties.via, "OVERLAND");
   assert.equal(fc.find((f) => f.properties.partner === "FFF").properties.via, "OVERLAND");                  // a detour
+});
+
+test("CONTROL around the cursor: it, then its allies tie by tie, the closest first; an owner and its status holders", () => {
+  const n = { RUS: { blocs: ["UNION", "CSTO"] }, BLR: { blocs: ["UNION", "CSTO"] }, KAZ: { blocs: ["CSTO"] },
+    USA: { blocs: ["NATO"] }, DEU: { blocs: ["EU", "NATO"] }, FRA: { blocs: ["EU", "NATO"] }, JPN: { blocs: ["MNNA"] }, KOR: { blocs: ["MNNA"] } };
+  const ties = [["UNION", "Union State", null], ["EU", "European Union", null], ["NATO", "NATO", null], ["CSTO", "CSTO", null], ["MNNA", "US major non-NATO allies", "USA"]];
+  const r = focus("RUS", n, ties, { RUS: 1 });
+  assert.equal(r.fill.RUS, r.accent);
+  assert.notEqual(r.fill.BLR, r.fill.KAZ);                       // Belarus: the Union State, not just the CSTO
+  assert.deepEqual(r.ties.map((t) => t[0]), ["UNION", "CSTO"]);  // CSTO counts its members, Belarus coloured once
+  assert.equal(r.fill.USA, undefined);
+  const us = focus("USA", n, ties);
+  assert.deepEqual(us.ties.map((t) => t[0]), ["NATO", "MNNA"]);
+  assert.ok(us.fill.JPN && us.fill.KOR && us.fill.DEU);
+  const jp = focus("JPN", n, ties);
+  assert.deepEqual(Object.keys(jp.fill).sort(), ["JPN", "USA"]);  // a holder sees the owner, not the other holders
+  assert.equal(focus("XXX", n, ties), null);
 });

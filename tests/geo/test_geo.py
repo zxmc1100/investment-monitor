@@ -69,6 +69,11 @@ def test_bloc_lists_have_their_official_sizes():
     assert every <= set(world.countries()), every - set(world.countries())
 
 
+def test_ties_are_blocs_and_an_owner_is_no_member():
+    assert set(blocs.TIES) <= set(blocs.BLOCS) and set(blocs.OWNER) <= set(blocs.TIES)
+    assert "USA" not in blocs.BLOCS["MNNA"][2] and blocs.of("BLR")[:1] == ["UNION"]
+
+
 def test_camps_come_from_memberships_alone():
     assert blocs.align("DEU") == "WESTERN" and blocs.align("RUS") == "EASTERN"
     assert blocs.align("IND") == "BOTH" and blocs.align("CHE") == "NONE"

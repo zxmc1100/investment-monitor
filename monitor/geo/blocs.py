@@ -16,6 +16,8 @@ BLOCS: dict[str, tuple[str, str, tuple[str, ...], str, str]] = {
              ("ALB", "BEL", "BGR", "CAN", "HRV", "CZE", "DNK", "EST", "FIN", "FRA", "DEU", "GRC", "HUN", "ISL", "ITA",
               "LVA", "LTU", "LUX", "MNE", "NLD", "MKD", "NOR", "POL", "PRT", "ROU", "SVK", "SVN", "ESP", "SWE", "TUR",
               "GBR", "USA"), "https://www.nato.int/cps/en/natohq/nato_countries.htm", ""),
+    "UNION": ("Union State of Russia and Belarus", "political", ("RUS", "BLR"), "https://www.postkomsg.com/",
+              "the 1999 treaty; common defence space since 2023"),
     "EU": ("European Union", "political",
            ("AUT", "BEL", "BGR", "HRV", "CYP", "CZE", "DNK", "EST", "FIN", "FRA", "DEU", "GRC", "HUN", "IRL", "ITA",
             "LVA", "LTU", "LUX", "MLT", "NLD", "POL", "PRT", "ROU", "SVK", "SVN", "ESP", "SWE"),
@@ -68,6 +70,11 @@ BLOCS: dict[str, tuple[str, str, tuple[str, ...], str, str]] = {
     "AES": ("Alliance of Sahel States", "security", ("MLI", "BFA", "NER"), "https://www.aes-sahel.org/",
             "the three left ECOWAS in January 2025"),
 }
+
+# the ties drawn around a selected country on CONTROL: mutual-defence treaties and political unions, closest first
+# (SCO, QUAD are fora; BRICS, G20 economic): its fellow members tinted, one tie a colour
+TIES = ("UNION", "EU", "NATO", "CSTO", "AUKUS", "AES", "MNNA")
+OWNER = {"MNNA": "USA"}                 # a status one state grants: it sees every holder, a holder sees it alone
 
 WESTERN = ("NATO", "EU", "G7", "FVEY", "AUKUS", "QUAD", "MNNA")
 EASTERN = ("BRICS", "SCO", "CSTO", "EAEU")

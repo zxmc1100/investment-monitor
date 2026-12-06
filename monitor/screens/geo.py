@@ -34,7 +34,10 @@ HELP = [
      "its card, click it to move the COUNTRIES cursor there (and the cursor flies the map). The title's chips pick "
      "what paints it. Solid = who holds the ground; stripes = ground held against another state's claim (holder's "
      "colour); dots = self-administered breakaway (its backer named); hatching = contested or status unknown."},
-    {"h": "VIEWS", "vis": PRIV, "body": "CONTROL: every state its own colour, the areas over it. BLOCS: WESTERN = only "
+    {"h": "VIEWS", "vis": PRIV, "body": "CONTROL: the cursor's country in its colour, the ground it holds beyond its border "
+     "lighter, ground it claims that another holds hatched, its allies tinted by tie (Union State, EU, NATO, CSTO, AUKUS, "
+     "AES; the US and its major non-NATO allies), its bases abroad and the bases on its soil; other countries muted, their "
+     "armed groups faint. BLOCS: WESTERN = only "
      "NATO / EU / G7 / Five Eyes / AUKUS / Quad / US major non-NATO allies, EASTERN = only BRICS / SCO / CSTO / EAEU, "
      "BOTH = some of each, NONE = neither — memberships alone, no score. WAR: UCDP's best estimate of deaths this "
      "year, events as circles. TENSION: where this month's Caldara-Iacoviello index stands in the country's own "
@@ -210,6 +213,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
             "mineral_names": list(d.get("minerals", {}).get("minerals", {})), "mineral_year": d.get("minerals", {}).get("year"),
             "blocs": {b: [name, kind, len(m)] for b, (name, kind, m, _, _) in blocs.BLOCS.items()},
+            "ties": [[t, blocs.BLOCS[t][0], blocs.OWNER.get(t)] for t in blocs.TIES],
             "context": {"text": f"EVENTS TO {ev.get('last', '—')}"}}
 
 
