@@ -207,7 +207,7 @@ def faction_colours(found: list[dict]) -> list[dict]:
     taken: dict[str, set] = {}
     placed: list[tuple] = []                    # (shape, its bounds grown by FACTION_NEAR, colour)
     for a in sorted(found, key=lambda a: -(a.get("towns") or 0)):
-        if a.get("hmc") is not None or a.get("kind") == "contested":
+        if a.get("hmc") is not None or a.get("kind") in ("contested", "buffer"):
             continue
         i = zlib.crc32((a.get("holder") or a.get("name") or "").lower().encode()) % FACTIONS
         used = taken.setdefault(a.get("module") or a.get("src") or "", set())

@@ -18,6 +18,10 @@ def build_map() -> None:
     # the curated 1:50m breakaway set (1:10m's "disputed areas" lists whole countries any claim touches)
     disputed = world.build_disputed(json.loads(sources._get(NE.format("50m", "breakaway_disputed_areas"), timeout=120)),
                                     land=world.land(w))
+    disputed += world.build_disputed(json.loads(sources._get(NE.format("10m", "disputed_areas"), timeout=120)),
+                                     land=world.land(w), beside=disputed)
+    claims = world.build_claims(json.loads(sources._get(NE.format("10m", "boundary_lines_maritime_indicator_chn"), timeout=120)))
+    write_text_atomic(world.CLAIMS_JSON, json.dumps(claims, separators=(",", ":")))
     write_text_atomic(world.WORLD_JSON, json.dumps(w, separators=(",", ":")))
     write_text_atomic(world.COUNTRIES_JSON, json.dumps(table, indent=0, ensure_ascii=False))
     write_text_atomic(world.DISPUTED_JSON, json.dumps(disputed, separators=(",", ":"), ensure_ascii=False))

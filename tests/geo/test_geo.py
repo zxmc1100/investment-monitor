@@ -77,6 +77,9 @@ def test_disputed_notes_read_holder_and_claimants():
     assert world._note("Admin. by India; Claimed by China", "SELF") == ("IND", ["CHN"])
     assert world._note("Self admin.; Claimed by Georgia", "SELF") == ("SELF", ["GEO"])
     assert world._note("Claimed by Pakistan and India", "SELF") == (None, ["PAK", "IND"])
+    assert world._note("Admin. By Israel; Claimed by Palestine", "SELF") == ("ISR", ["PSE"])
+    assert world._note("Admin. by New Caledonia for France; Claimed by Vanuatu", "SELF") == ("FRA", ["VUT"])
+    assert world._note("Admin by U.K.; Claimed by Mauritius and the Seychelles", "SELF") == ("GBR", ["MUS", "SYC"])
     names = {a["name"] for a in world.disputed()}
     assert "Artsakh" not in names and "Crimea" in names
 
@@ -930,3 +933,25 @@ def test_atlynx_disputes_name_who_holds_and_who_claims_and_replace_natural_earth
     out = [ne("Under theirs", "held", sq(45.3, 39.8, 0.1)), ne("Elsewhere", "held", sq(10, 10)),
            ne("Self-ruled", "self", sq(45.3, 39.8, 0.1)), {"name": "Ours", "src": "wikipedia", "geometry": sq(45.3, 39.8, 0.1)}]
     assert [a["name"] for a in model.redrawn(out, theirs)] == ["Elsewhere", "Self-ruled", "Ours"]
+
+
+def test_the_longer_disputed_list_adds_what_the_curated_one_lacks_and_korea_s_dmz_as_a_buffer_on_each_side():
+    sq = lambda x, y, d=0.2: {"type": "Polygon", "coordinates": [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]]}
+    unit = lambda name, typ, note, g, sov="South Korea": {"geometry": g, "properties": {
+        "BRK_NAME": name, "TYPE": typ, "NOTE_BRK": note, "SOVEREIGNT": sov}}
+    beside = [{"name": "Kuril Is.", "geometry": sq(146, 43.5)}]
+    ten = world.build_disputed({"features": [
+        unit("Korean Demilitarized Zone (south)", "Overlay", "Since 1953 a 2 km buffer south of the line", sq(127, 37.9)),
+        unit("UNDOF Zone", "Overlay", "UN Patrolled Zone in Syria", sq(35.9, 33)),
+        unit("Kuril Is.", "Disputed", "Admin. by Russia; Claimed by Japan", sq(146, 43.5)),
+        unit("Southern Kurils, again", "Disputed", "Admin. by Russia; Claimed by Japan", sq(146.05, 43.55, 0.1)),
+        unit("Baykonur", "Lease", "Leased to Russia by Kazakhstan", sq(63, 45.6)),
+        unit("Israel", "Disputed", None, sq(35, 31)),
+        unit("Bird Island", "Disputed", "Admin. by Venezuela; Claimed by multiple", sq(-63.6, 15.6, 0.01)),
+        unit("Paracel Is.", "Geo unit", "Admin. by China; Claimed by Vietnam and Taiwan", sq(111.6, 16.4, 0.05))]}, beside=beside)
+    assert [(a["name"], a["kind"], a["holder"], a["claimants"]) for a in ten] == [
+        ("Korean Demilitarized Zone (south)", "buffer", None, ["KOR"]), ("Paracel Is.", "held", "CHN", ["VNM", "TWN"])]
+    nine = world.build_claims({"features": [{"properties": {}, "geometry": {"type": "LineString", "coordinates": [[109, 18], [108, 15]]}},
+                                            {"properties": {}, "geometry": {"type": "LineString", "coordinates": [[117, 10], [119, 13]]}}]})
+    (line,) = nine["features"]
+    assert line["properties"] == {"name": "China's nine-dash line", "by": "CHN"} and line["geometry"]["type"] == "MultiLineString"

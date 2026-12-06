@@ -18,6 +18,7 @@ from shapely.geometry import MultiPolygon, Polygon, mapping, shape
 from monitor import config
 
 WORLD_JSON = config.WEB_DIR / "app" / "geo" / "world.json"
+CLAIMS_JSON = config.WEB_DIR / "app" / "geo" / "claims.json"     # claim lines at sea (the nine-dash line)
 COUNTRIES_JSON = Path(__file__).with_name("countries.json")
 TOL = 0.02                                 # simplifying tolerance in degrees (~2 km)
 ND = 3                                     # decimals kept (~100 m)
@@ -167,12 +168,12 @@ DISPUTED_JSON = Path(__file__).with_name("disputed.json")
 # Natural Earth's disputed areas, corrected where the ground has changed since its release (facts, dated):
 # Artsakh — retaken by Azerbaijan in September 2023, dissolved 1 January 2024: no longer a separate area.
 # The Donetsk / Luhansk 2014 lines and Crimea are superseded by DeepStateMap's daily line when it answers.
-DROP = {"Artsakh"}
+DROP = {"Artsakh", "Taiwan", "Hans Island"}   # dissolved 2023-24 · a state of its own here · split by treaty 2022
 SUPERSEDED_BY_DEEPSTATE = {"Crimea", "Donetsk People's Republic", "Luhansk People's Republic"}
 BACKER = {"Abkhazia": "RUS", "South Ossetia": "RUS", "Transnistria": "RUS", "N. Cyprus": "TUR"}
 # holder, claimants where Natural Earth's note is silent or outdated (Russia annexed both in September 2022)
 FIX = {"North Borneo": ("MYS", ["PHL"]), "Donetsk People's Republic": ("RUS", ["UKR"]),
-       "Luhansk People's Republic": ("RUS", ["UKR"])}
+       "Luhansk People's Republic": ("RUS", ["UKR"]), "Scarborough Reef": ("CHN", ["PHL", "TWN"])}   # China since 2012
 
 
 def _note(note: str, own: str) -> tuple[str | None, list[str]]:
@@ -182,11 +183,11 @@ def _note(note: str, own: str) -> tuple[str | None, list[str]]:
         low = part.lower()
         if low.startswith("self admin"):
             holder = own
-        elif low.startswith("admin. by "):
-            holder = iso3(part[len("admin. by "):])
+        elif low.startswith(("admin. by ", "admin by ")):        # "… by New Caledonia for France": France
+            holder = iso3(re.split(" by ", part, maxsplit=1, flags=re.I)[1].split(" for ")[-1])
         elif low.startswith("claimed by "):
             for name in re.split(r",| and ", part[len("claimed by "):]):
-                c = iso3(name.strip().replace("Azer.", "Azerbaijan"))
+                c = iso3(name.strip().removeprefix("the ").replace("Azer.", "Azerbaijan"))
                 if c:
                     claimants.append(c)
     return holder, claimants
@@ -197,25 +198,48 @@ def land(world_geojson: dict):
     return shapely.coverage_union_all([shape(f["geometry"]) for f in world_geojson["features"]])
 
 
-def build_disputed(geojson: dict, land=None) -> list[dict]:
+def build_disputed(geojson: dict, land=None, beside: list[dict] | None = None) -> list[dict]:
     """Natural Earth's breakaway and disputed areas as map features: who holds the ground, who claims it — cut to
-    `land` (the map's countries) so an area's edge on a border is that border. Pure."""
-    out = []
+    `land` (the map's countries) so an area's edge on a border is that border; an island off it kept whole. Pure.
+    `beside` (the curated 1:50m set): read 1:10m's longer list for what that lacks — a claim its note names (the
+    South China Sea's islands, Dokdo, Halayib …) or a buffer (Korea's DMZ, each half on its side's soil); not a lease,
+    not a whole state listed without a note (Israel, Kosovo), not an area the set already draws."""
+    out, have = [], [shape(a["geometry"]) for a in beside or []]
     for f in geojson["features"]:
         p = f["properties"]
-        name = p.get("BRK_NAME") or p.get("NAME")
+        name = (p.get("BRK_NAME") or p.get("NAME") or "").strip("\ufeff ")
         if name in DROP or not f.get("geometry"):
             continue
+        note = p.get("NOTE_BRK") or ""
+        buffer = p.get("TYPE") == "Overlay" and "buffer" in note
+        if beside is not None and (name in {a["name"] for a in beside} or p.get("TYPE") == "Lease"
+                                   or (p.get("TYPE") == "Overlay" and not buffer) or not (note or name in FIX)):
+            continue
         g = _poly(shapely.make_valid(shape(f["geometry"])))
-        geom = _geojson(shapely.simplify(g if land is None else g.intersection(land), TOL / 4, preserve_topology=True))
+        if any(shapely.intersection(g, h).area > 0.5 * g.area for h in have if g.area):
+            continue
+        cut = g if land is None else g.intersection(land)
+        geom = _geojson(shapely.simplify(cut if not cut.is_empty else g, TOL / 4, preserve_topology=True))
         if geom is None:
             continue
-        holder, claimants = FIX.get(name) or _note(p.get("NOTE_BRK"), "SELF")
-        kind = "self" if holder == "SELF" else "held" if holder else "contested"
+        holder, claimants = FIX.get(name) or _note(note, "SELF")
+        if buffer:                              # its side's own soil, which that side patrols
+            holder, claimants = None, [iso3(p.get("SOVEREIGNT") or "")]
+        elif beside is not None and not claimants:
+            continue                            # "Claimed by multiple": nobody named
+        kind = "buffer" if buffer else "self" if holder == "SELF" else "held" if holder else "contested"
         out.append({"name": name, "kind": kind, "holder": None if holder == "SELF" else holder,
                     "claimants": claimants, "backer": BACKER.get(name), "src": "naturalearth",
                     "superseded_by": "deepstate" if name in SUPERSEDED_BY_DEEPSTATE else None, "geometry": geom})
     return out
+
+
+def build_claims(geojson: dict) -> dict:
+    """Claim lines drawn at sea (Natural Earth's China point of view: the nine-dash line) as map lines. Pure."""
+    lines = [shapely.simplify(shape(f["geometry"]), TOL / 4) for f in geojson["features"] if f.get("geometry")]
+    return {"type": "FeatureCollection", "source": "Natural Earth 1:10m maritime indicator, China (public domain)",
+            "features": [{"type": "Feature", "geometry": _geojson_lines(shapely.union_all(lines)),
+                          "properties": {"name": "China's nine-dash line", "by": "CHN"}}] if lines else []}
 
 
 def disputed() -> list[dict]:

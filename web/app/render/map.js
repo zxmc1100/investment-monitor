@@ -31,7 +31,9 @@ const ZONE = ["!=", ["get", "kind"], "front"];
 const LINES = { "areas-edge": ["all", ZONE, ["==", ["get", "hmc"], null], ["!=", ["get", "kind"], "contested"]],
   "areas-line": ["all", ZONE, ["any", ["!=", ["get", "hmc"], null], ["==", ["get", "kind"], "contested"]]],
   "areas-pattern": ["==", ["get", "kind"], "contested"] };
-const zoneFill = (pal = MC_HELD, fac = FACTION) => ["case", ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...pal.flatMap((c, i) => [i, c]).slice(2), pal[0]],
+const BUFFER = "#c8ccd2", CLAIM = "#ff8a65";      // a buffer zone (Korea's DMZ) · a claim line at sea (the nine-dash line)
+const zoneFill = (pal = MC_HELD, fac = FACTION) => ["case", ["==", ["get", "kind"], "buffer"], BUFFER,
+  ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...pal.flatMap((c, i) => [i, c]).slice(2), pal[0]],
   ["!=", ["get", "fc"], null], ["match", ["get", "fc"], ...fac.flatMap((c, i) => [i, c]).slice(2), fac[0]], "#000000"];
 // the factions' colours beside a picked country: one near its own colour (JNIM's orange on Burkina's) darkens — a
 // swap to another palette colour made it its neighbour's (IS Sahel's violet). Pure.
@@ -44,7 +46,7 @@ const ZONE_FILL = zoneFill();
 const NEVER = ["==", ["literal", 1], 0];      // no feature (["==", 1, 0] reads as a legacy filter and is refused)
 // a zone's fill on the dark map; over the satellite imagery none (the owner: no colours there — outlines and names)
 // a group ACTIVE (cases, not a front): lighter — less so over a picked country's own strong colour, or it vanishes
-const ZONE_OPACITY = (focus = false) => ["case", ["!=", ["get", "hmc"], null], 1,
+const ZONE_OPACITY = (focus = false) => ["case", ["==", ["get", "kind"], "buffer"], 0.55, ["!=", ["get", "hmc"], null], 1,
   ["==", ["get", "kind"], "presence"], focus ? 0.7 : 0.45, ["!=", ["get", "fc"], null], 0.82, 0];
 const mine = (cur) => ["any", ["==", ["get", "state"], cur], ["in", cur, ["to-string", ["get", "claimants"]]]];
 const lineOf = (cur) => ["any", ["==", ["get", "holder"], cur], ["==", ["get", "claimant"], cur]];   // a front: its two sides
@@ -246,7 +248,7 @@ function style(world, src) {
     version: 8, glyphs: GLYPHS,
     sources: { osm: { type: "vector", url: OSM, attribution: "© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap" },
       sat: { type: "raster", tiles: [SAT], tileSize: 256, maxzoom: 14,
-        attribution: "Sentinel-2 cloudless 2023 by EOX (CC BY-NC-SA 4.0, contains modified Copernicus Sentinel data)" }, world: geo(world), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), "trade-lines": geo({ type: "FeatureCollection", features: [] }), plants: geo({ type: "FeatureCollection", features: [] }), ports: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
+        attribution: "Sentinel-2 cloudless 2023 by EOX (CC BY-NC-SA 4.0, contains modified Copernicus Sentinel data)" }, world: geo(world), claims: geo("app/geo/claims.json"), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), "trade-lines": geo({ type: "FeatureCollection", features: [] }), plants: geo({ type: "FeatureCollection", features: [] }), ports: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
     layers: [
       { id: "bg", type: "background", paint: { "background-color": "#06080b" } },
       { id: "sat", type: "raster", source: "sat", layout: { visibility: "none" }, paint: { "raster-saturation": -0.2, "raster-brightness-max": 0.85 } },
@@ -273,6 +275,11 @@ function style(world, src) {
           "line-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0.3, 5, 0.75] } },
       { id: "fronts", type: "line", source: "fronts", paint: { "line-color": ["case", ["get", "war"], "#ff3d3d", "#e8eaed"],
         "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1.2, 7, 2.4] } },
+      { id: "claims-line", type: "line", source: "claims", paint: { "line-color": CLAIM, "line-opacity": 0.85,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1, 6, 1.8], "line-dasharray": [3, 2] } },
+      { id: "claims-label", type: "symbol", source: "claims", minzoom: 3, layout: { "symbol-placement": "line", "text-font": FONT,
+        "text-field": ["upcase", ["get", "name"]], "text-size": 10, "text-letter-spacing": 0.05 },
+        paint: { "text-color": CLAIM, "text-halo-color": "#06080b", "text-halo-width": 1.2 } },
       { id: "edges", type: "line", source: "edges", filter: ["==", ["get", "a"], ""], layout: { visibility: "none" }, paint: {
         "line-color": ["match", ["get", "kind"], "war", "#ff3d3d", "#ffb000"], "line-width": 1.2, "line-opacity": 0.7,
         "line-dasharray": ["match", ["get", "kind"], "war", ["literal", [1, 0]], ["literal", [2, 2]]] } },
@@ -332,7 +339,7 @@ function style(world, src) {
 const VIEW_SRC = { CONTROL: "ATLYNX ZONES + BASES · WIKIPEDIA MAPS · DEEPSTATEMAP · CNMH SIEVCAC · UCDP EVENTS · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
   WAR: "UCDP", TENSION: "CALDARA-IACOVIELLO GPR", SANCTIONS: "EU SANCTIONS MAP · US OFAC", TARIFFS: "USITC HTS CHAPTER 99",
   "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "IMF PORTWATCH · WORLD BANK/IMF SHIP DENSITY · UN COMTRADE", MINERALS: "WORLD MINING DATA", ENERGY: "WRI GLOBAL POWER PLANT DATABASE (CC BY 4.0)", EXPOSURE: "YOUR BOOK · Ω" };
-const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED", presence: "ACTIVE" };
+const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED", presence: "ACTIVE", buffer: "BUFFER ZONE" };
 const UNIT = { presence: ["MUNICIPALITY", "MUNICIPALITIES"], ucdp: ["DISTRICT", "DISTRICTS"], town: ["TOWN", "TOWNS"] };
 const towns = (a) => (a.towns ? `${a.towns} ${UNIT[a.src === "ucdp" ? "ucdp" : a.kind === "presence" ? "presence" : "town"][a.towns > 1 ? 1 : 0]}` : "");
 const CARD_ROWS = 8;                       // a list's rows on the card: a display limit, the rest counted
@@ -459,7 +466,8 @@ export function cardHtml(iso, n, view, p = {}) {
   let body;
   switch (view) {
     case "CONTROL": {
-      const mine = (p.areas ?? []).filter((a) => a.claimants?.includes(iso) && (a.state ?? a.holder) !== iso);
+      const mine = (p.areas ?? []).filter((a) => a.claimants?.includes(iso) && (a.state ?? a.holder) !== iso && a.kind !== "buffer");
+      const buffers = (p.areas ?? []).filter((a) => a.kind === "buffer" && a.claimants?.includes(iso));
       const on = mine.filter((a) => a.kind !== "presence"), active = mine.filter((a) => a.kind === "presence");
       const its = (p.areas ?? []).filter((a) => (a.state ?? a.holder) === iso);
       const hosted = Object.entries(n.bi ?? {}).sort((a, b) => b[1] - a[1]);
@@ -467,6 +475,7 @@ export function cardHtml(iso, n, view, p = {}) {
         a.towns ? towns(a) : a.kind === "held" && a.state && a.state !== iso ? `BY ${a.state}` : KIND[a.kind]]);   // ELN is no state
       body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war)
         + (zones.length ? head("GROUND IT DOES NOT HOLD") + list(zones, (r) => r) : row("GROUND IT DOES NOT HOLD", "NONE"))
+        + (buffers.length ? head("ON ITS SOIL") + list(buffers, (a) => row(a.label ?? a.name ?? "?", KIND.buffer)) : "")
         + (active.length ? head("ARMED GROUPS ACTIVE") + list(grouped(active, (a) => [a.label ?? a.name ?? "?", towns(a) || KIND.presence]), (r) => r)
           + row(active[0].rev?.split(" ")[0] ?? "", active[0].rev?.replace(/^\S+ /, "") ?? "") : "")
         + (its.length ? head("IT HOLDS, OTHERS CLAIM") + list(grouped(its, (a) => [a.label ?? a.name ?? "?", `CLAIMED BY ${(a.claimants ?? []).join(" ")}`]), (r) => r) : "")
@@ -532,7 +541,7 @@ export function cardHtml(iso, n, view, p = {}) {
 }
 
 function legendHtml(view, legend, world = false) {
-  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER, DOTTED)", "active"], ["CONTESTED · GREY ZONE", "hatch"], ["FLAG: WHOSE BASE (ITS OWN · ON ITS SOIL · SHARED)", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
+  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER, DOTTED)", "active"], ["CONTESTED · GREY ZONE", "hatch"], ["BUFFER ZONE", BUFFER], ["CLAIM AT SEA (NINE-DASH LINE)", CLAIM], ["FLAG: WHOSE BASE (ITS OWN · ON ITS SOIL · SHARED)", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
     ENERGY: [["COAL", FUEL.Coal], ["GAS", FUEL.Gas], ["OIL", FUEL.Oil], ["NUCLEAR", FUEL.Nuclear], ["HYDRO", FUEL.Hydro], ["WIND · SOLAR", FUEL.Wind]] }[view] ?? [];
   const sw = (c) => (c.startsWith("claim:") ? `class="pat claim" style="--c:${c.slice(6)}"`      // hatched in a colour
     : c.startsWith("#") || c.startsWith("rgb") ? `style="background:${c}"` : `class="pat ${c}"`);
@@ -567,7 +576,7 @@ function paint(m, p, view, iso) {
     ["in", iso, ["to-string", ["get", "partners"]]]] : null);
   map.setLayoutProperty("bases", "icon-allow-overlap", !!f);
   const show = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");   // density: once loaded
-  for (const id of ["areas-fill", "areas-pattern", "active-dots", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held"]) show(id, view === "CONTROL" || view === "WAR");
+  for (const id of ["areas-fill", "areas-pattern", "active-dots", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held", "claims-line", "claims-label"]) show(id, view === "CONTROL" || view === "WAR");
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
   show("bases", view === "WAR" || (view === "CONTROL" && !!f));     // the whole world: no flags (a few colliding said nothing)
   show("trade-lines", view === "TRADE");
