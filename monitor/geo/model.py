@@ -155,7 +155,7 @@ def absorb_slivers(out: list[dict]) -> list[dict]:
             k = max(range(len(near)), key=lambda j: shapely.intersection(touch, mine[j]).area)
             if shapely.intersection(touch, mine[k]).area > 0:
                 grow.setdefault(near[k], []).append(part)
-    return [a if i not in grow else {**a, "geometry": world._geojson(shapely.union_all([geoms[i], *grow[i]])) or a["geometry"]}
+    return [a if i not in grow else {**a, "geometry": world._geojson(_union([geoms[i], *grow[i]])) or a["geometry"]}
             for i, a in enumerate(out)]
 
 
@@ -339,6 +339,18 @@ def label(name: str, src: str | None = None) -> str:
 ZONE_SEA = 0.05     # an area's fill reaches this far into the sea beside it (degrees): the map's water makes its coast
 
 
+def _union(parts: list):
+    """The parts as one shape; GEOS's noding trips on near-touching edges now and then: then on a 1e-6° grid, and
+    failing that the first part as it was (one zone's edge never fails the whole map)."""
+    try:
+        return shapely.union_all(parts)
+    except shapely.errors.GEOSException:
+        try:
+            return shapely.union_all([shapely.make_valid(p) for p in parts], grid_size=1e-6)
+        except shapely.errors.GEOSException:
+            return parts[0]
+
+
 def seaward(geometries: list[dict]) -> list[dict]:
     """Each area with the sea within ZONE_SEA of it, so the base map's water, drawn over it, makes its coast rather
     than Natural Earth's (a zone ending at a coarse coast left a rim of its country's colour)."""
@@ -346,10 +358,14 @@ def seaward(geometries: list[dict]) -> list[dict]:
     tree = shapely.STRtree(shapes)
     out = []
     for g in geometries:
-        z = shape(g)
+        z = shapely.make_valid(shape(g))
         near = shapely.buffer(z, ZONE_SEA, quad_segs=2)
-        sea = shapely.difference(near, shapely.union_all([shapes[i] for i in tree.query(near)]))
-        out.append(world._geojson(shapely.union(z, sea)) or g)
+        try:
+            sea = shapely.difference(near, shapely.union_all([shapes[i] for i in tree.query(near)]))
+        except shapely.errors.GEOSException:
+            out.append(g)
+            continue
+        out.append(world._geojson(_union([z, sea])) or g)
     return out
 
 
