@@ -294,7 +294,8 @@ function style(world, src) {
       { id: "areas-line", type: "line", source: "areas", filter: LINES["areas-line"],
         paint: { "line-color": "#e8eaed", "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.6, 6, 1.1], "line-dasharray": [3, 2],
           "line-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0.3, 5, 0.75] } },
-      { id: "selected", type: "line", source: "world", filter: ["==", ["get", "iso"], ""], paint: { "line-color": "#ffb000", "line-width": 2.2, "line-blur": 0.6 } },
+      // its land borders: the sea hides a coast anyway, and a polygon's outline drew the 180° cut through Chukotka
+      { id: "selected", type: "line", source: "borders", filter: NEVER, paint: { "line-color": "#ffb000", "line-width": 2.2, "line-blur": 0.6 } },
       { id: "selected-held", type: "line", source: "areas", filter: ["==", ["get", "holder"], ""], paint: { "line-color": "#ffb000", "line-width": 1.6, "line-blur": 0.6 } },
       { id: "group-line", type: "line", source: "areas", filter: NEVER, paint: { "line-color": "#ffb000", "line-width": 2, "line-blur": 0.5 } },
       // Natural Earth's coast is coarse: the fills reach past it (land.json) and OpenStreetMap's water, over them, is the coast
@@ -685,7 +686,7 @@ function free(m, on) {
 }
 
 function select(m, p, iso, fly) {
-  m.map.setFilter("selected", ["==", ["get", "iso"], iso ?? ""]);
+  m.map.setFilter("selected", ["any", ["==", ["get", "a"], iso ?? ""], ["==", ["get", "b"], iso ?? ""]]);
   m.map.setFilter("selected-held", ["all", ZONE, ["==", ["get", "state"], iso ?? ""]]);   // its border around the ground it holds
   m.map.setFilter("edges", ["any", ["==", ["get", "a"], iso ?? ""], ["==", ["get", "b"], iso ?? ""]]);
   const n = iso ? p.nodes?.[iso] : null;
