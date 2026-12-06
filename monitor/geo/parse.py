@@ -292,3 +292,70 @@ def fred(raw: bytes, labels: dict[str, str]) -> dict:
                     "m1": at(pd.DateOffset(months=1)), "y1": at(pd.DateOffset(years=1)),
                     "weekly": [round(float(v), 4) for v in wk]}
     return out
+
+
+# ── World Mining Data (minerals) ─────────────────────────────────────────────
+
+_X = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+
+
+def xlsx(raw: bytes) -> dict[str, list[dict[str, str]]]:
+    """{sheet: [{column letter: text}]} — an .xlsx is a zip of XML: read with the standard library."""
+    import xml.etree.ElementTree as ET
+    z = zipfile.ZipFile(io.BytesIO(raw))
+    shared = []
+    if "xl/sharedStrings.xml" in z.namelist():
+        shared = ["".join(t.text or "" for t in si.iter(f"{_X}t"))
+                  for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall(f"{_X}si")]
+    rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+    out = {}
+    for s in ET.fromstring(z.read("xl/workbook.xml")).find(f"{_X}sheets"):
+        target = rels[s.get(f"{_R}id")].lstrip("/").removeprefix("xl/")
+        rows = []
+        for row in ET.fromstring(z.read(f"xl/{target}")).iter(f"{_X}row"):
+            r = {}
+            for c in row.findall(f"{_X}c"):
+                v = c.find(f"{_X}v")
+                if v is not None and v.text is not None:
+                    col = "".join(ch for ch in c.get("r", "") if ch.isalpha())
+                    r[col] = shared[int(v.text)] if c.get("t") == "s" else v.text
+            rows.append(r)
+        out[s.get("name").strip()] = rows
+    return out
+
+
+def minerals(raw: bytes) -> dict:
+    """World Mining Data table 6.4: per mineral its latest year's world total and every producer's share of it.
+    {"year", "minerals": {name: {unit, year, total, by: {iso: [tonnes, share %, flag]}}}, "unmatched"}"""
+    unmatched: set = set()
+    out, years = {}, set()
+    for name, rows in xlsx(raw).items():
+        head = next((r for r in rows if r.get("A") == "Country"), None)
+        total = next((r for r in rows if r.get("A") == "Total"), None)
+        if not head or not total:
+            continue
+        cols = [c for c in sorted(head) if (head[c] or "").isdigit()]
+        col = next((c for c in reversed(cols) if _num(total.get(c))), None)
+        if col is None:
+            continue
+        tot = _num(total[col])
+        by = {}
+        for r in rows:
+            if r is head or r is total or not r.get("A") or (v := _num(r.get(col))) is None or v <= 0:
+                continue
+            iso = _iso(r["A"], unmatched)
+            if iso:
+                prev = by.get(iso, [0, 0, ""])
+                by[iso] = [prev[0] + v, round(100 * (prev[0] + v) / tot, 2), r.get("H", "")]
+        years.add(int(head[col]))
+        out[name] = {"unit": total.get("B", ""), "year": int(head[col]), "total": tot,
+                     "by": dict(sorted(by.items(), key=lambda kv: -kv[1][0]))}
+    return {"year": max(years, default=None), "minerals": out, "unmatched": sorted(unmatched)}
+
+
+def _num(v) -> float | None:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None

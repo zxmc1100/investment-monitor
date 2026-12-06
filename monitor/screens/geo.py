@@ -24,8 +24,8 @@ from monitor.screens.identity import identify
 from monitor.universe import lookup
 
 DEPS = ("monitor.screens.geo", "monitor.screens.common", "monitor.screens.base", "monitor.geo.model",
-        "monitor.geo.parse", "monitor.geo.sources", "monitor.geo.world", "monitor.geo.blocs")
-VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "SHIPPING", "EXPOSURE")
+        "monitor.geo.parse", "monitor.geo.sources", "monitor.geo.world", "monitor.geo.blocs", "monitor.geo.control")
+VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "SHIPPING", "MINERALS", "EXPOSURE")
 CAMP = {"WESTERN": "WEST", "EASTERN": "EAST", "BOTH": "BOTH", "NONE": "—"}
 CONFLICT_ROWS = 150                 # UCDP lists ~500 this year; the deadliest shown, labelled "n OF m"
 
@@ -103,6 +103,7 @@ def _r(v, nd=1):
 
 def _nodes(d: dict, q: dict) -> dict:
     ex, un = q.get("exposure", {}), q.get("universe", {})
+    names = list(d.get("minerals", {}).get("minerals", {}))
     out = {}
     for iso, n in d["nodes"].items():
         c = world.countries()[iso]
@@ -110,7 +111,9 @@ def _nodes(d: dict, q: dict) -> dict:
         out[iso] = {"name": n["name"], "lon": c["lon"], "lat": c["lat"], "align": n["align"], "blocs": n["blocs"],
                     "gpr": _r((n.get("gpr") or {}).get("pct")), "deaths": w.get("deaths"),
                     "d90": w.get("deaths_90d"), "war": n.get("war_level"), "regimes": n.get("sanctions", []),
-                    "measures": n.get("measures", []), "held": _r(ex.get(iso), 2), "univ": un.get(iso)}
+                    "measures": n.get("measures", []), "held": _r(ex.get(iso), 2), "univ": un.get(iso),
+                    # shares at the card's precision (one decimal): a 0.0 % line says nothing there
+                    "min": [[names.index(m), round(s, 1), r] for m, s, r in n.get("minerals", []) if round(s, 1) > 0]}
     return out
 
 
@@ -141,6 +144,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "areas": [_lean({**a, "name": None} if a.get("name") == a.get("holder") else a) for a in d["areas"]], "areas_url": f"api/geo/areas?v={d.get('areas_v', '')}",
             "cells": cells, "cell_names": cell_names, "chokepoints": chokes,
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
+            "mineral_names": list(d.get("minerals", {}).get("minerals", {})), "mineral_year": d.get("minerals", {}).get("year"),
             "blocs": {b: [name, kind, len(m)] for b, (name, kind, m, _, _) in blocs.BLOCS.items()},
             "context": {"text": f"EVENTS TO {ev.get('last', '—')} · {len(d['areas'])} AREAS · {len(chokes)} CHOKEPOINTS"}}
 
@@ -243,8 +247,24 @@ def _macro(d: dict) -> dict:
                       {"k": "fetched", "label": "FETCHED (UTC)", "fmt": "text", "vis": PRIV},
                       {"k": "note", "label": "LICENCE · ISSUE", "fmt": "text", "vis": PRIV}],
              "context": {"text": "EVERY NODE NAMES ONE OF THESE · " + " · ".join(f"{s[0]} ({s[3]})" for s in sources.STATIC)}}
-    return {"id": "side", "n": 5, "span": 4, "vis": PRIV, "picks": ["MACRO", "TENSION", "SOURCES"], "pick": "MACRO",
-            "views": {"MACRO": macro, "TENSION": tension, "SOURCES": audit}}
+    mrows = []
+    for name, m in d.get("minerals", {}).get("minerals", {}).items():
+        top = list(m["by"].items())
+        mrows.append({"id": name, "name": name, "top": top[0][0] if top else None,
+                      "share": top[0][1][1] if top else None, "top3": round(sum(v[1] for _, v in top[:3]), 1) if top else None,
+                      "n": len(top), "year": m["year"],
+                      "who": " · ".join(f"{iso} {v[1]:.0f}%" for iso, v in top[:3]) if top else None})
+    mins = {"id": "side", "n": 5, "title": "MINERALS", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+            "key": "id", "sort": ["share", "desc"], "rows": sorted(mrows, key=lambda r: -(r["share"] or 0)),
+            "cols": [{"k": "name", "label": "MINERAL", "fmt": "text", "vis": PRIV},
+                     {"k": "share", "label": "TOP %", "fmt": "num:0", "vis": PRIV, "align": "r"},
+                     {"k": "top3", "label": "TOP 3 %", "fmt": "num:0", "vis": PRIV, "align": "r"},
+                     {"k": "n", "label": "PRODUCERS", "fmt": "int", "vis": PRIV, "align": "r"},
+                     {"k": "who", "label": "LEADERS", "fmt": "text", "vis": PRIV},
+                     {"k": "year", "label": "YEAR", "fmt": "text", "vis": PRIV}],
+            "context": {"text": "WORLD MINING DATA · SHARE OF WORLD PRODUCTION"}}
+    return {"id": "side", "n": 5, "span": 4, "vis": PRIV, "picks": ["MACRO", "TENSION", "MINERALS", "SOURCES"],
+            "pick": "MACRO", "views": {"MACRO": macro, "TENSION": tension, "MINERALS": mins, "SOURCES": audit}}
 
 
 def assemble(parts: dict, meta: dict) -> dict:

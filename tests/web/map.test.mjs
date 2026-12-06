@@ -29,3 +29,10 @@ test("a country's box spans all its shapes", async () => {
     { properties: { iso: "AAA" }, geometry: { type: "MultiPolygon", coordinates: [[[[-5, 0], [-4, 0], [-4, 1], [-5, 0]]]] } }] };
   assert.deepEqual(boxes(world).AAA, [-5, 0, 3, 4]);
 });
+
+test("MINERALS paints a country by its largest share of any one mineral", () => {
+  const { fill, legend } = viewPaint("MINERALS", { COD: { min: [[0, 74.5, 1], [1, 11, 2]] }, IDN: { min: [[0, 11.5, 2]] }, DEU: {} });
+  assert.notEqual(fill.COD, fill.IDN);
+  assert.equal(fill.DEU, "#23272e");
+  assert.equal(legend[1][0], "100 % OF A MINERAL");
+});

@@ -96,7 +96,8 @@ def norm(name: str) -> str:
 
 # Names sources use that Natural Earth spells otherwise (UCDP, GPR, the EU sanctions map, Yahoo profiles)
 ALIASES = {
-    "COD": ("DR Congo", "Congo, Dem. Rep.", "Democratic Republic of the Congo", "Congo-Kinshasa", "Zaire"),
+    "COD": ("DR Congo", "Congo, Dem. Rep.", "Congo, D.R.", "Democratic Republic of the Congo", "Congo-Kinshasa", "Zaire"),
+    "AUS": ("Christmas Island",), "FRA": ("French Guiana",),        # territories Natural Earth draws inside them
     "COG": ("Congo", "Republic of the Congo", "Congo, Rep.", "Congo-Brazzaville"),
     "CIV": ("Ivory Coast", "Cote d'Ivoire"), "BIH": ("Bosnia-Herzegovina", "Bosnia and Herzegovina"),
     "USA": ("United States", "United States of America", "USA", "US"), "GBR": ("United Kingdom", "UK", "Great Britain"),
@@ -157,6 +158,9 @@ def _index() -> dict[str, str]:
         for n in (iso, c.get("iso2"), *c["aliases"]):
             if n:
                 idx.setdefault(norm(n), iso)
+    for iso, names in ALIASES.items():          # read live too: a new spelling needs no map rebuild
+        for n in names:
+            idx.setdefault(norm(n), iso)
     return idx
 
 

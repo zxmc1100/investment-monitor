@@ -197,3 +197,52 @@ def test_the_tui_lists_every_view(tmp_path):
         assert lines and all(isinstance(ln, list) for ln in lines)
     ui.view = "BLOCS"
     assert panels.LINES["map"](m, 80, ui)[1][0][0].startswith(" UKR")          # the cursor's country first
+
+
+def _xlsx(sheets: dict[str, list[list]]) -> bytes:
+    """A minimal workbook as World Mining Data writes one: shared strings, numbers inline."""
+    strings, sheet_xml = [], {}
+    for name, rows in sheets.items():
+        cells = []
+        for r, row in enumerate(rows, 1):
+            cs = []
+            for c, v in enumerate(row):
+                ref = f"{'ABCDEFGH'[c]}{r}"
+                if v is None:
+                    continue
+                if isinstance(v, str):
+                    strings.append(v)
+                    cs.append(f'<c r="{ref}" t="s"><v>{len(strings) - 1}</v></c>')
+                else:
+                    cs.append(f'<c r="{ref}"><v>{v}</v></c>')
+            cells.append(f'<row r="{r}">{"".join(cs)}</row>')
+        sheet_xml[name] = ('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                           + "".join(cells) + "</sheetData></worksheet>")
+    ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    rns = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("xl/workbook.xml", f'<workbook {ns} {rns}><sheets>' + "".join(
+            f'<sheet name="{n}" sheetId="{i}" r:id="rId{i}"/>' for i, n in enumerate(sheet_xml, 1)) + "</sheets></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   + "".join(f'<Relationship Id="rId{i}" Target="worksheets/sheet{i}.xml"/>' for i in range(1, len(sheet_xml) + 1))
+                   + "</Relationships>")
+        z.writestr("xl/sharedStrings.xml", f"<sst {ns}>" + "".join(f"<si><t>{s}</t></si>" for s in strings) + "</sst>")
+        for i, x in enumerate(sheet_xml.values(), 1):
+            z.writestr(f"xl/worksheets/sheet{i}.xml", x)
+    return buf.getvalue()
+
+
+def test_minerals_shares_of_the_latest_year_with_a_total():
+    head = ["Country", "unit", "2023", "2024", None, None, None, "data source"]
+    raw = _xlsx({"Cobalt": [["6.4. Production …"], head,
+                            ["Congo, D.R.", "metr. t", 170000, 200000, None, None, None, "r"],
+                            ["Indonesia", "metr. t", 20000, 30000, None, None, None, "r"],
+                            ["Narnia", "metr. t", 5, 10, None, None, None, "e"],
+                            ["Total", "metr. t", 200000, 268000]],
+                 "Gallium": [["…"], head, ["China", "metr. t", 900, None], ["Total", "metr. t", 910, None]]})
+    out = parse.minerals(raw)
+    co = out["minerals"]["Cobalt"]
+    assert (co["year"], co["total"], list(co["by"])) == (2024, 268000, ["COD", "IDN"])
+    assert co["by"]["COD"] == [200000, 74.63, "r"] and out["unmatched"] == ["Narnia"]
+    assert out["minerals"]["Gallium"]["year"] == 2023 and out["year"] == 2024     # its own latest year with a total

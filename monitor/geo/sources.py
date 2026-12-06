@@ -181,6 +181,11 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("wiki_control", "Wikipedia conflict maps", "who holds each town in ten wars (zones drawn here from them)",
            "https://en.wikipedia.org", "CC BY-SA 4.0 (Wikipedia contributors)", 24,
            "json", _wiki_control),
+    Source("minerals", "World Mining Data", "production of 65 minerals and fuels by country, latest year",
+           "https://www.world-mining-data.info", "free with citation (Reichl & Schatz, World Mining Data, Austrian "
+           "Federal Ministry of Finance)", 24 * 30, "xlsx",
+           lambda: _get("https://www.world-mining-data.info/wmd/downloads/XLS/6.4.%20Production_of_Mineral_Raw_"
+                        "Materials_of_individual_Countries_by_Minerals.xlsx", 120)),
     Source("fred", "FRED", "rates, spreads, dollar, oil, gas, copper, stress and policy uncertainty",
            "https://fred.stlouisfed.org", "public data (Federal Reserve Bank of St. Louis and its sources)", 12,
            "json", _fred),

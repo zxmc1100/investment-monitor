@@ -18,7 +18,7 @@ const NODATA = "#23272e";
 // value → colour on a dark → hot ramp; t in [0, 1]
 function ramp(t, hue) {
   const k = Math.max(0, Math.min(1, t));
-  const H = { red: [255, 61, 61], amber: [255, 176, 0], green: [0, 230, 118], violet: [190, 120, 255] }[hue];
+  const H = { red: [255, 61, 61], amber: [255, 176, 0], green: [0, 230, 118], violet: [190, 120, 255], cyan: [0, 200, 255] }[hue];
   const base = [35, 39, 46];
   return `rgb(${base.map((b, i) => Math.round(b + (H[i] - b) * (0.15 + 0.85 * k))).join(",")})`;
 }
@@ -30,19 +30,20 @@ export function viewPaint(view, nodes) {
     for (const [iso, n] of N) out[iso] = CAMP[n.align] ?? CAMP.NONE;
     return { fill: out, legend: Object.entries(CAMP).map(([k, c]) => [k, c]) };
   }
-  const metric = { WAR: "deaths", TENSION: "gpr", SANCTIONS: "regimes", EXPOSURE: "held" }[view];
+  const metric = { WAR: "deaths", TENSION: "gpr", SANCTIONS: "regimes", EXPOSURE: "held", MINERALS: "min" }[view];
   if (!metric) return { fill: null, legend: [] };    // CONTROL / SHIPPING: political colours
-  const hue = { WAR: "red", TENSION: "amber", SANCTIONS: "violet", EXPOSURE: "green" }[view];
-  const val = (n) => (metric === "regimes" ? (n.regimes?.length || null) : n[metric]);
+  const hue = { WAR: "red", TENSION: "amber", SANCTIONS: "violet", EXPOSURE: "green", MINERALS: "cyan" }[view];
+  // MINERALS: the country's largest share of world output of any one mineral
+  const val = (n) => (metric === "regimes" ? (n.regimes?.length || null) : metric === "min" ? (n.min?.length ? Math.max(...n.min.map((m) => m[1])) : null) : n[metric]);
   const vals = N.map(([, n]) => val(n)).filter((v) => typeof v === "number" && v > 0);
   const hi = Math.max(1e-9, ...vals);
   // deaths span five orders of magnitude: log scale; the others are linear (percentile, counts, %)
-  const t = (v) => (metric === "deaths" ? Math.log10(1 + v) / Math.log10(1 + hi) : metric === "gpr" ? v / 100 : v / hi);
+  const t = (v) => (metric === "deaths" ? Math.log10(1 + v) / Math.log10(1 + hi) : metric === "gpr" || metric === "min" ? v / 100 : v / hi);
   for (const [iso, n] of N) {
     const v = val(n);
     out[iso] = typeof v === "number" && v > 0 ? ramp(t(v), hue) : NODATA;
   }
-  const label = { WAR: ["FEW DEATHS", "MOST"], TENSION: ["LOW IN OWN HISTORY", "HIGHEST"], SANCTIONS: ["1 REGIME", `${hi}`], EXPOSURE: ["SMALL", `${hi.toFixed(1)} %`] }[view];
+  const label = { WAR: ["FEW DEATHS", "MOST"], TENSION: ["LOW IN OWN HISTORY", "HIGHEST"], SANCTIONS: ["1 REGIME", `${hi}`], EXPOSURE: ["SMALL", `${hi.toFixed(1)} %`], MINERALS: ["SMALL SHARE", "100 % OF A MINERAL"] }[view];
   return { fill: out, legend: [[label[0], ramp(0.05, hue)], [label[1], ramp(1, hue)], ["NO DATA", NODATA]] };
 }
 
@@ -119,7 +120,7 @@ function style(world, src) {
   };
 }
 
-function cardHtml(iso, n, year) {
+function cardHtml(iso, n, year, minNames) {
   if (!n) return "";
   const row = (k, v) => (v === null || v === undefined || v === "" ? "" : `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`);
   return `<h4>${esc(n.name)} <i>${esc(iso)}</i></h4>`
@@ -128,8 +129,9 @@ function cardHtml(iso, n, year) {
     + row("LAST 90D", n.d90?.toLocaleString("en-US") ?? null) + row(`ARMED CONFLICT ${year ?? ""}`.trim(), n.war ? (n.war === 2 ? "WAR (1000+/YR)" : "MINOR (25-999/YR)") : null)
     + row("EU REGIMES", n.regimes?.length || null) + row("HELD", n.held != null ? `${n.held.toFixed(1)} %` : null)
     + row("UNIVERSE", n.univ ?? null)
+    + (n.min?.length ? `<p>${n.min.slice(0, 6).map(([i, s, r]) => `${esc(minNames?.[i] ?? "?")} <b>${s.toFixed(1)} %</b> #${r}`).join("<br>")}${n.min.length > 6 ? `<br>+${n.min.length - 6} MORE` : ""}</p>` : "")
     + (n.regimes?.length ? `<p>${n.regimes.map((r) => esc(r)).join("<br>")}</p>` : "")
-    + `<small>UCDP · CALDARA-IACOVIELLO · EU SANCTIONS MAP · BLOCS: OWN LISTS</small>`;
+    + `<small>UCDP · CALDARA-IACOVIELLO · EU SANCTIONS MAP · WORLD MINING DATA · BLOCS: OWN LISTS</small>`;
 }
 
 function legendHtml(view, legend) {
@@ -152,7 +154,7 @@ function select(m, p, iso, fly) {
   m.map.setFilter("selected", ["==", ["get", "iso"], iso ?? ""]);
   m.map.setFilter("edges", ["any", ["==", ["get", "a"], iso ?? ""], ["==", ["get", "b"], iso ?? ""]]);
   const n = iso ? p.nodes?.[iso] : null;
-  m.card.innerHTML = cardHtml(iso, n, p.acd_year);
+  m.card.innerHTML = cardHtml(iso, n, p.acd_year, p.mineral_names);
   m.card.hidden = !n;
   if (!n || !fly) return;
   const box = m.boxes?.[iso];                  // the whole country in view, clear of the card; across the antimeridian: its label point
@@ -188,7 +190,7 @@ async function create(p, ui) {
     attributionControl: false, renderWorldCopies: false, dragRotate: false, maxPitch: 0 });
   m.map.addControl(new ML.NavigationControl({ showCompass: false }), "top-right");
   m.map.addControl(new ML.GlobeControl(), "top-right");
-  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · UCDP · DeepStateMap · IMF PortWatch · EU Sanctions Map · Caldara-Iacoviello GPR" }));
+  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · Caldara-Iacoviello GPR · World Mining Data" }));
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
     m.map.addLayer({ id: "areas-pattern", type: "fill", source: "areas",

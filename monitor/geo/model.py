@@ -24,6 +24,7 @@ STEPS = {
     "gpr_daily": lambda raw: parse.gpr_daily(raw),
     "fred": lambda raw: parse.fred(raw, sources.FRED),
     "wiki_control": lambda raw: control.parse(raw),
+    "minerals": lambda raw: parse.minerals(raw),
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
 LIGHT = ("name", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "color")
@@ -85,6 +86,10 @@ def network(p: dict) -> dict[str, dict]:
             n["war_level"] = max(c["intensity"] for c in mine)
         if backing:
             n["backs"] = [c["id"] for c in backing]
+        mins = [(name, by[iso][1], rank) for name, m in p.get("minerals", {}).get("minerals", {}).items()
+                for rank, by in [(list(m["by"]).index(iso) + 1 if iso in m["by"] else 0, m["by"])] if rank]
+        if mins:
+            n["minerals"] = sorted(mins, key=lambda x: -x[1])        # (mineral, world share %, producer rank)
         if (s := p.get("eu_sanctions", {}).get("countries", {}).get(iso)):
             n["sanctions"] = [r["name"] for r in s]
             n["measures"] = sorted({m for r in s for m in r["measures"]})
@@ -115,6 +120,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
             "gpr_daily": (p.get("gpr_daily", {}).get("x") or [None])[-1],
             "transits": p.get("chokepoints", {}).get("last"),
             "fred": max((s["day"] for s in p.get("fred", {}).values()), default=None),
+            "minerals": str(p.get("minerals", {}).get("year") or "") or None,
             "wiki_control": min((m["rev"][:10] for m in p.get("wiki_control", {}).values() if m.get("rev")), default=None)}
     count = {"deepstate": len(p.get("deepstate", {}).get("areas", [])),
              "ucdp_events": sum(c["events"] for c in p.get("ucdp_events", {}).get("countries", {}).values()),
@@ -124,6 +130,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "chokepoints": len(p.get("chokepoints", {}).get("chokepoints", [])),
              "transits": sum(len(c["weekly"]) for c in p.get("chokepoints", {}).get("chokepoints", [])),
              "fred": len(p.get("fred", {})),
+             "minerals": len(p.get("minerals", {}).get("minerals", {})),
              "wiki_control": sum(len(m["marks"]) for m in p.get("wiki_control", {}).values())}
     out = []
     for sid, s in sources.SOURCES.items():
@@ -152,4 +159,5 @@ def gather(*, force: bool = False) -> dict:
             "areas": [{k: a.get(k) for k in LIGHT} for a in found], "areas_v": write_areas(found), "acd": p.get("ucdp_acd", {}), "events": p.get("ucdp_events", {}),
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
+            "minerals": p.get("minerals", {}),
             "audit": audit(p, errors)}
