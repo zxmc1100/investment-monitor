@@ -67,6 +67,17 @@ export function dropOrder(cols) {
   return cols.map((_, i) => i).filter((i) => !keep.has(i) && !cols[i].lo).reverse();
 }
 
+// The page chips a title shows: all up to `max`, else the first, the last and a window around the cursor's page, a
+// gap (null) between — 22 chips ran off a span-4 title. Page indices. Pure.
+export function pageChips(pages, page, max = 9) {
+  if (pages <= max) return Array.from({ length: pages }, (_, k) => k);
+  const w = max - 4, lo = Math.max(1, Math.min(page - Math.floor(w / 2), pages - 1 - w)), out = [0];
+  if (lo > 1) out.push(null);
+  for (let k = lo; k < lo + w; k++) out.push(k);
+  if (lo + w < pages - 1) out.push(null);
+  return [...out, pages - 1];
+}
+
 // Rows per page and the page the cursor is on: `per` whole rows fit; the cursor's page shows. Pure.
 export function pageOf(n, per, cursorAt) {
   const size = Math.max(1, per), pages = Math.max(1, Math.ceil(n / size));
@@ -95,7 +106,8 @@ function paginate(body, t, st, p, ui) {
   if (!head || pages < 2) return;
   const chips = document.createElement("span");
   chips.className = "picks pages";
-  chips.innerHTML = Array.from({ length: pages }, (_, k) => `<span class="${k === page ? "on" : ""}" data-page="${k}">${k + 1}</span>`).join("");
+  chips.innerHTML = pageChips(pages, page).map((k) => (k === null ? `<span class="gap">·</span>`
+    : `<span class="${k === page ? "on" : ""}" data-page="${k}">${k + 1}</span>`)).join("");
   chips.querySelectorAll("[data-page]").forEach((c) => c.addEventListener("click", (e) => {
     e.stopPropagation();                                 // a chip, not the title bar: no maximize on a tap
     ui.setCursor(p.id, trs[Number(c.dataset.page) * per]?.dataset.key);
@@ -106,8 +118,7 @@ function paginate(body, t, st, p, ui) {
 // A `whole` table never cuts a name: it takes its natural width (every text whole); wider than its panel, `lo` columns
 // give way (.tight), then whole columns by dropOrder — the title counts them and a click on it maximizes the panel,
 // where they come back. Only when even the essential columns are too wide do names ellipsize again.
-function wholeNames(body, t, cols) {
-  [...t.tBodies[0]?.rows ?? []].forEach((tr) => { tr.hidden = false; });   // every page's rows: no column jumps a page
+function wholeNames(body, t, cols) {      // the page shown: one long name on page 17 must not empty page 1
   t.classList.add("natural");
   t.classList.remove("tight");
   t.querySelectorAll(".gone").forEach((c) => c.classList.remove("gone"));
@@ -129,6 +140,8 @@ function wholeNames(body, t, cols) {
     hint.textContent = `+${gone} COL${gone > 1 ? "S" : ""}`;
     head.insertBefore(hint, head.querySelector(".ctx"));
   }
+  const ctx = head?.querySelector(".ctx");             // a title's note shows whole or not at all (its title keeps it)
+  if (ctx) { ctx.hidden = false; if (ctx.scrollWidth > ctx.clientWidth + 1) ctx.hidden = true; }
 }
 
 export function table(body, p, ui) {
@@ -170,9 +183,9 @@ export function table(body, p, ui) {
   const t = body.querySelector("table.grid-table");
   if (t) {
     const fit = () => {
+      if (p.fit) paginate(body, t, st, p, ui);
       if (p.whole) wholeNames(body, t, cols);
       else { t.classList.remove("tight"); if (t.scrollWidth > body.clientWidth + 1) t.classList.add("tight"); }
-      if (p.fit) paginate(body, t, st, p, ui);
     };
     const ro = new ResizeObserver(fit);
     ro.observe(body);

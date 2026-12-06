@@ -34,7 +34,7 @@ HELP = [
      "its card, click it to move the COUNTRIES cursor there (and the cursor flies the map). The title's chips pick "
      "what paints it. Solid = who holds the ground; stripes = ground held against another state's claim (holder's "
      "colour); dots = self-administered breakaway (its backer named); hatching = contested or status unknown."},
-    {"h": "VIEWS", "vis": PRIV, "body": "CONTROL: the cursor's country in its colour, the ground it holds beyond its border "
+    {"h": "VIEWS", "vis": PRIV, "body": "CONTROL with no country (it opens so; a click on the sea, the card's ×, or on the country again): the whole world, every country in its own colour, armed groups in theirs, no front lines. CONTROL: the cursor's country in its colour, the ground it holds beyond its border "
      "lighter, ground it claims that another holds hatched, its allies tinted by tie (Union State, EU, NATO, CSTO, AUKUS, "
      "AES; the US and its major non-NATO allies), its bases abroad and the bases on its soil; other countries muted, their "
      "armed groups faint. BLOCS: WESTERN = only "

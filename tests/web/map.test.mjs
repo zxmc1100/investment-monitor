@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { focus, viewPaint } from "../../web/app/render/map.js";
+import { fan, focus, viewPaint } from "../../web/app/render/map.js";
 
 const nodes = { UKR: { align: "NONE", deaths: 70000, gpr: 88, regimes: ["a", "b"], held: null },
   DEU: { align: "WESTERN", deaths: null, gpr: 40, regimes: [], held: 12.5 }, RUS: { align: "EASTERN", deaths: 9000, gpr: null, regimes: ["a"], held: null } };
@@ -131,4 +131,12 @@ test("CONTROL around the cursor: it, then its allies tie by tie, the closest fir
   const jp = focus("JPN", n, ties);
   assert.deepEqual(Object.keys(jp.fill).sort(), ["JPN", "USA"]);  // a holder sees the owner, not the other holders
   assert.equal(focus("XXX", n, ties), null);
+});
+
+test("bases on one spot fan round it a flag apart; a lone base stays put", () => {
+  const a = { lon: 43.14, lat: 11.59 }, b = { lon: 43.145, lat: 11.592 }, c = { lon: 43.141, lat: 11.588 }, far = { lon: 12.5, lat: 41.9 };
+  const off = fan([a, b, c, far]);
+  assert.equal(off.get(far), undefined);
+  const pts = [a, b, c].map((r) => off.get(r));
+  for (let i = 0; i < 3; i++) for (let k = i + 1; k < 3; k++) assert.ok(Math.hypot(pts[i][0] - pts[k][0], pts[i][1] - pts[k][1]) >= 25);
 });

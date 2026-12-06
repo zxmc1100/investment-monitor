@@ -106,6 +106,7 @@ table.natural td.tx, table.natural th.tx { max-width: none; overflow: visible; }
 table.natural th.tx { width: auto !important; }
 .grid-table .gone { display: none; }
 .panel > .h .hid { font-weight: 400; cursor: pointer; }
+.panel > .h .picks .gap { cursor: default; opacity: .6; }
 /* a column flagged lo (lowest value) gives way before the table would scroll sideways: in a narrow panel,
    and whenever the table is wider than its panel (render/table.js sets .tight) */
 .panel { container-type: inline-size; }
@@ -316,6 +317,8 @@ tr.dn td { color: var(--dn); }
   repeating-linear-gradient(135deg, rgba(255,255,255,.5) 0 1px, transparent 1px 4px); }
 .geomap .card { position: absolute; left: 6px; top: 6px; width: 270px; max-height: calc(100% - 40px); overflow: auto;
   background: rgba(8,10,14,.9); border: 1px solid var(--amber); padding: 6px 8px; font-size: 11px; box-shadow: 0 0 18px rgba(255,160,40,.18); }
+.geomap .card .close { position: absolute; top: 2px; right: 4px; background: none; border: 0; color: var(--dim); font: 14px var(--mono); cursor: pointer; padding: 0 2px; }
+.geomap .card .close:hover { color: var(--amber); }
 .geomap .card h4 { margin: 0 0 4px; color: var(--amber); font-size: 12px; } .geomap .card h4 i { color: var(--dim); font-style: normal; font-weight: 400; }
 .geomap .card .kv { display: flex; gap: 8px; white-space: nowrap; line-height: 1.5; }
 /* the card never cuts a word: a long name wraps, its figure stays whole on the right */

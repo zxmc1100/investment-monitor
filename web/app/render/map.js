@@ -20,16 +20,26 @@ let ML = null, WORLD = null;
 // political colours for CONTROL, by Natural Earth's map-colour index (neighbours differ): muted, dark-mode
 // Natural Earth's map colours (neighbours differ) as dark, muted tones: the ground reads, the data stands out on it
 const MC = ["#2a2d33", "#34303c", "#2c3530", "#38322d", "#2c323b", "#372e35", "#30362c", "#2b3437", "#36352b", "#322e3a"];
+// no country under the cursor: the whole world, each country in its own colour (Natural Earth's MAPCOLOR9: neighbours differ)
+const WORLD_MC = ["#3f4a55", "#33503f", "#733a35", "#304a6d", "#7a5a30", "#57706a", "#5a4080", "#7d6b3c", "#783a4e", "#2f6a5a"];
 const MC_HELD = MC;   // ground a state holds against a claim: painted as its holder (the claim line dashed over it)
 // armed groups and self-ruled areas (`fc`, model.faction_colours): muted, apart from each other and from the countries
 const FACTION = ["#6f8f3a", "#b8953a", "#6f9fbf", "#8e3a3a", "#7a5a9a", "#3f8a7a", "#b0703a", "#9a9a52", "#4f6faf", "#a05a7a"];
 const ZONE = ["!=", ["get", "kind"], "front"];
-const ZONE_FILL = ["case", ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...MC_HELD.flatMap((c, i) => [i, c]).slice(2), MC_HELD[0]],
+// the lines (and the contested hatch) of zones; with a country under the cursor only those on its ground or held by it
+// (another country's front is no line of its): `mine` narrows each
+const LINES = { "areas-edge": ["all", ZONE, ["==", ["get", "hmc"], null], ["!=", ["get", "kind"], "contested"]],
+  "areas-line": ["all", ZONE, ["any", ["!=", ["get", "hmc"], null], ["==", ["get", "kind"], "contested"]]],
+  "areas-pattern": ["==", ["get", "kind"], "contested"] };
+const zoneFill = (pal = MC_HELD) => ["case", ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...pal.flatMap((c, i) => [i, c]).slice(2), pal[0]],
   ["!=", ["get", "fc"], null], ["match", ["get", "fc"], ...FACTION.flatMap((c, i) => [i, c]).slice(2), FACTION[0]], "#000000"];
+const ZONE_FILL = zoneFill();
+const NEVER = ["==", 1, 0];
 // a zone's fill: solid on the dark map, see-through over the satellite imagery
 const ZONE_OPACITY = (sat) => ["case", ["!=", ["get", "hmc"], null], sat ? 0.35 : 1, ["==", ["get", "kind"], "presence"], sat ? 0.3 : 0.45,
   ["!=", ["get", "fc"], null], sat ? 0.55 : 0.82, 0];      // a group ACTIVE (cases, not a front): lighter
 const mine = (cur) => ["any", ["==", ["get", "state"], cur], ["in", cur, ["to-string", ["get", "claimants"]]]];
+const lineOf = (cur) => ["any", ["==", ["get", "holder"], cur], ["==", ["get", "claimant"], cur]];   // a front: its two sides
 // with a country under the cursor: zones on its ground (or held by it) as above, the rest faint (named, not painted)
 const zoneOpacity = (sat, cur = null) => (cur ? ["case", mine(cur), ZONE_OPACITY(sat),
   ["!=", ["get", "hmc"], null], sat ? 0.35 : 1, ["!=", ["get", "fc"], null], sat ? 0.15 : 0.22, 0] : ZONE_OPACITY(sat));
@@ -118,8 +128,8 @@ function matchExpr(fill, fallback) {
   return e.length > 3 ? e : fallback;
 }
 
-function controlColour() {
-  return ["match", ["get", "mc"], ...MC.flatMap((c, i) => [i, c]).slice(2), MC[0]];
+function controlColour(pal = MC) {
+  return ["match", ["get", "mc"], ...pal.flatMap((c, i) => [i, c]).slice(2), pal[0]];
 }
 
 // stripes / dots / hatch as tiny canvases (MapLibre fill-pattern images)
@@ -139,6 +149,25 @@ function pattern(kind, colour = "rgba(255,255,255,0.55)") {
 }
 
 // a base's marker: its operator's flag (the system's emoji, cut round) in a ring; letters where a system has no flags
+// Bases on one spot (an article's coordinates are often its town's: Djibouti's French and Italian bases sat under the
+// Chinese one) fanned round it, a flag's width apart, so every flag shows at any zoom: Map row → [dx, dy]. Pure.
+export function fan(rows, near = 0.02, w = 26) {
+  const spots = [], out = new Map();
+  for (const r of rows) {                     // a spot = the bases within `near`° of its first
+    const g = spots.find((x) => Math.abs(x[0].lon - r.lon) < near && Math.abs(x[0].lat - r.lat) < near);
+    if (g) g.push(r); else spots.push([r]);
+  }
+  for (const group of spots) {
+    if (group.length < 2) continue;
+    const rad = w / 2 / Math.sin(Math.PI / group.length);
+    group.forEach((r, i) => {
+      const a = (2 * Math.PI * i) / group.length - Math.PI / 2;
+      out.set(r, [Math.round(rad * Math.cos(a)), Math.round(rad * Math.sin(a))]);
+    });
+  }
+  return out;
+}
+
 function flag(cc) {
   const s = 48, c = document.createElement("canvas");
   c.width = c.height = s;
@@ -197,9 +226,9 @@ function style(world, src) {
       // colour, solid edge · contested: hatched, dashed
       { id: "areas-fill", type: "fill", source: "areas", filter: ZONE, paint: {
         "fill-color": ZONE_FILL, "fill-opacity": zoneOpacity(false) } },
-      { id: "areas-edge", type: "line", source: "areas", filter: ["all", ZONE, ["==", ["get", "hmc"], null], ["!=", ["get", "kind"], "contested"]],
+      { id: "areas-edge", type: "line", source: "areas", filter: LINES["areas-edge"],
         paint: { "line-color": "#06080b", "line-width": 0.8, "line-opacity": 0.8 } },
-      { id: "areas-line", type: "line", source: "areas", filter: ["all", ZONE, ["any", ["!=", ["get", "hmc"], null], ["==", ["get", "kind"], "contested"]]],
+      { id: "areas-line", type: "line", source: "areas", filter: LINES["areas-line"],
         paint: { "line-color": "#e8eaed", "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.6, 6, 1.1], "line-dasharray": [3, 2],
           "line-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0.3, 5, 0.75] } },
       { id: "fronts", type: "line", source: "fronts", paint: { "line-color": ["case", ["get", "war"], "#ff3d3d", "#e8eaed"],
@@ -239,7 +268,8 @@ function style(world, src) {
         "line-width": ["interpolate", ["linear"], ["get", "share"], 0, 0.8, 10, 3, 30, 6],
         "line-offset": ["interpolate", ["linear"], ["get", "share"], 0, 0.8, 10, 2, 30, 3.5] } },     // two lanes: out, in
       { id: "bases", type: "symbol", source: "bases", layout: { visibility: "none", "icon-image": ["concat", "flag-", ["get", "o2"]],
-        "icon-size": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 0.8], "icon-padding": 1, "icon-ignore-placement": true } },   // flags collide: fewer when far, all when near
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 0.8], "icon-padding": 1, "icon-ignore-placement": true,
+        "icon-offset": ["coalesce", ["get", "fan"], ["literal", [0, 0]]] } },   // flags collide: fewer when far, all when near
       { id: "labels", type: "symbol", source: "labels",
         // Natural Earth's label rank: the big countries named first, a micro-state only when near (no GUERNSEY at world zoom)
         filter: ["<=", ["get", "rk"], ["step", ["zoom"], 3, 2.5, 4, 3.5, 5, 4.5, 6, 5.5, 10]], layout: { "symbol-sort-key": ["get", "rk"], "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 1, 9, 5, 13], "text-max-width": 7,
@@ -260,7 +290,7 @@ const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS + BASES LIST · DEEPSTATEMAP · CNMH
   WAR: "UCDP", TENSION: "CALDARA-IACOVIELLO GPR", SANCTIONS: "EU SANCTIONS MAP · US OFAC", TARIFFS: "USITC HTS CHAPTER 99",
   "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "IMF PORTWATCH · WORLD BANK/IMF SHIP DENSITY · UN COMTRADE", MINERALS: "WORLD MINING DATA", ENERGY: "WRI GLOBAL POWER PLANT DATABASE (CC BY 4.0)", EXPOSURE: "YOUR BOOK · BROKER UNIVERSE" };
 const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED", presence: "ACTIVE" };
-const towns = (a) => (a.towns ? `${a.towns} ${a.kind === "presence" ? "MUNICIPALITIES" : "TOWNS"}` : "");
+const towns = (a) => (a.towns ? `${a.towns} ${a.kind === "presence" ? (a.towns > 1 ? "MUNICIPALITIES" : "MUNICIPALITY") : a.towns > 1 ? "TOWNS" : "TOWN"}` : "");
 const CARD_ROWS = 8;                       // a list's rows on the card: a display limit, the rest counted
 
 // The card on the cursor's country: what the shown view is about, one line a fact (the whole line on hover). Pure.
@@ -467,15 +497,21 @@ function paint(m, p, view, iso) {
   const map = m.map;
   const { fill, legend } = viewPaint(view, p.nodes, view === "TRADE WAR" ? m.defence : m.trade, iso);
   const f = view === "CONTROL" ? focus(iso, p.nodes, p.ties, m.mc) : null;
-  map.setPaintProperty("land", "fill-color", fill ? matchExpr(fill, NODATA) : f ? matchExpr(f.fill, controlColour()) : controlColour());
-  map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held, ZONE_FILL] : ZONE_FILL);
+  const world = view === "CONTROL" && !f, pal = world ? WORLD_MC : MC;    // no country: every one in its colour, no lines
+  map.setPaintProperty("land", "fill-color", fill ? matchExpr(fill, NODATA) : f ? matchExpr(f.fill, controlColour()) : controlColour(pal));
+  map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held, ZONE_FILL] : zoneFill(pal));
   map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(m.sat, f ? iso : null));
   if (map.getLayer("claim-hatch")) {
     map.setFilter("claim-hatch", f ? ["all", ZONE, ["!=", ["get", "state"], iso], ["in", iso, ["to-string", ["get", "claimants"]]]] : ["==", ["get", "kind"], "-"]);
     map.updateImage("claim", pattern("stripes", f ? f.accent : "#ffffff"));
   }
-  // its bases abroad and the bases on its soil (WAR: every base)
+  for (const [id, base] of Object.entries(LINES)) {
+    if (map.getLayer(id)) map.setFilter(id, f ? ["all", base, mine(iso)] : world && id === "areas-line" ? NEVER : base);
+  }
+  map.setFilter("fronts", f ? lineOf(iso) : world ? NEVER : null);
+  // its bases abroad and the bases on its soil, every one drawn (WAR: every base, colliding: fewer when far)
   map.setFilter("bases", f ? ["any", ["==", ["get", "op"], iso], ["==", ["get", "host"], iso]] : null);
+  map.setLayoutProperty("bases", "icon-allow-overlap", !!f);
   const show = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");   // density: once loaded
   for (const id of ["areas-fill", "areas-pattern", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held"]) show(id, view === "CONTROL" || view === "WAR");
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
@@ -501,11 +537,19 @@ function satellite(m, on) {     // the imagery under thin country colours, or th
   m.el.querySelector(".sat-toggle")?.classList.toggle("on", on);
 }
 
+// No country (the whole world in its colours) or the cursor's country again.
+function free(m, on) {
+  if (m.free === on) return;
+  m.free = on;
+  if (m.p && m.ui) apply(m, m.p, m.ui);
+}
+
 function select(m, p, iso, fly) {
   m.map.setFilter("selected", ["==", ["get", "iso"], iso ?? ""]);
   m.map.setFilter("selected-held", ["all", ZONE, ["==", ["get", "state"], iso ?? ""]]);   // its border around the ground it holds
   m.map.setFilter("edges", ["any", ["==", ["get", "a"], iso ?? ""], ["==", ["get", "b"], iso ?? ""]]);
   const n = iso ? p.nodes?.[iso] : null;
+  if (!iso && fly) { m.map.flyTo({ center: [20, 25], zoom: 1.3, speed: 1.4, essential: true }); return; }
   if (!n || !fly) return;
   const box = m.boxes?.[iso];                  // the whole country in view, clear of the card; across the antimeridian: its label point
   if (box && box[2] - box[0] < 180) {
@@ -559,7 +603,7 @@ async function create(p, ui) {
   el.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");   // folded to its ⓘ (MapLibre opens it until a drag)
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
-    m.map.addLayer({ id: "areas-pattern", type: "fill", source: "areas", filter: ["==", ["get", "kind"], "contested"],
+    m.map.addLayer({ id: "areas-pattern", type: "fill", source: "areas", filter: LINES["areas-pattern"],
       paint: { "fill-pattern": "hatch" } }, "areas-edge");
     m.map.addImage("claim", pattern("stripes", "#ffffff"), { pixelRatio: 2 });
     m.map.addLayer({ id: "claim-hatch", type: "fill", source: "areas", filter: ["==", ["get", "kind"], "-"],   // the cursor's claim, held by another
@@ -648,9 +692,11 @@ async function create(p, ui) {
     m.tip.hidden = false;
   });
   m.map.on("mouseleave", "chokes", () => { m.tip.hidden = true; });
-  m.map.on("click", "land", (e) => {
-    const iso = e.features?.[0]?.properties?.iso;
-    if (iso && m.p.nodes?.[iso] && m.ui) m.ui.setCursor(m.p.follows, iso);
+  m.map.on("click", (e) => {                 // a country: the cursor to it (it again: no country); the sea: no country
+    const iso = m.map.queryRenderedFeatures(e.point, { layers: ["land"] })[0]?.properties?.iso;
+    if (!iso || !m.p.nodes?.[iso] || !m.ui) return free(m, true);
+    if (iso === m.lastKey) return free(m, !m.free);
+    m.ui.setCursor(m.p.follows, iso);
   });
   new ResizeObserver(() => m.map.resize()).observe(el);
   return m;
@@ -671,7 +717,9 @@ function loadOnce(m, key, url, done) {    // a served file, fetched once per ver
 async function apply(m, p, ui) {
   m.ui = ui;
   await m.ready;
-  const view = ui.pickOf(p) ?? p.pick, iso = ui.followKey(p);
+  const view = ui.pickOf(p) ?? p.pick, cur = ui.followKey(p);
+  if (cur !== m.lastKey) { if (m.lastKey !== undefined) m.free = false; m.lastKey = cur; }   // the cursor moved: its country
+  const iso = m.free ? null : cur;                 // free: no country, the whole world (opens so; the sea, ×, the country again)
   if (m.p !== p) {                             // a fresh payload: new data, same map
     const src = sourcesOf(p);
     for (const k of Object.keys(src)) m.map.getSource(k)?.setData(src[k]);
@@ -687,7 +735,10 @@ async function apply(m, p, ui) {
       .flatMap((f) => (f.properties.lps?.length ? f.properties.lps : [f.properties.lp])      // a grey zone: on each piece
         .map((c) => ({ type: "Feature", properties: f.properties, geometry: { type: "Point", coordinates: c } }))) });
   });
-  if (view === "CONTROL" || view === "WAR") loadOnce(m, "bases", p.bases_url, (b) => m.map.getSource("bases")?.setData(pts(b.bases ?? [], (r) => r)));
+  if (view === "CONTROL" || view === "WAR") loadOnce(m, "bases", p.bases_url, (b) => {
+    const rows = b.bases ?? [], off = fan(rows);
+    m.map.getSource("bases")?.setData(pts(rows, (r) => (off.get(r) ? { ...r, fan: off.get(r) } : r)));
+  });
   loadOnce(m, "cells", p.cells_url, (c) => m.map.getSource("cells")?.setData(pts(c.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: c.names?.[r[4]] ?? "" }))));
   if (view === "TRADE") loadOnce(m, "trade", p.trade_url, (t) => { m.trade = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
   if (view === "SHIPPING") loadOnce(m, "density", p.density_url, (t) => {    // where ships sailed: one picture
@@ -710,7 +761,8 @@ async function apply(m, p, ui) {
   if (m.pick !== view || ((view === "TRADE" || view === "TRADE WAR" || view === "CONTROL") && m.sel !== iso)) { paint(m, p, view, iso); m.pick = view; }
   if (m.cardFor !== `${view}|${iso}`) {        // the card follows the view and the cursor (before select: it pads by it)
     const n = iso ? p.nodes?.[iso] : null;
-    m.card.innerHTML = cardHtml(iso, n, view, p);
+    m.card.innerHTML = cardHtml(iso, n, view, p) + `<button type="button" class="close" title="NO COUNTRY: THE WHOLE WORLD">×</button>`;
+    m.card.querySelector(".close").onclick = () => free(m, true);
     m.card.hidden = !n;
     m.cardFor = `${view}|${iso}`;
   }
@@ -737,6 +789,7 @@ export function map(body, p, ui) {
     CREATING.delete(p.id);
     MAPS.set(p.id, mm);
     mm.sel = null;
+    mm.free = true;
     if (last.holder.isConnected) last.holder.replaceWith(mm.el);
     return apply(mm, last.p, last.ui);
   }).catch((e) => {

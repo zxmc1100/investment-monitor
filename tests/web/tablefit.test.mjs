@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTextCol, pickCols, pickSort, dropOrder } from "../../web/app/render/table.js";
+import { isTextCol, pickCols, pickSort, dropOrder, pageChips } from "../../web/app/render/table.js";
 
 test("only free-text columns shrink and ellipsize; numbers, tickers, dates and sparks keep their width", () => {
   assert.equal(isTextCol({ k: "name", fmt: "text" }), true);
@@ -52,4 +52,11 @@ test("a whole table gives way from the right, never its first column nor its nam
   const cols = [{ k: "iso", fmt: "tkr" }, { k: "name" }, { k: "a", fmt: "num" }, { k: "b", fmt: "num", lo: true }, { k: "where" }];
   assert.deepEqual(dropOrder(cols), [4, 2]);
   assert.deepEqual(dropOrder([{ k: "name" }, { k: "x", fmt: "num" }]), [1]);
+});
+
+test("page chips: all when few, else first, last and a window round the cursor's page", () => {
+  assert.deepEqual(pageChips(4, 2), [0, 1, 2, 3]);
+  assert.deepEqual(pageChips(22, 0), [0, 1, 2, 3, 4, 5, null, 21]);
+  assert.deepEqual(pageChips(22, 10), [0, null, 8, 9, 10, 11, 12, null, 21]);
+  assert.deepEqual(pageChips(22, 21), [0, null, 16, 17, 18, 19, 20, 21]);
 });
