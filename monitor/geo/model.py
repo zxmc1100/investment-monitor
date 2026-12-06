@@ -27,6 +27,7 @@ STEPS = {
     "minerals": lambda raw: parse.minerals(raw),
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
+FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
 LIGHT = ("name", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "color")
 
 
@@ -150,14 +151,43 @@ def audit(p: dict, errors: dict) -> list[dict]:
     return out
 
 
+def country_facts(nodes: dict, found: list[dict], asof: dict) -> dict:
+    """{iso: facts} — only what a source states, each with that source's date; no score, no threshold:
+    war = UCDP/PRIO intensity (1 = 25-999 battle deaths a year, 2 = 1000+), deaths = UCDP candidate events this
+    year, sanctions = EU regimes naming the country, gpr_pct = its GPR against its own history, contested = areas
+    inside or claimed by it held by another, top_minerals = minerals where it is the world's #1 producer."""
+    held: dict[str, list[str]] = {}
+    for a in found:
+        for iso in a.get("claimants") or []:
+            held.setdefault(iso, []).append(a.get("holder") or a.get("name") or "")
+    out = {}
+    for iso, n in nodes.items():
+        f = {"war": n.get("war_level"), "deaths": (n.get("war") or {}).get("deaths"),
+             "sanctions": n.get("sanctions") or [], "gpr_pct": (n.get("gpr") or {}).get("pct"),
+             "contested": sorted(set(held.get(iso, []))),
+             "top_minerals": [m for m, _, r in n.get("minerals", []) if r == 1]}
+        if any(v not in (None, []) for v in f.values()):
+            out[iso] = f
+    return {"asof": asof, "countries": out}
+
+
+def facts() -> dict:
+    """The last gathered country facts (local/geo/facts.json); empty before the first gather."""
+    f = sources.GEO_DIR / FACTS_FILE
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {"asof": {}, "countries": {}}
+
+
 def gather(*, force: bool = False) -> dict:
     """The GEO screen's daily part (picklable)."""
     raw = sources.fetch_all(force=force)
     p, errors = _parsed(raw)
     found = areas(p)
-    return {"asof": datetime.now(timezone.utc).isoformat(timespec="seconds"), "nodes": network(p), "edges": edges(p),
+    nodes, checked = network(p), audit(p, errors)
+    write_text_atomic(sources.GEO_DIR / FACTS_FILE, json.dumps(
+        country_facts(nodes, found, {a["id"]: a["asof"] for a in checked}), ensure_ascii=False))
+    return {"asof": datetime.now(timezone.utc).isoformat(timespec="seconds"), "nodes": nodes, "edges": edges(p),
             "areas": [{k: a.get(k) for k in LIGHT} for a in found], "areas_v": write_areas(found), "acd": p.get("ucdp_acd", {}), "events": p.get("ucdp_events", {}),
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
             "minerals": p.get("minerals", {}),
-            "audit": audit(p, errors)}
+            "audit": checked}

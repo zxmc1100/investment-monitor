@@ -261,3 +261,19 @@ def test_a_ucdp_release_is_downloaded_once(monkeypatch):
     asked.clear()
     assert sources._ucdp_events() == first and asked == [""]          # only the downloads page asked again
     assert first.decode().splitlines()[0] == "id,x" and len(first.decode().splitlines()) == 3
+
+
+def test_country_facts_state_only_what_sources_say():
+    nodes = {"UKR": {"war_level": 2, "war": {"deaths": 70000}, "sanctions": ["a"], "gpr": {"pct": 88.0},
+                     "minerals": [("Titanium", 2.0, 9)]},
+             "COD": {"minerals": [("Cobalt", 74.5, 1), ("Copper", 11.0, 2)]}, "CHE": {}}
+    found = [{"claimants": ["UKR"], "holder": "RUS"}, {"claimants": ["UKR"], "holder": None, "name": "Unknown status"}]
+    f = model.country_facts(nodes, found, {"ucdp_acd": "2025"})
+    assert f["countries"]["UKR"] == {"war": 2, "deaths": 70000, "sanctions": ["a"], "gpr_pct": 88.0,
+                                     "contested": ["RUS", "Unknown status"], "top_minerals": []}
+    assert f["countries"]["COD"]["top_minerals"] == ["Cobalt"] and "CHE" not in f["countries"]
+    assert f["asof"] == {"ucdp_acd": "2025"}
+
+
+def test_facts_are_empty_before_the_first_gather():
+    assert model.facts() == {"asof": {}, "countries": {}}
