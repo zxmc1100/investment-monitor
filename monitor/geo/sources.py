@@ -180,7 +180,8 @@ def _portwatch_ports() -> bytes:
 
 SHIP_DENSITY = ("https://tiledimageservices.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/"
                 "Global_Ship_Density_Commercial/ImageServer")
-DENSITY_LEVEL = 3                         # its 0.16° level: 45 tiles of 256 × 256 cover the world
+DENSITY_LEVEL = 4                         # its 0.08° level: ~160 tiles of 256 × 256 cover the world; each cell is ONE
+                                          # sample of the 500 m data (nearest), not a sum — hence the smoothing
 
 
 def _density() -> bytes:
@@ -419,7 +420,7 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
            "country's sea trade", "https://portwatch.imf.org", "IMF PortWatch (UN Global Platform AIS), free with "
            "attribution", 24 * 30, "json", _portwatch_ports),
     Source("density", "Global shipping traffic density (World Bank / IMF)", "where commercial ships sailed: AIS "
-           "positions 2015–2021 in 0.16° cells (Esri's tiled copy of the World Bank dataset)",
+           "positions 2015–2021, sampled every 0.08° (Esri's tiled copy of the World Bank dataset)",
            "https://datacatalog.worldbank.org/search/dataset/0037580", "CC BY 4.0 (World Bank; IMF World Seaborne "
            "Trade Monitoring System)", 24 * 365, "json", _density),
     Source("transits", "IMF PortWatch daily transits", "ships through each chokepoint, day by day",

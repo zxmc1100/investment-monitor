@@ -96,6 +96,9 @@ def decode(buf: bytes) -> np.ma.MaskedArray:
     out = np.zeros((rows, cols), np.float64)
     if valid == 0:
         return np.ma.masked_array(out, ~mask)
+    if zmin == zmax:                                   # one value: the blob ends here (before any band ranges)
+        out[:] = zmin
+        return np.ma.masked_array(out, ~mask)
     if ver >= 4:
         size = np.dtype(DTYPES[dt]).itemsize
         lo = np.frombuffer(buf, DTYPES[dt], 1, i)[0]
@@ -104,9 +107,6 @@ def decode(buf: bytes) -> np.ma.MaskedArray:
         if lo == hi:
             out[:] = lo
             return np.ma.masked_array(out, ~mask)
-    if zmin == zmax:
-        out[:] = zmin
-        return np.ma.masked_array(out, ~mask)
     one_sweep = buf[i]
     i += 1
     if one_sweep:

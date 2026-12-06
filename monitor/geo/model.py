@@ -60,7 +60,8 @@ SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), 
           "plants": ("plants_map.json", {"fuels": [], "plants": []}), "ports": ("ports_map.json", {"types": [], "ports": []}),
           "density": ("density_map.json", {})}
 DENSITY_PX = 2048                       # the density picture's side, Web Mercator (the data: ~2,250 cells round)
-DENSITY_FLOOR = 60                      # percentile of the sea cells' log counts drawn as nothing
+DENSITY_BLUR = 0.4                      # ° a cell's value is averaged over (its samples are single 500 m cells)
+DENSITY_SEEN = 3                        # samples with ships a window needs to be drawn (fewer: a stray ship)
 COAST_DEG = 0.5                         # a lane end this near a country's main piece is on its coast
 FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
 LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "lp", "lps", "hmc", "state", "fc")
@@ -285,23 +286,36 @@ def _png(rgba: np.ndarray) -> bytes:
             + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
 
+def _box(a: np.ndarray, r: int) -> np.ndarray:
+    """Mean over a (2r+1)² window, zeros beyond the edges (cumulative sums, both axes)."""
+    for ax in (0, 1):
+        c = np.cumsum(np.pad(a, [(r + 1, r) if i == ax else (0, 0) for i in (0, 1)]), axis=ax, dtype=np.float64)
+        a = (np.take(c, range(2 * r + 1, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - 2 * r - 1), axis=ax))
+    return a / (2 * r + 1) ** 2
+
+
 def density_picture(d: dict, px: int = DENSITY_PX) -> np.ndarray:
-    """The density grid as a Web Mercator picture of the world (±85.05°): log of the count, from the DENSITY_FLOOR
-    percentile of sea cells (nothing) to the busiest lanes (white). Pure."""
+    """The density grid as a Web Mercator picture of the world (±85.05°): log of the count averaged over DENSITY_BLUR°
+    (a cell is one sample of the 500 m data, so alone it is noise — 60 % of a busy sea's samples are empty), drawn where
+    DENSITY_SEEN samples of the window saw ships, faint to white (the busiest lanes). Pure."""
     g, (ox, oy), res = d["grid"], d["origin"], d["res"]
+    r = round(DENSITY_BLUR / res / 2)
+    seen = np.isfinite(g) & (g > 1)
+    g = np.where(_box(seen.astype(np.float32), r) * (2 * r + 1) ** 2 >= min(DENSITY_SEEN, (2 * r + 1) ** 2) - 1e-6,
+                 _box(np.where(seen, np.log10(np.where(seen, g, 1)), 0), r), 0)
     lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (np.arange(px) + 0.5) / px))))
     lon = -180 + (np.arange(px) + 0.5) * 360 / px
     r, c = np.floor((oy - lat) / res).astype(int), np.floor((lon - ox) / res).astype(int)
     ok_r, ok_c = (r >= 0) & (r < g.shape[0]), (c >= 0) & (c < g.shape[1])
-    v = np.full((px, px), np.nan, np.float32)
+    v = np.zeros((px, px), np.float32)
     v[np.ix_(ok_r, ok_c)] = g[np.ix_(r[ok_r], c[ok_c])]
-    have = np.isfinite(v) & (v > 0)
+    have = v > 0
     out = np.zeros((px, px, 4), np.uint8)
     if not have.any():
         return out
-    logs = np.log10(v[have])
-    lo, hi = np.percentile(logs, DENSITY_FLOOR), np.percentile(logs, 99.5)
-    t = np.clip((logs - lo) / max(hi - lo, 1e-9), 0, 1)       # below the floor: a stray ship, not a lane — none
+    lo, hi = v[have].min(), np.percentile(v[have], 99.7)
+    t = np.clip((v[have] - lo) / max(hi - lo, 1e-9), 0, 1)
+    t = 0.08 + 0.92 * t                                         # the quietest drawn sea still shows
     out[have] = np.stack([40 + 215 * t ** 2, 150 + 105 * t, 190 + 65 * t, 255 * t ** 0.6], axis=1).astype(np.uint8)
     return out
 
