@@ -215,7 +215,9 @@ def ofac(raw: bytes) -> dict:
 
 def trade(raw: bytes) -> dict:
     """Comtrade's per-reporter flows → {iso: {year, x_total, m_total, x: {partner: % of its exports}, m: {…imports}}}.
-    Partner "0" is the world (the total); Comtrade's own areas (ISO codes starting "_", "nes" areas) are no country."""
+    Partner "0" is the world (the total); Comtrade's own areas are no country: "_"-codes, its "nes" regions (a digit in
+    the code: S19 "Other Asia, nes" — its note names no country, so none is assumed), free zones (X2), special
+    categories (XX). Territories the map does not draw (Gibraltar, Bonaire, …) stay in `unmatched`."""
     d = json.loads(raw)
     ref, unmatched, out = d.get("partners") or {}, set(), {}
     for iso, r in (d.get("reporters") or {}).items():
@@ -233,8 +235,8 @@ def trade(raw: bytes) -> dict:
                     continue
                 if p and world.countries().get(p) is not None:
                     shares[p] = shares.get(p, 0) + 100 * v / total
-                elif p and not p.startswith("_") and p not in ("W00", "R4 ", "X1 "):
-                    unmatched.add(p)
+                elif p and not p.startswith("_") and not re.search(r"\d", p) and p.strip() not in ("XX", "X2", "X1", "R4"):
+                    unmatched.add(p.strip())
             rec[k] = dict(sorted(shares.items(), key=lambda x: -x[1]))
         out[iso] = rec
     years = [r["year"] for r in out.values()]

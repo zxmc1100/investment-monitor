@@ -225,12 +225,13 @@ def _names(un: dict[str, list[dict]]) -> dict:
             break
     return {"id": "side", "n": 5, "title": "UNIVERSE → {key}", "type": "table", "span": 4, "vis": PRIV, "fit": True,
             "key": "tkr", "follows": "countries", "rows_by_key": by, "rows": [], "sort": ["_i", "asc"],
-            "enter": "SEC {key}", "empty": "NONE OF ITS COMPANIES IN THE BROKER UNIVERSE",
+            "enter": "SEC {key}",
             "cols": [{"k": "tkr", "label": "TICKER", "fmt": "tkr", "vis": PRIV},
                      {"k": "name", "label": "NAME", "fmt": "text", "vis": PRIV},
                      {"k": "sector", "label": "SECTOR", "fmt": "text", "vis": PRIV, "lo": True},
                      {"k": "turn", "label": "€M/DAY", "fmt": "num:1", "vis": PRIV, "align": "r"}],
-            "context": {"text": "THE BROKER UNIVERSE BY HOME COUNTRY"}}
+            # a followed table without the cursor's key shows this (web table.js followed, tui the same)
+            "context": {"text": "NONE OF ITS COMPANIES IN THE BROKER UNIVERSE"}}
 
 
 def _macro(d: dict, q: dict | None = None) -> dict:
