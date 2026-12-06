@@ -68,5 +68,15 @@ def test_a_district_goes_whole_when_its_towns_agree_and_is_split_when_they_do_no
     assert all(control._shapes()["YEM"].buffer(1e-3).contains(shape(f["geometry"])) for f in z.values())   # never spills
 
 
+def test_a_district_without_towns_follows_only_a_near_one(monkeypatch):
+    monkeypatch.setattr(control, "_shapes", lambda: {"YEM": box(40, 10, 60, 20)})
+    districts = {"YEM": {"level": "ADM2", "year": "2021", "shapes": [mapping(box(42, 14.5, 44, 15.5)),   # Sanaa
+                                                                     mapping(box(44, 15.5, 44.5, 16)),   # empty, ~20 km off
+                                                                     mapping(box(46, 19, 47, 20))]}}     # empty, ~400 km off
+    z = {f["properties"]["name"]: f for f in control.zones("Yemeni Civil War detailed map", _yemen(), districts)}
+    houthi = shape(z["Ansarullah (Houthis) and allies"]["geometry"])
+    assert houthi.contains(Point(44.25, 15.8)) and not houthi.contains(Point(46.5, 19.5))
+
+
 def test_every_country_a_module_is_read_for_is_on_the_map():
     assert {iso for m in control.MODULES.values() for iso in m} <= set(world.countries())

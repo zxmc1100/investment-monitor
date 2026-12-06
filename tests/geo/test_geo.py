@@ -137,7 +137,7 @@ def test_deepstate_keeps_occupied_and_contested_only():
 def test_ground_a_state_holds_takes_its_colour_and_its_front_is_traced(monkeypatch):
     from shapely.geometry import box
     monkeypatch.setattr(model.control, "_shapes", lambda: {"AAA": box(0, 0, 10, 10), "BBB": box(10, 0, 20, 10)})
-    zone = {"kind": "held", "holder": "BBB", "claimants": ["AAA"], "hmc": 3, "geometry": mapping(box(6, 0, 10, 10))}
+    zone = {"kind": "held", "holder": "BBB", "state": "BBB", "claimants": ["AAA"], "hmc": 3, "geometry": mapping(box(6, 0, 10, 10))}
     gone = {"kind": "contested", "holder": None, "claimants": ["AAA"], "geometry": mapping(box(5, 8, 6, 10))}
     (f,) = model.fronts([zone, gone])
     line = shape(f["geometry"])
@@ -145,6 +145,16 @@ def test_ground_a_state_holds_takes_its_colour_and_its_front_is_traced(monkeypat
     assert line.length == pytest.approx(8, abs=0.1)          # x = 6 from y 0 to 8: beside the rest of AAA, not the
     assert line.bounds[0] == pytest.approx(6) and line.bounds[2] == pytest.approx(6, abs=0.02)  # grey zone, not BBB's old border
     assert model.fronts([{**zone, "hmc": None}, gone]) == []    # an armed group's ground has no front of a state
+
+
+def test_armed_groups_keep_one_colour_and_never_share_one_on_a_map():
+    a = [{"holder": h, "module": m, "kind": "held", "hmc": None, "towns": t} for h, m, t in
+         (("JNIM", "Mali", 9), ("JNIM", "Burkina", 3), ("ALF", "Mali", 2), ("IS-GS", "Mali", 1))]
+    a.append({"holder": "Israel", "module": "Mali", "kind": "held", "hmc": 4, "towns": 1})
+    out = model.faction_colours(a)
+    assert out[0]["fc"] == out[1]["fc"]                                    # one name, one colour, on every map
+    assert len({x["fc"] for x in out[:4] if x["module"] == "Mali"}) == 3   # never two holders of one map alike
+    assert "fc" not in out[4]                                              # a state's ground: the state's colour
 
 
 def test_an_area_is_named_once_inside_its_largest_piece():
@@ -158,6 +168,7 @@ def test_an_area_is_labelled_by_its_common_name():
     assert model.label("Sunni jihadists, including al-Qaeda (AQAP), Ansar al-Sharia") == "Sunni jihadists"
     assert model.label("Puntland regional Government and allied groups") == "Puntland regional Government"
     assert model.label("Sudan People's Liberation Movement–North (al-Hilu)") == "Sudan People's Liberation Movement–North"
+    assert model.label("Former SDF now part of the Syrian Armed Forces") == "Former SDF"
 
 
 def test_chokepoints_week_against_the_same_week_a_year_before():
@@ -567,3 +578,8 @@ def test_us_retaliation_rows_states_from_the_pages_own_words():
                                                                          ("Annex 2: 25%", "2021-12-01", "SUSPENDED")]
     assert (by["CAN"][0]["state"], by["CHN"][0]["state"], by["CHN"][0]["action"]) == ("PARTLY SUSPENDED", "IN FORCE", "Section 301")
     assert (by["GBR"][0]["since"], by["GBR"][0]["rates"], by["GBR"][0]["state"]) == (None, None, "SUSPENDED")
+
+
+def test_a_country_is_named_as_itself_not_as_a_territory_it_holds():
+    assert world.countries()["FRA"]["name"] == "France" and world.countries()["AUS"]["name"] == "Australia"
+    assert all(world.ALIASES[i][0] == world.countries()[i]["name"] for i in world.ALIASES if i in world.countries())

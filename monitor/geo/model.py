@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import zlib
 from datetime import datetime, timezone
 
 import shapely
@@ -46,7 +47,7 @@ CELLS_FILE = "cells.json"              # UCDP's events in 1° cells (the WAR vie
 SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), "cells": (CELLS_FILE, {"cells": [], "names": []}),
           "trade": (TRADE_FILE, {}), "defence": ("defence_map.json", {"by": {}, "eu": []})}
 FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
-LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "color", "lp", "hmc")
+LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "color", "lp", "hmc", "state", "fc")
 
 
 def _parsed(raw: dict[str, bytes | None]) -> tuple[dict, dict]:
@@ -75,8 +76,29 @@ def areas(p: dict) -> list[dict]:
     for title, mod in p.get("wiki_control", {}).items():
         out += [{**f["properties"], "geometry": f["geometry"]} for f in control.zones(title, mod, p.get("districts"))]
     mc = _map_colours()
-    return [{**a, "label": label(a.get("name") or a.get("holder") or ""), "lp": label_point(a["geometry"]),
-             "hmc": mc.get(a.get("holder")) if a.get("kind") == "held" else None} for a in out]
+    out = [{**a, "state": st, "hmc": mc[st] if st and a.get("kind") == "held" else None,
+            "label": label(a.get("name") or a.get("holder") or ""), "lp": label_point(a["geometry"])}
+           for a in out for st in [a.get("state") or (a.get("holder") if a.get("holder") in mc else None)]]
+    return faction_colours(out)
+
+
+FACTIONS = 10
+
+
+def faction_colours(found: list[dict]) -> list[dict]:
+    """Each armed group's / self-ruled area's colour (`fc`, of the map's FACTIONS): the same name the same colour on
+    every map, two holders of one map never one colour (the larger keeps its own)."""
+    taken: dict[str, set] = {}
+    for a in sorted(found, key=lambda a: -(a.get("towns") or 0)):
+        if a.get("hmc") is not None or a.get("kind") == "contested":
+            continue
+        i = zlib.crc32((a.get("holder") or a.get("name") or "").lower().encode()) % FACTIONS
+        used = taken.setdefault(a.get("module") or a.get("src") or "", set())
+        while i in used and len(used) < FACTIONS:
+            i = (i + 1) % FACTIONS
+        used.add(i)
+        a["fc"] = i
+    return found
 
 
 def _map_colours() -> dict:
@@ -99,13 +121,13 @@ def fronts(found: list[dict]) -> list[dict]:
         if a.get("hmc") is None:
             continue
         for c in a.get("claimants") or []:
-            if c not in rest or c == a["holder"]:
+            if c not in rest or c == a["state"]:
                 continue
             g = shape(a["geometry"]).boundary.intersection(rest[c].buffer(0.01))
             parts = [x for x in shapely.get_parts(g) if x.geom_type == "LineString" and x.length > 0.05]
             geom = world._geojson_lines(shapely.multilinestrings(parts)) if parts else None
             if geom:
-                out.append({"holder": a["holder"], "claimant": c, "geometry": geom})
+                out.append({"holder": a["state"], "claimant": c, "geometry": geom})
     return out
 
 
@@ -126,7 +148,10 @@ def label(name: str) -> str:
     if (m := re.search(r"\(([A-Z][^)]{1,24})\)", s)):
         return m.group(1)
     s = re.sub(r"\s*\([^)]*\)", "", s)
-    return re.sub(r"\s+and (allies|allied\b.*)$", "", s).strip()
+    s = re.sub(r"\s+and (allies|allied\b.*)$", "", s).strip()
+    if len(s) > 28:                             # 'Former SDF now part of …' → 'Former SDF'; 'X and Y' → 'X'
+        s = re.split(r"\s+(?:now|and)\s+", s)[0]
+    return s
 
 
 def write_areas(found: list[dict]) -> str:

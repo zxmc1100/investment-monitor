@@ -18,6 +18,8 @@ let ML = null, WORLD = null;
 // Natural Earth's map colours (neighbours differ) as dark, muted tones: the ground reads, the data stands out on it
 const MC = ["#2a2d33", "#34303c", "#2c3530", "#38322d", "#2c323b", "#372e35", "#30362c", "#2b3437", "#36352b", "#322e3a"];
 const MC_HELD = MC;   // ground a state holds against a claim: painted as its holder (the claim line dashed over it)
+// armed groups and self-ruled areas (`fc`, model.faction_colours): muted, apart from each other and from the countries
+const FACTION = ["#6f8f3a", "#b8953a", "#6f9fbf", "#8e3a3a", "#7a5a9a", "#3f8a7a", "#b0703a", "#9a9a52", "#4f6faf", "#a05a7a"];
 const ZONE = ["!=", ["get", "kind"], "front"];
 const CAMP = { WESTERN: "#2f6fb3", EASTERN: "#b3402f", BOTH: "#8a55b3", NONE: "#3a3f47" };
 const NODATA = "#23272e";
@@ -102,7 +104,7 @@ const pts = (rows, props) => ({ type: "FeatureCollection", features: rows.map((r
 
 function sourcesOf(p) {
   const nodes = p.nodes ?? {};
-  const labels = pts(Object.entries(nodes).map(([iso, n]) => [n.lon, n.lat, iso, n.name]), (r) => ({ iso: r[2], name: r[3] }));
+  const labels = pts(Object.entries(nodes).map(([iso, n]) => [n.lon, n.lat, iso, n.name, n.rk ?? 6]), (r) => ({ iso: r[2], name: r[3], rk: r[4] }));
   const chokes = pts((p.chokepoints ?? []).map((c) => [c.lon, c.lat, c]), (r) => ({ ...r[2], chg: r[2].chg ?? 0 }));
   const edges = { type: "FeatureCollection", features: (p.edges ?? []).flatMap(([a, b, kind]) => (nodes[a] && nodes[b]
     ? [{ type: "Feature", properties: { kind, a, b }, geometry: { type: "LineString", coordinates: [[nodes[a].lon, nodes[a].lat], [nodes[b].lon, nodes[b].lat]] } }] : [])) };
@@ -132,12 +134,13 @@ function style(world, src) {
       // colour, solid edge · contested: hatched, dashed
       { id: "areas-fill", type: "fill", source: "areas", filter: ZONE, paint: {
         "fill-color": ["case", ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...MC_HELD.flatMap((c, i) => [i, c]).slice(2), MC_HELD[0]],
-          ["coalesce", ["get", "color"], "#c0392b"]],
-        "fill-opacity": ["case", ["!=", ["get", "hmc"], null], 1, ["==", ["get", "kind"], "contested"], 0, 0.6] } },
+          ["!=", ["get", "fc"], null], ["match", ["get", "fc"], ...FACTION.flatMap((c, i) => [i, c]).slice(2), FACTION[0]], "#000000"],
+        "fill-opacity": ["case", ["!=", ["get", "hmc"], null], 1, ["!=", ["get", "fc"], null], 0.82, 0] } },
       { id: "areas-edge", type: "line", source: "areas", filter: ["all", ZONE, ["==", ["get", "hmc"], null], ["!=", ["get", "kind"], "contested"]],
         paint: { "line-color": "#06080b", "line-width": 0.8, "line-opacity": 0.8 } },
       { id: "areas-line", type: "line", source: "areas", filter: ["all", ZONE, ["any", ["!=", ["get", "hmc"], null], ["==", ["get", "kind"], "contested"]]],
-        paint: { "line-color": "#e8eaed", "line-width": 1, "line-dasharray": [3, 2], "line-opacity": 0.75 } },
+        paint: { "line-color": "#e8eaed", "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.6, 6, 1.1], "line-dasharray": [3, 2],
+          "line-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0.3, 5, 0.75] } },
       { id: "fronts", type: "line", source: "fronts", paint: { "line-color": ["case", ["get", "war"], "#ff3d3d", "#e8eaed"],
         "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1.2, 7, 2.4] } },
       { id: "edges", type: "line", source: "edges", filter: ["==", ["get", "a"], ""], layout: { visibility: "none" }, paint: {
@@ -163,11 +166,14 @@ function style(world, src) {
           "symbol-sort-key": ["get", "rank"] },
         paint: { "text-color": "#9aa0a6", "text-halo-color": "#06080b", "text-halo-width": 1 } },
       // above the towns: a zone's name wins a collision with a town's
-      { id: "areas-label", type: "symbol", source: "area-labels", minzoom: 2.5, filter: ["!=", ["get", "kind"], "contested"],
+      { id: "areas-label", type: "symbol", source: "area-labels", minzoom: 2.5,   // a state's ground: named only when the place has a name of its own
+        filter: ["all", ["!=", ["get", "kind"], "contested"], ["any", ["==", ["get", "hmc"], null], ["!=", ["get", "src"], "wikipedia"]]],
         layout: { "text-field": ["coalesce", ["get", "label"], ["get", "name"]], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 2.5, 9, 7, 12],
           "text-transform": "uppercase", "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 4 },
         paint: { "text-color": "#ffe3d9", "text-halo-color": "#06080b", "text-halo-width": 1.3 } },
-      { id: "labels", type: "symbol", source: "labels", layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 1, 9, 5, 13], "text-max-width": 7,
+      { id: "labels", type: "symbol", source: "labels",
+        // Natural Earth's label rank: the big countries named first, a micro-state only when near (no GUERNSEY at world zoom)
+        filter: ["<=", ["get", "rk"], ["step", ["zoom"], 3, 2.5, 4, 3.5, 5, 4.5, 6, 5.5, 10]], layout: { "symbol-sort-key": ["get", "rk"], "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 1, 9, 5, 13], "text-max-width": 7,
         "text-transform": "uppercase", "text-letter-spacing": 0.15 },
         paint: { "text-color": "#cfd3da", "text-halo-color": "#06080b", "text-halo-width": 1.2, "text-opacity": ["interpolate", ["linear"], ["zoom"], 1.5, 0, 2.2, 0.9] } },
     ],
@@ -273,7 +279,7 @@ function paint(m, p, view, iso) {
 
 function select(m, p, iso, fly) {
   m.map.setFilter("selected", ["==", ["get", "iso"], iso ?? ""]);
-  m.map.setFilter("selected-held", ["all", ZONE, ["==", ["get", "holder"], iso ?? ""]]);   // its border around the ground it holds
+  m.map.setFilter("selected-held", ["all", ZONE, ["==", ["get", "state"], iso ?? ""]]);   // its border around the ground it holds
   m.map.setFilter("edges", ["any", ["==", ["get", "a"], iso ?? ""], ["==", ["get", "b"], iso ?? ""]]);
   const n = iso ? p.nodes?.[iso] : null;
   if (!n || !fly) return;

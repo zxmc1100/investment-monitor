@@ -69,7 +69,7 @@ def norm(name: str) -> str:
 # Names sources use that Natural Earth spells otherwise (UCDP, GPR, the EU sanctions map, Yahoo profiles)
 ALIASES = {
     "COD": ("DR Congo", "Congo, Dem. Rep.", "Congo, D.R.", "Democratic Republic of the Congo", "Congo-Kinshasa", "Zaire"),
-    "AUS": ("Christmas Island",), "FRA": ("French Guiana",),        # territories Natural Earth draws inside them
+    "AUS": ("Australia", "Christmas Island"), "FRA": ("France", "French Guiana"),   # + territories NE draws inside them
     "COG": ("Congo", "Republic of the Congo", "Congo, Rep.", "Congo-Brazzaville"),
     "CIV": ("Ivory Coast", "Cote d'Ivoire"), "BIH": ("Bosnia-Herzegovina", "Bosnia and Herzegovina"),
     "USA": ("United States", "United States of America", "USA", "US"), "GBR": ("United Kingdom", "UK", "Great Britain"),

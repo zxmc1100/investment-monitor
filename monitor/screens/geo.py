@@ -149,7 +149,8 @@ def _nodes(d: dict, q: dict) -> dict:
     for iso, n in d["nodes"].items():
         c = world.countries()[iso]
         w = n.get("war", {})
-        out[iso] = {"name": n["name"], "lon": c["lon"], "lat": c["lat"], "align": n["align"], "blocs": n["blocs"],
+        # rk: Natural Earth's label rank, micro-territories (< 200k people) named last
+        out[iso] = {"name": n["name"], "lon": c["lon"], "lat": c["lat"], "rk": (c.get("rank") or 6) + (2 if (c.get("pop") or 0) < 200_000 else 0), "align": n["align"], "blocs": n["blocs"],
                     "gpr": _r((n.get("gpr") or {}).get("pct")), "deaths": w.get("deaths"),
                     "d90": w.get("deaths_90d"), "war": n.get("war_level"), "regimes": n.get("sanctions", []),
                     "us": [list(x) for x in n.get("us", [])],

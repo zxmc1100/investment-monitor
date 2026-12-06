@@ -22,7 +22,7 @@ from functools import lru_cache
 import numpy as np
 import shapely
 from scipy.spatial import cKDTree
-from shapely.geometry import MultiPoint, shape
+from shapely.geometry import MultiPoint, Point, shape
 
 from monitor.geo import world
 
@@ -39,7 +39,11 @@ MODULES = {
     "Ethiopian wars and insurgencies detailed map": {"ETH": "location dot red"},
     "Israeli-Palestinian conflict detailed map": {"ISR": "location dot blue", "PSE": None, "LBN": "map-dot-grey-68a"},
 }
-DISTRICTS_OF = {"SOL": "SOM"}   # Somaliland: Somalia's districts, cut to its own shape
+DISTRICTS_OF = {"SOL": "SOM"}
+# legend entries that are another STATE's forces (ours): their ground is painted as that state, its front traced
+STATE_FORCES = {"Israel Defense Forces": "ISR", "Israel": "ISR", "Russian Armed Forces": "RUS",
+                "Eritrean Defence Forces (EDF)": "ERI", "South Sudan People's Defence Forces": "SSD"}
+NEAR_KM = 100        # a district with no marked town goes to the nearest town's holder only within this distance   # Somaliland: Somalia's districts, cut to its own shape
 COLOURS = {"red": "#e74c3c", "darkred": "#8b1a1a", "lime": "#7cd34a", "green": "#2e8b57", "yellow": "#f1c40f",
            "blue": "#3b82f6", "grey": "#9aa0a6", "lightgrey": "#c8c8c8", "black": "#5a5f66", "purple": "#9b59b6",
            "orange": "#e67e22", "teal": "#14b8a6", "cyan": "#22d3ee", "magenta": "#d946ef", "deeppink": "#ff1493",
@@ -205,9 +209,13 @@ def zones(title: str, mod: dict, districts: dict | None = None) -> list[dict]:
                 continue
             if here:
                 key = here[0][2]
-            else:
+            else:                                   # no town in it: its nearest town's holder, when one is near
                 c = u.representative_point()
-                key = pts[tree.query((c.x * k, c.y))[1]][2]
+                idx = np.atleast_1d(tree.query((c.x * k, c.y), k=min(5, len(pts)))[1])
+                d, i = min((shapely.distance(u, Point(pts[j][0], pts[j][1])), j) for j in idx)
+                if d * 111 > NEAR_KM:               # a desert district far from every marked town: the state's
+                    continue
+                key = pts[i][2]
             ground.setdefault(key, []).append(u)
         for key, parts in sorted(ground.items()):
             if key == state or (geo := world._geojson(shapely.union_all(parts))) is None:
@@ -216,6 +224,7 @@ def zones(title: str, mod: dict, districts: dict | None = None) -> list[dict]:
             feats.append({"type": "Feature", "geometry": geo,
                           "properties": {"name": mod["legend"].get(key, key), "kind": "contested" if _shared_mark(key) else "held",
                                          "holder": mod["legend"].get(key, key), "claimants": [iso], "backer": None,
+                                         "state": STATE_FORCES.get(mod["legend"].get(key, key)),
                                          "src": "wikipedia", "module": title, "rev": (mod.get("rev") or "")[:10],
                                          "towns": sum(p[2] == key for p in pts), "edges": edges,
                                          "color": COLOURS.get(c or "", "#c0392b")}})
