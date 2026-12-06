@@ -75,6 +75,12 @@ def _url(v):
     return v.strip()
 
 
+def _text(v):
+    if not isinstance(v, str):
+        raise ValueError('must be text in quotes, e.g. "Jane Doe jane@example.com"')
+    return v.strip()
+
+
 def _host(v):
     if not isinstance(v, str) or not all(c.isalnum() or c in ".-" for c in v.strip()):
         raise ValueError('must be a host name, e.g. "my-mac.tail1234.ts.net"')
@@ -98,6 +104,7 @@ _SETTINGS = {
     "cashflow_url": ("", _url),             # Cashflow Monitor's address: the CASH command opens it ("" = none)
     "remote_host": ("", _host),             # the Tailscale name an iPad opens this terminal at ("" = this Mac only)
     "cashflow_remote_url": ("", _url),      # Cashflow Monitor's address there: CASH on the iPad opens it
+    "sec_user_agent": ("", _text),          # your name + contact, sent to SEC EDGAR only ("" = SEC never asked)
 }
 
 

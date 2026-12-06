@@ -5,7 +5,9 @@ and every trade. Private; parameter = ticker.
 params (autocomplete) = every ticker you traded ∪ your watchlist; accepted = those ∪ any live
 Trade Republic universe ticker. A name you never traded shows QUOTE, PRICE (real closes) and
 price-only RISK, in its listing currency — no MY POSITION, no TRADES; its BETA SPX is against the
-S&P 500 in that currency (spx_line)."""
+S&P 500 in that currency (spx_line). WHERE IT SELLS / WHO BUYS: revenue by area and by major customer as the company
+tags them in its latest annual report to the SEC (10-K, 20-F, 40-F; monitor.data.sec), the filer found by ticker or
+by the same company's name (a Frankfurt line → its US filer); asked only with settings `sec_user_agent`."""
 from __future__ import annotations
 
 from datetime import date
@@ -14,7 +16,9 @@ import numpy as np
 import pandas as pd
 
 from monitor.alerts import watchlist
+from monitor.data import sec as edgar
 from monitor.data.buffer import cached_price_history, cached_quotes
+from monitor.geo import world
 from monitor.portfolio import analytics, riskmodel, snapshot
 from monitor.screens.base import Ctx, Screen
 from monitor.screens.common import PRICE_KEY, PRIV, RANGES, kpi, num, price_chart
@@ -26,7 +30,7 @@ DEPS = ("monitor.screens.sec", "monitor.screens.common", "monitor.screens.base",
         "monitor.portfolio.snapshot",
         "monitor.portfolio.ledger", "monitor.data.buffer", "monitor.data.yahoo",
         "monitor.data.instruments", "monitor.alerts.watchlist", "monitor.universe.lookup", "monitor.config",
-        "monitor.screens.identity")
+        "monitor.screens.identity", "monitor.data.sec", "monitor.geo.world")
 
 
 # Euro-denominated exchange suffixes of the TR universe's home tickers (Xetra, the German regional
@@ -99,8 +103,49 @@ def compute(tier: str, ctx: Ctx, param: str) -> dict:
         spx = (cached_price_history([line], period="5y", force=False, buffer_dir=ctx.buffer_dir)
                if line else pd.DataFrame())
         return {"hist": _history(param, ctx, adjusted=False), "hist_tr": _history(param, ctx, adjusted=True),
-                "model": model, "spx": spx[line] if line in spx.columns else None}
+                "model": model, "spx": spx[line] if line in spx.columns else None, "filing": _filing(param, _name(param, ctx))}
     raise ValueError(f"SEC has no {tier!r} tier")
+
+
+def _filing(param: str, name: str) -> dict:
+    """The SEC filer behind the line — its own ticker (BRK.B is SEC's BRK-B), else the one same company by name
+    (lookup.match_name: never a guess) — and its latest annual report's areas and customers; {"error"} when SEC
+    cannot be asked, {} when no filer is the company."""
+    try:
+        tk = edgar.tickers()
+        hit = next((t for t in (param.upper(), param.upper().replace(".", "-")) if t in tk), None)
+        hit = hit or lookup.match_name(name, {t: title for t, (_, title) in tk.items()})
+        return edgar.breakdown(tk[hit][0]) or {} if hit else {}
+    except edgar.SecUnavailable as e:
+        return {"error": str(e).upper()}
+    except (OSError, ValueError) as e:                 # SEC down or a filing it cannot read: the rest still draws
+        return {"error": f"SEC: {type(e).__name__}"}
+
+
+def _place(label: str, is_country: bool) -> str:
+    return world.countries().get(world.iso3(label) or "", {}).get("name", label) if is_country else label
+
+
+def _business(f: dict, n: int) -> list[dict]:
+    """WHERE IT SELLS · WHO BUYS from the latest annual report, as filed (areas may overlap: never summed)."""
+    why = f.get("error") or ("NO SEC FILER IS THIS COMPANY (NO 10-K / 20-F BY TICKER OR NAME)" if not f.get("form") else
+                             "NOT TAGGED IN ITS ANNUAL REPORT")
+    ctx = {"text": f"{f['form']} FILED {f['filed']} · YEAR TO {f['end']} · AS THE COMPANY TAGS IT · SEC EDGAR"} \
+        if f.get("form") else None
+    areas = [{"_i": i, "area": _place(a, c), "rev": num(v / 1e6), "pct": num(p)} for i, (a, v, p, c) in
+             enumerate(f.get("areas") or [])]
+    buyers = [{"_i": i, "who": w, "pct": num(p)} for i, (w, p) in enumerate(f.get("customers") or [])]
+    unit = f.get("unit") or ""
+    return [{"id": "areas", "n": n, "title": "WHERE IT SELLS", "type": "table", "span": 6, "vis": PRIV, "key": "area",
+             "sort": ["_i", "asc"], "rows": areas, "empty": why, **({"context": ctx} if ctx else {}),
+             "cols": [{"k": "area", "label": "AREA (AS FILED)", "fmt": "text"},
+                      {"k": "rev", "label": f"REVENUE {unit} M".replace("  ", " "), "fmt": "num:0", "align": "r"},
+                      {"k": "pct", "label": "% OF REVENUE", "fmt": "num:1", "align": "r"}]},
+            {"id": "buyers", "n": n + 1, "title": "WHO BUYS · MAJOR CUSTOMERS", "type": "table", "span": 6, "vis": PRIV,
+             "key": "who", "sort": ["_i", "asc"], "rows": buyers, "empty": why if not f.get("form") else
+             "NO CUSTOMER NAMED AS A SHARE OF REVENUE",
+             "cols": [{"k": "who", "label": "CUSTOMER (AS FILED)", "fmt": "text"},
+                      {"k": "pct", "label": "% OF REVENUE", "fmt": "num:1", "align": "r"}]}]
 
 
 def _mwr(txns: list[dict], divs: list[dict], value: float) -> dict:
@@ -133,7 +178,8 @@ def assemble(parts: dict, meta: dict, param: str) -> dict:
     pos = next((p for p in q["positions"] if p["ticker"] == param), None)
     name = q.get("name") or param
     if not q["txns"]:                                 # watched / universe name: price-only view
-        panels = [{**_quote(q, d["hist"]), "span": 12}, _price(d["hist"], []), _risk(d, None, param)]
+        panels = [{**_quote(q, d["hist"]), "span": 12}, _price(d["hist"], []), _risk(d, None, param),
+                  *_business(d.get("filing") or {}, 4)]
         for n, p in enumerate(panels, 1):
             p["n"] = n
         return {"screen": "SEC", "title": f"{param} · {name}",
@@ -143,7 +189,7 @@ def assemble(parts: dict, meta: dict, param: str) -> dict:
             "context": {"text": ("CLOSED POSITION · " if pos is None else "") + f"{len(q['txns'])} TRADES"},
             "meta": meta, "help": [],
             "panels": [_quote(q, d["hist"]), _mine(q, pos, param), _price(d["hist"], q["txns"], pos and pos["avg_cost"]),
-                       _risk(d, pos, param), _trades(q["txns"])]}
+                       _risk(d, pos, param), _trades(q["txns"]), *_business(d.get("filing") or {}, 6)]}
 
 
 def _quote(q, hist) -> dict:

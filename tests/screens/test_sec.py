@@ -46,7 +46,7 @@ def test_params_list_every_traded_ticker(ctx):
 
 def test_open_position_panels_and_contribution(ctx):
     p = build(ctx, "AAA.F")
-    assert [q["id"] for q in p["panels"]] == ["quote", "mine", "price", "risk", "trades"]
+    assert [q["id"] for q in p["panels"]] == ["quote", "mine", "price", "risk", "trades", "areas", "buyers"]
     book = snapshot.load_book(FIX)
     q = snapshot.quote_tier(book, buffer_dir=ctx.buffer_dir)
     pos = next(x for x in q["positions"] if x["ticker"] == "AAA.F")
@@ -251,7 +251,7 @@ def test_params_add_the_watchlist_and_accept_any_universe_ticker(ctx, tmp_path):
 def test_a_name_you_never_traded_shows_quote_price_and_risk_only(ctx):
     p = build(ctx, "RHM.DE")
     assert p["title"] == "RHM.DE · Rheinmetall"
-    assert [(q["id"], q["n"]) for q in p["panels"]] == [("quote", 1), ("price", 2), ("risk", 3)]
+    assert [(q["id"], q["n"]) for q in p["panels"]] == [("quote", 1), ("price", 2), ("risk", 3), ("areas", 4), ("buyers", 5)]
     assert p["context"]["text"] == "NOT IN YOUR BOOK · PRICES IN THE LISTING CURRENCY"
     assert kv(p, "quote")["LAST"] == pytest.approx(fakes_yf.series("RHM.DE", "2026-06-30").iloc[-1])
     assert set(kv(p, "risk")) == {"VOL 1Y", "SHARPE", "BETA SPX", "ALPHA", "CUR DD", "MAX DD 1Y", "SORTINO", "VaR95",

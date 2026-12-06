@@ -50,6 +50,17 @@ def _no_geo_sources(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _no_sec(monkeypatch, tmp_path):
+    """SEC EDGAR (monitor.data.sec) is never asked in a test and keeps nothing in local/buffer."""
+    from monitor.data import sec
+
+    def offline(url, timeout=120):
+        raise OSError("no network in tests")
+    monkeypatch.setattr(sec, "_get", offline)
+    monkeypatch.setattr(sec, "DIR", tmp_path / "sec")
+
+
+@pytest.fixture(autouse=True)
 def _no_yahoo_profiles(monkeypatch):
     """Who-is lookups for a ticker no map knows (monitor.screens.identity) never reach Yahoo in a
     test: the profile fetch answers "unknown" unless a test scripts it."""

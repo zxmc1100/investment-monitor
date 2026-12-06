@@ -42,6 +42,11 @@ remote_host = ""
 # Example: cashflow_remote_url = "https://my-mac.tail1234.ts.net:8443"
 cashflow_remote_url = ""
 
+# SEC EDGAR (SEC <ticker>: where a US filer sells and who buys it, from its annual report). SEC asks every client
+# to name itself with a contact; sent to SEC only. Empty = SEC is never asked.
+# Example: sec_user_agent = "Jane Doe jane@example.com"
+sec_user_agent = ""
+
 # Your rates for a home country, when your statement shows another (they replace the built-in ones).
 [withholding]
 # "Taiwan" = 0.21
