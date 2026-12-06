@@ -511,7 +511,7 @@ export function cardHtml(iso, n, view, p = {}) {
 }
 
 function legendHtml(view, legend, world = false) {
-  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER)", "#8e6c3a73"], ["CONTESTED · GREY ZONE", "hatch"], ["FLAG: WHOSE BASE (CURSOR'S ABROAD · ON IT)", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
+  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER, DOTTED)", "active"], ["CONTESTED · GREY ZONE", "hatch"], ["FLAG: WHOSE BASE (CURSOR'S ABROAD · ON IT)", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
     ENERGY: [["COAL", FUEL.Coal], ["GAS", FUEL.Gas], ["OIL", FUEL.Oil], ["NUCLEAR", FUEL.Nuclear], ["HYDRO", FUEL.Hydro], ["WIND · SOLAR", FUEL.Wind]] }[view] ?? [];
   const sw = (c) => (c.startsWith("claim:") ? `class="pat claim" style="--c:${c.slice(6)}"`      // hatched in a colour
     : c.startsWith("#") || c.startsWith("rgb") ? `style="background:${c}"` : `class="pat ${c}"`);
@@ -532,6 +532,9 @@ function paint(m, p, view, iso) {
       ["in", iso, ["to-string", ["get", "claimants"]]]] : ["==", ["get", "kind"], "-"]);
     map.updateImage("claim", pattern("stripes", f ? f.accent : "#ffffff"));
   }
+  // ACTIVE ground dotted, so it never reads as held whatever its group's colour beside the country's (a picked
+  // country: its own groups only — others' are faint)
+  if (map.getLayer("active-dots")) map.setFilter("active-dots", ["all", ["==", ["get", "kind"], "presence"], ...(f ? [mine(iso)] : [])]);
   for (const [id, base] of Object.entries(LINES)) {
     if (map.getLayer(id)) map.setFilter(id, f ? ["all", base, mine(iso)] : world && id === "areas-line" ? NEVER : base);
   }
@@ -540,7 +543,7 @@ function paint(m, p, view, iso) {
   map.setFilter("bases", f ? ["any", ["==", ["get", "op"], iso], ["==", ["get", "host"], iso]] : null);
   map.setLayoutProperty("bases", "icon-allow-overlap", !!f);
   const show = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");   // density: once loaded
-  for (const id of ["areas-fill", "areas-pattern", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held"]) show(id, view === "CONTROL" || view === "WAR");
+  for (const id of ["areas-fill", "areas-pattern", "active-dots", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held"]) show(id, view === "CONTROL" || view === "WAR");
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
   show("bases", view === "WAR" || (view === "CONTROL" && !!f));     // the whole world: no flags (a few colliding said nothing)
   show("trade-lines", view === "TRADE");
@@ -635,6 +638,8 @@ async function create(p, ui) {
     m.map.addImage("claim", pattern("stripes", "#ffffff"), { pixelRatio: 2 });
     m.map.addLayer({ id: "claim-hatch", type: "fill", source: "areas", filter: ["==", ["get", "kind"], "-"],   // the cursor's claim, held by another
       paint: { "fill-pattern": "claim", "fill-opacity": 0.9 } }, "areas-edge");
+    m.map.addLayer({ id: "active-dots", type: "fill", source: "areas", filter: ["==", ["get", "kind"], "presence"],
+      paint: { "fill-pattern": "dots", "fill-opacity": 0.6 } }, "areas-edge");
     let sat = false;
     try { sat = localStorage.getItem(SAT_KEY) === "sat"; } catch { /* no storage: the dark map */ }
     satellite(m, sat);
