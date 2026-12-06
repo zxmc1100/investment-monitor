@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import sys
 
+import shapely
 from shapely.geometry import shape
 
 from monitor.data.files import write_text_atomic
@@ -27,8 +28,11 @@ def build_map() -> None:
     write_text_atomic(world.CLAIMS_JSON, json.dumps(claims, separators=(",", ":")))
     write_text_atomic(world.WORLD_JSON, json.dumps(w, separators=(",", ":")))
     write_text_atomic(world.BORDERS_JSON, json.dumps(world.land_borders(w), separators=(",", ":")))
-    islands = [shape(f["geometry"]) for f in json.loads(sources._get(NE_ISLANDS, timeout=120))["features"] if f.get("geometry")]
-    write_text_atomic(world.LAND_JSON, json.dumps(world.land_fill(w, islands), separators=(",", ":")))
+    contested = shapely.buffer(shapely.union_all([shape(a["geometry"]) for a in disputed]), 0.1)   # the Spratlys stay its zone's
+    islands = [g for f in json.loads(sources._get(NE_ISLANDS, timeout=120))["features"] if f.get("geometry")
+               for g in [shape(f["geometry"])] if not g.intersects(contested)]
+    sov = {iso: r.get("sov") or iso for iso, r in table.items()}
+    write_text_atomic(world.LAND_JSON, json.dumps(world.land_fill(w, islands, sov), separators=(",", ":")))
     write_text_atomic(world.COUNTRIES_JSON, json.dumps(table, indent=0, ensure_ascii=False))
     write_text_atomic(world.DISPUTED_JSON, json.dumps(disputed, separators=(",", ":"), ensure_ascii=False))
     print(f"{len(w['features'])} shapes, {len(table)} countries, {len(disputed)} disputed areas")

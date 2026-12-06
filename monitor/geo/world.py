@@ -24,6 +24,8 @@ LAND_JSON = config.WEB_DIR / "app" / "geo" / "land.json"      # the map's fills:
 SEA = 0.2                                  # how far a fill reaches past Natural Earth's coast (degrees)
 ISLAND_NEAR = 1.0                          # ° a small island (not in the countries' file) joins the nearest country within
 ISLAND_CLEAR = 1.25                        # … unless another is nearly as near (× the nearest's distance): left blank
+ISLAND_FAR = 3.0                           # ° a remote atoll joins its nearest country this far …
+ISLAND_FAR_CLEAR = 2.0                     # … when every other is at least twice as far (a sovereign's own territories aside)
 CLAIMS_JSON = config.WEB_DIR / "app" / "geo" / "claims.json"     # claim lines at sea (the nine-dash line)
 BORDERS_JSON = config.WEB_DIR / "app" / "geo" / "borders.json"   # the lines two countries share: what the map strokes
 COUNTRIES_JSON = Path(__file__).with_name("countries.json")
@@ -201,7 +203,7 @@ def _note(note: str, own: str) -> tuple[str | None, list[str]]:
     return holder, claimants
 
 
-def land_fill(world_geojson: dict, islands: list | None = None) -> dict:
+def land_fill(world_geojson: dict, islands: list | None = None, sov: dict | None = None) -> dict:
     """The map's fills: each country with the sea beside it up to SEA, every patch of that sea to the country of the
     nearest coast (Voronoi cells of the coast's points). The base map's water, drawn over them, then makes the exact
     coast — bays Natural Earth fills in, islands it leaves out take their country's colour. Pure. world.json stays the
@@ -228,10 +230,15 @@ def land_fill(world_geojson: dict, islands: list | None = None) -> dict:
     owner[ci[one]] = who[pi[one]]
     extra: dict[int, list] = {}                # Natural Earth's minor islands: the countries' file leaves them out
     tree = shapely.STRtree(geoms)
+    kin = lambda j: (sov or {}).get(feats[j]["properties"]["iso"]) or feats[j]["properties"]["iso"]     # Åland's is Finland
     for isl in islands or []:
-        near = sorted((shapely.distance(isl, geoms[j]), int(j)) for j in tree.query(isl, predicate="dwithin", distance=ISLAND_NEAR))
-        if near and (len(near) == 1 or near[1][0] > ISLAND_CLEAR * near[0][0] or feats[near[1][1]]["properties"]["iso"] == feats[near[0][1]]["properties"]["iso"]):
-            extra.setdefault(near[0][1], []).append(isl)
+        near = sorted((shapely.distance(isl, geoms[j]), int(j)) for j in tree.query(isl, predicate="dwithin", distance=2 * ISLAND_FAR))
+        if not near or near[0][0] > ISLAND_FAR:
+            continue
+        d, i = near[0]
+        rival = next((e for e, j in near[1:] if kin(j) != kin(i)), None)
+        if rival is None or rival > (ISLAND_CLEAR if d <= ISLAND_NEAR else ISLAND_FAR_CLEAR) * d:
+            extra.setdefault(i, []).append(isl)
     out = []
     for i, (f, g) in enumerate(zip(feats, geoms)):
         mine = cells[owner == i]

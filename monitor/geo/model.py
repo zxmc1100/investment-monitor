@@ -110,6 +110,7 @@ def areas(p: dict) -> list[dict]:
             for f in control.ucdp_presence(p.get("ucdp_events", {}), p.get("districts"), drawn)]
     if p.get("atlynx_zones"):                   # the owner's reference: where it draws a country, ours goes
         theirs, ground = atlynx_zones(p["atlynx_zones"], (sources.meta().get("atlynx_zones", {}).get("fetched") or "")[:10])
+        theirs = unstacked(theirs)
         out = redrawn(out, theirs)
         out = [b for a in out for b in [_around(a, ground, theirs) if a.get("src") in OURS else a] if b] + theirs
     out = absorb_slivers(out)
@@ -177,9 +178,38 @@ def redrawn(out: list[dict], theirs: list[dict]) -> list[dict]:
     theirs: their Kashmir in sectors, Sabah for North Borneo — within ZONE_SEA: their Juan de Nova sits a few km off
     Natural Earth's); self-ruled areas stay."""
     drawn = shapely.buffer(shapely.union_all([shape(t["geometry"]) for t in theirs if "disputes" in t["module"]]), ZONE_SEA, quad_segs=2)
-    keep = lambda g: shapely.intersection(g, drawn).area < 0.2 * g.area
-    return [a for a in out if a.get("src") != "naturalearth" or a.get("kind") == "self"
-            or keep(shapely.make_valid(shape(a["geometry"])))]
+    held = shapely.union_all([shape(t["geometry"]) for t in theirs if t.get("kind") == "held"])
+    res = []
+    for a in out:
+        g = shapely.make_valid(shape(a["geometry"]))
+        if a.get("src") != "naturalearth" or a.get("kind") == "self":
+            res.append(a)
+        elif shapely.intersection(g, drawn).area < 0.2 * g.area:
+            rest = shapely.difference(g, held)          # who holds it beats whose it is: RSF's ground in Abyei
+            if rest.area >= 0.99 * g.area:
+                res.append(a)
+            elif not shapely.buffer(rest, -SLIVER).is_empty:
+                res.append({**a, "geometry": world._geojson(rest)})
+    return res
+
+
+def unstacked(theirs: list[dict]) -> list[dict]:
+    """One state's zones drawn over each other (Eritrea's advance into Afar and its Afar borderland): a later one
+    keeps only what the earlier leave, or goes when that is a sliver."""
+    seen: dict[str, list] = {}
+    out = []
+    for t in theirs:
+        st = t.get("state") if t.get("kind") == "held" else None
+        g = shapely.make_valid(shape(t["geometry"]))
+        if st and seen.get(st):
+            rest = shapely.difference(g, shapely.union_all(seen[st]))
+            if shapely.buffer(rest, -SLIVER).is_empty:
+                continue
+            t = t if rest.area >= 0.99 * g.area else {**t, "geometry": world._geojson(rest)}
+        if st:
+            seen.setdefault(st, []).append(g)
+        out.append(t)
+    return out
 
 
 def _around(a: dict, ground: dict, theirs: list[dict]) -> dict | None:

@@ -1101,3 +1101,28 @@ def test_a_natural_earth_island_their_dispute_archive_draws_a_little_off_is_thei
            sq("Far away", box(10, 10, 10.1, 10.1), src="naturalearth")]
     theirs = [sq("Juan de Nova Island", box(42.75, -17.06, 42.78, -17.03), module="world_disputes_v3", claimants=["MDG"])]
     assert [a["name"] for a in model.redrawn(out, theirs)] == ["Far away"]
+
+
+def test_who_holds_ground_beats_whose_it_is_and_one_states_zones_do_not_stack():
+    from shapely.geometry import box, mapping, shape
+    z = lambda name, g, **k: {"name": name, "kind": "held", "geometry": mapping(g), **k}
+    theirs = [z("RSF", box(0, 0, 1, 1), module="sudan", state=None),
+              z("Advance", box(5, 0, 7, 1), module="polygons", state="ERI"),
+              z("Borderland", box(6, 0, 8, 1), module="disputes", state="ERI"),
+              z("Inside", box(5.2, 0.2, 5.8, 0.8), module="disputes", state="ERI")]
+    kept = model.unstacked(theirs)
+    assert [t["name"] for t in kept] == ["RSF", "Advance", "Borderland"]        # wholly under the advance: gone
+    assert shape(kept[2]["geometry"]).bounds == (7.0, 0.0, 8.0, 1.0)
+    out = [z("Abyei", box(0.5, 0, 1.5, 1), src="naturalearth")]
+    (abyei,) = model.redrawn(out, kept[:1])
+    assert round(shape(abyei["geometry"]).area, 6) == 0.5                        # RSF's half is RSF's
+
+
+def test_a_remote_atoll_joins_its_country_when_no_other_is_near_and_a_territory_is_no_rival():
+    from shapely.geometry import Point, box, shape
+    sq = lambda iso, x0, y0=0: {"type": "Feature", "properties": {"iso": iso},
+                                "geometry": {"type": "Polygon", "coordinates": [[[x0, y0], [x0 + 1, y0], [x0 + 1, y0 + 1], [x0, y0 + 1], [x0, y0]]]}}
+    w = {"type": "FeatureCollection", "features": [sq("AAA", 0), sq("TER", 0, 3), sq("CCC", 20)]}
+    atoll, skerry = box(3.5, 0.4, 3.55, 0.45), box(0.4, 2.0, 0.45, 2.05)        # 2.5° off A alone; between A and A's territory
+    out = {f["properties"]["iso"]: shape(f["geometry"]) for f in world.land_fill(w, [atoll, skerry], {"TER": "AAA"})["features"]}
+    assert out["AAA"].contains(Point(3.52, 0.42)) and any(g.contains(Point(0.42, 2.02)) for g in out.values())
