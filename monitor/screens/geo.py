@@ -206,7 +206,10 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
     return {"id": "map", "n": 1, "title": "WORLD · {key}", "type": "map", "span": 8, "vis": PRIV, "follows": "countries",
             "picks": picks, "pick": "CONTROL", "world": "app/geo/world.json",
             "nodes": {iso: _lean(n, "measures") for iso, n in nodes.items()},
-            "areas": [_lean({**a, "name": None} if a.get("name") == a.get("holder") else a) for a in d["areas"]], "areas_url": f"api/geo/areas?v={d.get('areas_v', '')}",
+            # lean: a name or holder the label already says, a source date only where the card shows it (ACTIVE)
+            "areas": [_lean({**a, "name": None if a.get("name") in (a.get("holder"), a.get("label")) else a.get("name"),
+                             "holder": None if a.get("holder") == a.get("label") else a.get("holder"),
+                             "rev": a.get("rev") if a.get("kind") == "presence" else None}) for a in d["areas"]], "areas_url": f"api/geo/areas?v={d.get('areas_v', '')}",
             "trade_url": f"api/geo/trade?v={d.get('trade_v', '')}",
             "defence_url": f"api/geo/defence?v={d.get('defence_v', '')}",
             "defence_since": (d.get("defence_period") or [None])[0],

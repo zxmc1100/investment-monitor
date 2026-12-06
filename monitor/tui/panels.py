@@ -742,7 +742,8 @@ def map_lines(p: dict, w: int, ui) -> list:
     out = [line(seg(f" {view}", AMBER, bold=True), seg("  · the browser draws this map; here, what paints it", DIM))]
     if view == "CONTROL":
         for a in p.get("areas") or []:
-            who = (a.get("holder") or "contested" if a.get("kind") == "contested" else f"{'active:' if a.get('kind') == 'presence' else 'held by'} {a.get('holder') or 'self-rule'}"
+            holder = a.get("holder") or (a.get("label") if a.get("kind") != "self" else None)   # the payload drops it when the label says it
+            who = (holder or "contested" if a.get("kind") == "contested" else f"{'active:' if a.get('kind') == 'presence' else 'held by'} {holder or 'self-rule'}"
                    + (f", backed by {a['backer']}" if a.get("backer") else ""))
             src = " · ".join(str(x) for x in (a.get("src"), a.get("rev"), a.get("towns") and f"{a['towns']} towns") if x)
             out.append(line(seg(" " + clip(f"{', '.join(a.get('claimants') or []) or '—':<4} {who}", w - 30), TEXT),
