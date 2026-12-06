@@ -51,7 +51,7 @@ export function timeTicks(ticks, incr) {
 }
 
 const NUMERIC = new Set(["eur", "eur+", "pct", "pct+", "pct+r", "num", "num+", "int", "bp+", "pp+", "mult", "qty", "px"]);
-const BADGE = { PASS: "up", BUY: "up", ADD: "up", FAIL: "dn", SELL: "dn", WARN: "am", WAIT: "am", TRIM: "am", "N/A": "dim", HOLD: "dim" };
+const BADGE = { PASS: "up", BUY: "up", DIP: "up", ADD: "up", FAIL: "dn", SELL: "dn", WARN: "am", WAIT: "am", TRIM: "am", "N/A": "dim", HOLD: "dim" };
 const span = (v, lo, hi) => ({ text: v.toLocaleString("en-US", { minimumFractionDigits: lo, maximumFractionDigits: hi }), cls: "" });
 const MARKS = { H: "●", W: "★", HW: "●★" };
 
