@@ -887,3 +887,10 @@ def test_an_atlynx_code_that_is_also_a_far_countrys_never_makes_it_the_holder():
 def test_atlynx_names_stay_whole_on_the_map():
     assert model.label("Rapid Support Forces (Sudan)", "atlynx") == "Rapid Support Forces (Sudan)"
     assert model.label("Clan del Golfo (EGC) / ELN (shared)", "atlynx") == "Clan del Golfo (EGC) / ELN"
+
+
+def test_atlynx_zone_archives_are_read_from_its_own_config_so_a_renamed_file_is_found():
+    js = ('mexicoWars:{polygon:(0,a.customBordersUrl)("mexico_dec2026"),iso3:"MEX"},sahel:{polygon:(0,a.customBordersUrl)'
+          '("sahel_polygons_dec2026"),border:(0,a.customBordersUrl)("sahel_borders_dec2026")},ru:{polygon:(0,a.customBordersUrl)'
+          '("russian_polygons_dec2026")},again:{polygon:(0,a.customBordersUrl)("mexico_dec2026")}')
+    assert parse.atlynx_zone_names(js) == ["mexico_dec2026", "sahel_polygons_dec2026"]

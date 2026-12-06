@@ -245,7 +245,7 @@ ATLYNX = "https://atlynxmaps.com"
 
 
 ATLYNX_TILES = "https://tiles.atlynxmaps.com/Custom%20Borders/"
-ATLYNX_ZONES = ("sahel_polygons_oct2026", "mexico_nov2026", "congo_polygons_sep2026", "sudan_polygons_nov2026",
+ATLYNX_ZONES = ("sahel_polygons_oct2026",                 # when its config names none (as of 2026-12-06) "mexico_nov2026", "congo_polygons_sep2026", "sudan_polygons_nov2026",
                 "ethiopia_eritrea_polygons_oct2026_v3", "ME_polygons11NOV2026b", "yemen_nov2026b", "myanmar_polygons",
                 "somalia_polygons", "libya_polygons_oct2026", "CAR_polygons", "haiti_polygons_oct2026",
                 "colombia_groups_oct2026", "mozambique_ism_oct2026", "ambazonia_nov2026", "npa_nov2026", "papua_nov2026")
@@ -257,9 +257,11 @@ ZONE_KEYS = ("WP_Name", "MapTint_3", "GENC_3", "Map_Label", "name", "groups", "s
 def _atlynx_zones() -> bytes:
     """The Atlynx de facto map's own zones (the owner's reference; their drawing, kept local): each Custom Borders
     archive read at ZONE_Z, a feature's pieces across tiles unioned — who holds it and its codes, no descriptions."""
-    from monitor.geo import pmtiles, world
-    out = {}
-    for name in ATLYNX_ZONES:
+    from monitor.geo import parse, pmtiles, world
+    out, names = {}, []
+    for js in _atlynx_scripts("customBordersUrl"):
+        names += parse.atlynx_zone_names(js)
+    for name in dict.fromkeys(names or ATLYNX_ZONES):
         b = _get(ATLYNX_TILES + name + ".pmtiles")
         groups: dict[tuple, list] = {}
         for z, x, y, t in pmtiles.tiles(b, min(pmtiles.header(b)["maxzoom"], ZONE_Z)):
@@ -274,16 +276,23 @@ def _atlynx_zones() -> bytes:
     return json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode()
 
 
+def _atlynx_scripts(marker: str):
+    """The Atlynx /defacto page's scripts that carry `marker`, paced."""
+    page = _get(f"{ATLYNX}/defacto").decode("utf-8", "replace")
+    for src in dict.fromkeys(re.findall(r'src="(/_next/static/chunks/[^"]+\.js)"', page)):
+        js = _get(ATLYNX + src).decode("utf-8", "replace")
+        if marker in js:
+            yield js
+        time.sleep(0.2)
+
+
 def _atlynx_bases() -> bytes:
     """The foreign bases on the Atlynx de facto map (the owner's reference): the page's scripts, until the one that
     carries the list → facts only (`parse.atlynx_js`; their descriptions are never kept)."""
     from monitor.geo import parse
-    page, out = _get(f"{ATLYNX}/defacto").decode("utf-8", "replace"), {}
-    for src in dict.fromkeys(re.findall(r'src="(/_next/static/chunks/[^"]+\.js)"', page)):
-        js = _get(ATLYNX + src).decode("utf-8", "replace")
-        if "participatingNations" in js:                # the list is split over several scripts: every one of them
-            out.update({(r["name"], r["op"]): r for r in parse.atlynx_js(js)})
-        time.sleep(0.2)
+    out = {}
+    for js in _atlynx_scripts("participatingNations"):   # the list is split over several scripts: every one of them
+        out.update({(r["name"], r["op"]): r for r in parse.atlynx_js(js)})
     if not out:
         raise OSError("the Atlynx page names no script with its bases list")
     return json.dumps(list(out.values()), ensure_ascii=False).encode()

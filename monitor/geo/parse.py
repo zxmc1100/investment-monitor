@@ -539,6 +539,16 @@ def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", t.replace("||", " · ").replace("|", " ")).strip(" ·")
 
 
+ZONES_SKIP = ("russian_",)               # Ukraine: DeepStateMap's daily line
+
+
+def atlynx_zone_names(js: str) -> list[str]:
+    """The zone archives the Atlynx map's own config names (`polygon: customBordersUrl("mexico_nov2026")`), as dated
+    as its last update — so a renamed file is found; its border-line archives left out."""
+    names = re.findall(r'polygon:\([\w,.]*customBordersUrl\)\("([\w.-]+)"\)', js)
+    return [n for n in dict.fromkeys(names) if not n.startswith(ZONES_SKIP)]
+
+
 def atlynx_js(js: str) -> list[dict]:
     """The bases list in the Atlynx de facto map's script → facts only: name, who runs it (`op`), its partners, the
     host it names, where it is, opened, troops, function, status, former. Their written descriptions are left out."""
