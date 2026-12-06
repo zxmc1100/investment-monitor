@@ -500,6 +500,60 @@ def gpr_daily(raw: bytes, days: int = 730) -> dict:
             "ma30": [None if pd.isna(v) else round(float(v), 2) for v in df["GPRD_MA30"]]}
 
 
+# ── Wikipedia: overseas military bases ──────────────────────────────────────
+
+_REF = re.compile(r"<ref[^>]*/>|<ref[^>]*>.*?</ref>", re.S)
+_LINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]")
+_HOST = re.compile(r"\{\{\s*(?:[Ff]lag\w*\s*\|\s*([^}|]+?)\s*(?:\|[^}]*)?|([A-Z]{3}))\s*\}\}")
+
+
+def wiki_links(text: str) -> list[str]:
+    """The articles a wikitext links (no files or categories, no anchors), references left out."""
+    return [m.group(1).strip() for m in _LINK.finditer(_REF.sub("", text))
+            if not re.match(r"(?i)(file|image|category|wikt?|wiktionary):", m.group(1).strip())]
+
+
+def _plain(text: str) -> str:
+    t = _LINK.sub(lambda m: m.group(2) or m.group(1), text)
+    t = re.sub(r"\{\{[^{}]*\}\}", "", t)
+    t = re.sub(r"'{2,}|<[^>]+>", "", t)
+    return re.sub(r"\s+", " ", t.replace("||", " · ").replace("|", " ")).strip(" ·")
+
+
+def bases(raw: bytes) -> dict:
+    """Wikipedia's list of countries with overseas military bases → {asof, rev, bases: [{op, host, name, lon, lat,
+    note}]}: per operator (its section) and host (the row's flag), every place the row links that has coordinates of
+    its own (the base's article, else its town's); the caller keeps those inside the host. Pure."""
+    from monitor.geo import world
+    j = json.loads(raw)
+    text, coords = _REF.sub("", j.get("text") or ""), j.get("coords") or {}
+    out, op = [], None
+    for part in re.split(r"^(==[^=].*?==)\s*$", text, flags=re.M):
+        if re.match(r"^==[^=].*==$", part):
+            op = world.iso3(part.strip("= "))
+            continue
+        if op is None:
+            continue
+        for row in re.split(r"\n\|-", part):
+            host = next((h for m in _HOST.finditer(row) if (h := world.iso3(m.group(1) or m.group(2)))), None)
+            if host is None or host == op:
+                continue
+            cells = [_plain(c) for c in re.split(r"\n[|!]|\|\|", row)]
+            cells = [c for c in cells if c and not re.fullmatch(r"\W*", c)]
+            last = cells[-1] if cells else ""     # the details, else a head count ("Est. 1,500")
+            staff = last if len(last) <= 40 and re.search(r"\d", last) else None
+            for cell in re.split(r"\n[|!]|\|\|", row):
+                plain = _plain(cell)
+                note = (plain if staff or plain == last else last)[:160]
+                for m in _LINK.finditer(cell):
+                    t = m.group(1).strip()
+                    c = coords.get(t) or coords.get(t[:1].upper() + t[1:])
+                    if c:
+                        out.append({"op": op, "host": host, "name": (m.group(2) or t).strip(), "lon": c[0], "lat": c[1],
+                                    "note": note, "staff": staff})
+    return {"asof": (j.get("ts") or "")[:10] or None, "rev": j.get("rev"), "bases": out}
+
+
 # ── IMF PortWatch ────────────────────────────────────────────────────────────
 
 def chokepoints(points_raw: bytes, transits_raw: bytes | None) -> dict:

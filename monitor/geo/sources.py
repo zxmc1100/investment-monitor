@@ -278,6 +278,43 @@ def _districts() -> bytes:
     return json.dumps(out).encode()
 
 
+BASES_PAGE = "List of countries with overseas military bases"
+
+
+def _bases() -> bytes:
+    """Wikipedia's list of countries with overseas military bases (wikitext, revision, its date) and the coordinates
+    of every article it links — 50 titles an ask, paced; a title's redirect and spelling map back to it."""
+    from monitor.geo import parse
+    wiki = "https://en.wikipedia.org/w/api.php?"
+    page = json.loads(_get(wiki + urlencode({"action": "parse", "page": BASES_PAGE, "prop": "wikitext|revid",
+                                              "format": "json", "formatversion": "2"})))["parse"]
+    rev = json.loads(_get(wiki + urlencode({"action": "query", "prop": "revisions", "rvprop": "timestamp", "format": "json",
+                                             "formatversion": "2", "titles": BASES_PAGE})))["query"]["pages"][0]
+    titles = sorted(set(parse.wiki_links(page["wikitext"])))
+    coords = {}
+    for i in range(0, len(titles), 50):
+        time.sleep(1)
+        j = json.loads(_get(wiki + urlencode({"action": "query", "prop": "coordinates", "redirects": "1", "colimit": "max",
+                                               "format": "json", "formatversion": "2", "titles": "|".join(titles[i:i + 50])})))["query"]
+        back: dict[str, set] = {}
+        for r in j.get("normalized", []) + j.get("redirects", []):
+            back.setdefault(r["to"], set()).add(r["from"])
+        for pg in j.get("pages", []):
+            c = (pg.get("coordinates") or [None])[0]
+            if not c:
+                continue
+            names, todo = {pg["title"]}, [pg["title"]]
+            while todo:                         # a redirect of a normalized spelling: every name it was asked by
+                for f in back.get(todo.pop(), ()):
+                    if f not in names:
+                        names.add(f)
+                        todo.append(f)
+            for n in names:
+                coords[n] = [round(c["lon"], 3), round(c["lat"], 3)]
+    return json.dumps({"rev": page.get("revid"), "ts": (rev.get("revisions") or [{}])[0].get("timestamp"),
+                       "text": page["wikitext"], "coords": coords}).encode()
+
+
 @dataclass(frozen=True)
 class Source:
     id: str
@@ -322,6 +359,9 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("districts", "geoBoundaries districts", "official district borders the conflict zones follow (the finest "
            "level each country has)", "https://www.geoboundaries.org", "per country as geoBoundaries states it "
            "(CC BY 3.0 IGO, CC BY 4.0, ODbL …)", 24 * 90, "json", _districts),
+    Source("bases", "Wikipedia: overseas military bases", "which country keeps forces or bases in which (the list's "
+           "rows), placed at each base's (else its town's) own coordinates", "https://en.wikipedia.org/wiki/"
+           "List_of_countries_with_overseas_military_bases", "CC BY-SA 4.0 (Wikipedia contributors)", 24 * 7, "json", _bases),
     Source("minerals", "World Mining Data", "production of 65 minerals and fuels by country, latest year",
            "https://www.world-mining-data.info", "free with citation (Reichl & Schatz, World Mining Data, Austrian "
            "Federal Ministry of Finance)", 24 * 30, "xlsx",

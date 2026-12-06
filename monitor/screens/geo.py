@@ -154,6 +154,8 @@ def _nodes(d: dict, q: dict) -> dict:
                     "gpr": _r((n.get("gpr") or {}).get("pct")), "deaths": w.get("deaths"),
                     "d90": w.get("deaths_90d"), "war": n.get("war_level"), "regimes": n.get("sanctions", []),
                     "us": [list(x) for x in n.get("us", [])],
+                    # whose bases it hosts {operator: sites}, how many sites it keeps abroad (Wikipedia's list)
+                    "bi": n.get("bases_in"), "bo": n.get("bases_out"),
                     # its three largest markets / suppliers (% of its goods trade), the year it reported
                     "tx": [[q, round(s, 1)] for q, s in (n.get("trade") or {}).get("x", [])],
                     "tm": [[q, round(s, 1)] for q, s in (n.get("trade") or {}).get("m", [])],
@@ -192,6 +194,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "defence_url": f"api/geo/defence?v={d.get('defence_v', '')}",
             "defence_since": (d.get("defence_period") or [None])[0],
             "cells_url": f"api/geo/cells?v={d.get('cells_v', '')}", "chokepoints": chokes,
+            "bases_url": f"api/geo/bases?v={d.get('bases_v', '')}", "bases_asof": d.get("bases_asof"),
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
             "mineral_names": list(d.get("minerals", {}).get("minerals", {})), "mineral_year": d.get("minerals", {}).get("year"),
             "blocs": {b: [name, kind, len(m)] for b, (name, kind, m, _, _) in blocs.BLOCS.items()},

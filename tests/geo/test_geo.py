@@ -583,3 +583,31 @@ def test_us_retaliation_rows_states_from_the_pages_own_words():
 def test_a_country_is_named_as_itself_not_as_a_territory_it_holds():
     assert world.countries()["FRA"]["name"] == "France" and world.countries()["AUS"]["name"] == "Australia"
     assert all(world.ALIASES[i][0] == world.countries()[i]["name"] for i in world.ALIASES if i in world.countries())
+
+
+def test_a_base_is_placed_at_the_spots_its_row_links_inside_its_host():
+    text = """==Russia==
+{| class="wikitable"
+! Country
+! Details
+! No.
+|-
+! {{Flag|Armenia}}
+| [[Russian 102nd Military Base]] in [[Gyumri]], run from [[Moscow]].<ref>see [[Paris]]</ref>
+| Est. 3,214
+|}
+==Turkey==
+{| class="wikitable"
+|-
+| {{BIH}} ||[[Fatih Sultan Mehmet Barracks]]|| 242 troops under EUFOR.
+|}"""
+    coords = {"Russian 102nd Military Base": [43.83, 40.79], "Gyumri": [43.84, 40.79], "Moscow": [37.6, 55.75],
+              "Paris": [2.3, 48.8], "Fatih Sultan Mehmet Barracks": [18.4, 43.85]}
+    d = parse.bases(json.dumps({"text": text, "coords": coords, "ts": "2026-12-03T00:59:24Z"}).encode())
+    got = {(b["op"], b["host"], b["name"], b["staff"]) for b in d["bases"]}
+    assert ("RUS", "ARM", "Russian 102nd Military Base", "Est. 3,214") in got and d["asof"] == "2026-12-03"
+    assert ("TUR", "BIH", "Fatih Sultan Mehmet Barracks", "242 troops under EUFOR.") in got
+    assert "Paris" not in {b["name"] for b in d["bases"]}                    # a reference's link is no place
+    placed = model.bases({"bases": d})                                       # Moscow: not in Armenia; Gyumri: the
+    assert {b["name"] for b in placed} == {"Russian 102nd Military Base", "Fatih Sultan Mehmet Barracks"}   # base's spot
+    assert {b["o2"] for b in placed} == {"RU", "TR"}

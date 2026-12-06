@@ -14,7 +14,7 @@ import zlib
 from datetime import datetime, timezone
 
 import shapely
-from shapely.geometry import shape
+from shapely.geometry import Point, shape
 
 from monitor.data.files import write_text_atomic
 from monitor.geo import blocs, control, parse, sources, world
@@ -39,15 +39,18 @@ STEPS = {
     "wto_ad": lambda raw: parse.wto_measures(raw),
     "wto_cv": lambda raw: parse.wto_measures(raw),
     "us_retaliation": lambda raw: parse.us_retaliation(raw),
+    "bases": lambda raw: parse.bases(raw),
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
 TRADE_FILE = "trade_map.json"          # every reporter's partner shares (1 dp): the map's TRADE view fetches it
 CELLS_FILE = "cells.json"              # UCDP's events in 1° cells (the WAR view's circles)
 # what /api/geo/<name> serves, and what it answers before the first gather
 SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), "cells": (CELLS_FILE, {"cells": [], "names": []}),
-          "trade": (TRADE_FILE, {}), "defence": ("defence_map.json", {"by": {}, "eu": []})}
+          "trade": (TRADE_FILE, {}), "defence": ("defence_map.json", {"by": {}, "eu": []}),
+          "bases": ("bases_map.json", {"bases": []})}
 FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
-LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "color", "lp", "hmc", "state", "fc")
+LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "lp", "hmc", "state", "fc")
+CARD = ("name", "label", "kind", "holder", "claimants", "backer", "src", "rev", "towns", "state")   # the payload's: card + TUI
 
 
 def _parsed(raw: dict[str, bytes | None]) -> tuple[dict, dict]:
@@ -207,6 +210,26 @@ def write_defence(p: dict) -> str:
     """The pairs for the map's TRADE WAR view → local/geo/defence_map.json; its version for the map's URL."""
     text = json.dumps({"by": defence(p), "eu": list(blocs.BLOCS["EU"][2])}, separators=(",", ":"))
     return _write(SERVED["defence"][0], text)
+
+
+def bases(p: dict) -> list[dict]:
+    """Foreign bases where the list places them: a place inside (or within ~10 km of) its host, one marker per
+    operator a ~5 km spot (a base and its town are one)."""
+    shapes, out, seen = control._shapes(), [], set()
+    for b in p.get("bases", {}).get("bases", []):
+        h = shapes.get(b["host"])
+        if h is None or shapely.distance(h, Point(b["lon"], b["lat"])) > 0.1:
+            continue
+        spot = (b["op"], round(b["lon"] / 0.05), round(b["lat"] / 0.05))
+        if spot not in seen:
+            seen.add(spot)
+            out.append({**b, "o2": world.countries().get(b["op"], {}).get("iso2")})   # its flag
+    return out
+
+
+def write_bases(found: list[dict]) -> str:
+    """The bases for the map → local/geo/bases_map.json; its version for the map's URL."""
+    return _write(SERVED["bases"][0], json.dumps({"bases": found}, separators=(",", ":"), ensure_ascii=False))
 
 
 def network(p: dict) -> dict[str, dict]:
@@ -383,17 +406,22 @@ def gather(*, force: bool = False) -> dict:
     """The GEO screen's daily part (picklable)."""
     raw = sources.fetch_all(force=force)
     p, errors = _parsed(raw)
-    found = areas(p)
+    found, based = areas(p), bases(p)
     nodes, checked = network(p), audit(p, errors)
+    for b in based:                             # per country: whose bases it hosts, how many it keeps abroad
+        hosts = nodes.get(b["host"], {}).setdefault("bases_in", {})
+        hosts[b["op"]] = hosts.get(b["op"], 0) + 1
+        if b["op"] in nodes:
+            nodes[b["op"]]["bases_out"] = nodes[b["op"]].get("bases_out", 0) + 1
     write_text_atomic(sources.GEO_DIR / FACTS_FILE, json.dumps(
         country_facts(nodes, found, {a["id"]: a["asof"] for a in checked}, p.get("ucdp_acd", {}).get("conflicts", []),
                       {c["id"]: c["countries"] for c in p.get("ucdp_events", {}).get("conflicts", [])}),
         ensure_ascii=False))
     return {"asof": datetime.now(timezone.utc).isoformat(timespec="seconds"), "nodes": nodes, "edges": edges(p),
-            "areas": [{k: a.get(k) for k in LIGHT} for a in found], "areas_v": write_areas(found), "acd": p.get("ucdp_acd", {}), "events": p.get("ucdp_events", {}),
+            "areas": [{k: a.get(k) for k in CARD} for a in found], "areas_v": write_areas(found), "acd": p.get("ucdp_acd", {}), "events": p.get("ucdp_events", {}),
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
             "minerals": p.get("minerals", {}), "trade_v": write_trade(p), "cells_v": write_cells(p),
-            "defence_v": write_defence(p), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),
+            "defence_v": write_defence(p), "bases_v": write_bases(based), "bases_asof": p.get("bases", {}).get("asof"), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),
             "supply": p.get("supply", {}), "tpu": p.get("tpu", {}),
             "audit": checked}

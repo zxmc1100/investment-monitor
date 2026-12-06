@@ -100,6 +100,21 @@ function pattern(kind) {
   return g.getImageData(0, 0, s, s);
 }
 
+// a base's marker: its operator's flag (the system's emoji, cut round) in a ring; letters where a system has no flags
+function flag(cc) {
+  const s = 48, c = document.createElement("canvas");
+  c.width = c.height = s;
+  const g = c.getContext("2d"), ring = () => { g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 3, 0, 2 * Math.PI); };
+  g.fillStyle = "#0b0d10"; ring(); g.fill();
+  g.save(); ring(); g.clip();
+  g.font = `${s}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(String.fromCodePoint(...[...cc.toUpperCase()].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65)), s / 2, s / 2 + 3);
+  g.restore();
+  g.strokeStyle = "#e8eaed"; g.lineWidth = 3; ring(); g.stroke();
+  return g.getImageData(0, 0, s, s);
+}
+
 const pts = (rows, props) => ({ type: "FeatureCollection", features: rows.map((r, i) => ({ type: "Feature", id: i, properties: props(r), geometry: { type: "Point", coordinates: [r[0] ?? r.lon, r[1] ?? r.lat] } })) });
 
 function sourcesOf(p) {
@@ -115,7 +130,7 @@ function style(world, src) {
   const geo = (data) => ({ type: "geojson", data });
   return {
     version: 8, glyphs: GLYPHS,
-    sources: { osm: { type: "vector", url: OSM, attribution: "© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap" }, world: geo(world), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
+    sources: { osm: { type: "vector", url: OSM, attribution: "© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap" }, world: geo(world), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
     layers: [
       { id: "bg", type: "background", paint: { "background-color": "#06080b" } },
       { id: "land", type: "fill", source: "world", paint: { "fill-color": controlColour(), "fill-opacity": 0.92, "fill-color-transition": { duration: 400 } } },
@@ -171,6 +186,8 @@ function style(world, src) {
         layout: { "text-field": ["coalesce", ["get", "label"], ["get", "name"]], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 2.5, 9, 7, 12],
           "text-transform": "uppercase", "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 4 },
         paint: { "text-color": "#ffe3d9", "text-halo-color": "#06080b", "text-halo-width": 1.3 } },
+      { id: "bases", type: "symbol", source: "bases", layout: { visibility: "none", "icon-image": ["concat", "flag-", ["get", "o2"]],
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 0.8], "icon-allow-overlap": true, "icon-ignore-placement": true } },
       { id: "labels", type: "symbol", source: "labels",
         // Natural Earth's label rank: the big countries named first, a micro-state only when near (no GUERNSEY at world zoom)
         filter: ["<=", ["get", "rk"], ["step", ["zoom"], 3, 2.5, 4, 3.5, 5, 4.5, 6, 5.5, 10]], layout: { "symbol-sort-key": ["get", "rk"], "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 1, 9, 5, 13], "text-max-width": 7,
@@ -180,7 +197,7 @@ function style(world, src) {
   };
 }
 
-const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS · DEEPSTATEMAP · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
+const VIEW_SRC = { CONTROL: "WIKIPEDIA MAPS + BASES LIST · DEEPSTATEMAP · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
   WAR: "UCDP", TENSION: "CALDARA-IACOVIELLO GPR", SANCTIONS: "EU SANCTIONS MAP · US OFAC", TARIFFS: "USITC HTS CHAPTER 99",
   "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "UN COMTRADE", MINERALS: "WORLD MINING DATA", EXPOSURE: "YOUR BOOK · BROKER UNIVERSE" };
 const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED" };
@@ -202,13 +219,16 @@ export function cardHtml(iso, n, view, p = {}) {
   let body;
   switch (view) {
     case "CONTROL": {
-      const on = (p.areas ?? []).filter((a) => a.claimants?.includes(iso) && a.holder !== iso);
-      const its = (p.areas ?? []).filter((a) => a.holder === iso);
+      const on = (p.areas ?? []).filter((a) => a.claimants?.includes(iso) && (a.state ?? a.holder) !== iso);
+      const its = (p.areas ?? []).filter((a) => (a.state ?? a.holder) === iso);
+      const hosted = Object.entries(n.bi ?? {}).sort((a, b) => b[1] - a[1]);
       const zones = grouped(on, (a) => [a.label ?? a.name ?? name(a.holder),
         a.towns ? `${a.towns} TOWNS` : a.kind === "held" && /^[A-Z]{3}$/.test(a.holder ?? "") ? `BY ${a.holder}` : KIND[a.kind]]);
       body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war)
         + (zones.length ? head("GROUND HELD AGAINST ITS CLAIM") + list(zones, (r) => r) : row("GROUND HELD AGAINST ITS CLAIM", "NONE"))
-        + (its.length ? head("IT HOLDS, OTHERS CLAIM") + list(grouped(its, (a) => [a.label ?? a.name ?? "?", `CLAIMED BY ${(a.claimants ?? []).join(" ")}`]), (r) => r) : "");
+        + (its.length ? head("IT HOLDS, OTHERS CLAIM") + list(grouped(its, (a) => [a.label ?? a.name ?? "?", `CLAIMED BY ${(a.claimants ?? []).join(" ")}`]), (r) => r) : "")
+        + (hosted.length ? head("FOREIGN BASES HERE") + list(hosted, ([op, c]) => row(name(op), `${c} ${c > 1 ? "SITES" : "SITE"}`)) : "")
+        + (n.bo ? row("ITS BASES ABROAD", `${n.bo} SITES`) : "");
       break;
     }
     case "BLOCS":
@@ -262,7 +282,7 @@ export function cardHtml(iso, n, view, p = {}) {
 }
 
 function legendHtml(view, legend) {
-  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["CONTESTED", "hatch"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"]] }[view] ?? [];
+  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["CONTESTED", "hatch"], ["FLAG: WHOSE BASE", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"]] }[view] ?? [];
   return [...legend, ...extra].map(([k, c]) => `<span><i class="${c.startsWith("#") || c.startsWith("rgb") ? "" : `pat ${c}`}" style="${c.startsWith("#") || c.startsWith("rgb") ? `background:${c}` : ""}"></i>${esc(k)}</span>`).join("");
 }
 
@@ -273,6 +293,7 @@ function paint(m, p, view, iso) {
   const show = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
   for (const id of ["areas-fill", "areas-pattern", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held"]) show(id, view === "CONTROL" || view === "WAR");
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
+  show("bases", view === "CONTROL" || view === "WAR");
   for (const id of ["chokes", "chokes-label"]) show(id, view === "SHIPPING");
   m.legend.innerHTML = legendHtml(view, legend);
 }
@@ -349,6 +370,20 @@ async function create(p, ui) {
     m.tip.hidden = false;
   });
   m.map.on("mouseleave", "areas-fill", () => { m.tip.hidden = true; });
+  m.map.on("styleimagemissing", (e) => {       // a base's flag, drawn the first time it is asked for
+    if (e.id.startsWith("flag-") && e.id.length === 7 && !m.map.hasImage(e.id)) m.map.addImage(e.id, flag(e.id.slice(5)), { pixelRatio: 2 });
+  });
+  m.map.on("mousemove", "bases", (e) => {        // whose base, in which country, what the list says
+    const b = e.features?.[0]?.properties;
+    if (!b) return;
+    const nm = (q) => m.p.nodes?.[q]?.name ?? q;
+    m.tip.innerHTML = `<b>${esc(b.name)}</b><span>${esc([`${nm(b.op)} IN ${nm(b.host)}`.toUpperCase(), b.staff].filter(Boolean).join(" · "))}</span>`
+      + `<small>${esc(b.note ?? "")}</small><small>WIKIPEDIA · OVERSEAS MILITARY BASES${m.p.bases_asof ? ` · ${m.p.bases_asof}` : ""}</small>`;
+    m.tip.style.left = `${e.point.x + 14}px`;
+    m.tip.style.top = `${e.point.y + 14}px`;
+    m.tip.hidden = false;
+  });
+  m.map.on("mouseleave", "bases", () => { m.tip.hidden = true; });
   m.map.on("mousemove", "chokes", (e) => {      // a chokepoint: its traffic and what passes
     const c = e.features?.[0]?.properties;
     if (!c) return;
@@ -395,6 +430,7 @@ async function apply(m, p, ui) {
     m.map.getSource("area-labels")?.setData({ type: "FeatureCollection", features: fc.features.filter((f) => f.properties.lp)
       .map((f) => ({ type: "Feature", properties: f.properties, geometry: { type: "Point", coordinates: f.properties.lp } })) });
   });
+  if (view === "CONTROL" || view === "WAR") loadOnce(m, "bases", p.bases_url, (b) => m.map.getSource("bases")?.setData(pts(b.bases ?? [], (r) => r)));
   loadOnce(m, "cells", p.cells_url, (c) => m.map.getSource("cells")?.setData(pts(c.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: c.names?.[r[4]] ?? "" }))));
   if (view === "TRADE") loadOnce(m, "trade", p.trade_url, (t) => { m.trade = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
   if (view === "TRADE WAR") loadOnce(m, "defence", p.defence_url, (t) => { m.defence = t; if (m.pick === "TRADE WAR") paint(m, m.p, "TRADE WAR", m.sel); });
