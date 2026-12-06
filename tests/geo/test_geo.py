@@ -1068,3 +1068,25 @@ def test_sea_borders_keep_borders_and_limits_not_baselines():
                                    line("Unsettled (maritime)", "China", "Japan"), line("Archipelagic baseline")]}).encode()
     assert [(x["k"], x["a"], x["b"]) for x in parse.eez(raw)] == [("s", "Japan", "South Korea"), ("o", "Japan", None),
                                                                   ("d", "China", "Japan")]
+
+
+def test_a_small_island_joins_the_nearest_country_unless_another_is_nearly_as_near():
+    from shapely.geometry import Point, box, shape
+    sq = lambda iso, x0: {"type": "Feature", "properties": {"iso": iso},
+                          "geometry": {"type": "Polygon", "coordinates": [[[x0, 0], [x0 + 1, 0], [x0 + 1, 1], [x0, 1], [x0, 0]]]}}
+    w = {"type": "FeatureCollection", "features": [sq("AAA", 0), sq("BBB", 3)]}
+    near_a, between = box(1.5, 0.4, 1.55, 0.45), box(1.98, 0.4, 2.02, 0.45)       # 0.5° off A / halfway: blank
+    out = {f["properties"]["iso"]: shape(f["geometry"]) for f in world.land_fill(w, [near_a, between])["features"]}
+    assert out["AAA"].contains(Point(1.52, 0.42))
+    assert not any(g.contains(Point(2.0, 0.42)) for g in out.values())
+
+
+def test_borders_are_the_lines_two_countries_share_not_coasts_nor_the_antimeridian_cut():
+    from shapely.geometry import shape
+    poly = lambda iso, *rings: {"type": "Feature", "properties": {"iso": iso}, "geometry": {"type": "MultiPolygon", "coordinates": [[r] for r in rings]}}
+    w = {"type": "FeatureCollection", "features": [
+        poly("RUS", [[170, 60], [180, 60], [180, 70], [170, 70], [170, 60]], [[-180, 60], [-175, 60], [-175, 70], [-180, 70], [-180, 60]]),
+        poly("USA", [[-175, 60], [-170, 60], [-170, 70], [-175, 70], [-175, 60]])]}
+    b = world.land_borders(w)["features"]
+    assert [(f["properties"]["a"], f["properties"]["b"]) for f in b] == [("RUS", "USA")]
+    assert shape(b[0]["geometry"]).bounds == (-175.0, 60.0, -175.0, 70.0)       # the shared edge only, no 180° seam

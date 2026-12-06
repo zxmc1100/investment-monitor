@@ -277,7 +277,7 @@ function style(world, src) {
   return {
     version: 8, glyphs: GLYPHS,
     sources: { osm: { type: "vector", url: OSM },
-      sat: { type: "raster", tiles: [SAT], tileSize: 256, maxzoom: 14 }, world: geo(world), claims: geo("app/geo/claims.json"), pipes: geo({ type: "FeatureCollection", features: [] }), eez: geo({ type: "FeatureCollection", features: [] }),
+      sat: { type: "raster", tiles: [SAT], tileSize: 256, maxzoom: 14 }, world: geo(world), claims: geo("app/geo/claims.json"), borders: geo("app/geo/borders.json"), pipes: geo({ type: "FeatureCollection", features: [] }), eez: geo({ type: "FeatureCollection", features: [] }),
       energypts: geo({ type: "FeatureCollection", features: [] }), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), "trade-lines": geo({ type: "FeatureCollection", features: [] }), plants: geo({ type: "FeatureCollection", features: [] }), ports: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
     layers: [
       { id: "bg", type: "background", paint: { "background-color": "#06080b" } },
@@ -290,7 +290,7 @@ function style(world, src) {
         "fill-color": ZONE_FILL, "fill-opacity": zoneOpacity(false) } },
       { id: "areas-edge", type: "line", source: "areas", filter: LINES["areas-edge"],
         paint: { "line-color": BORDER, "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.3, 6, 0.7] } },
-      { id: "borders", type: "line", source: "world", paint: { "line-color": BORDER, "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 1] } },
+      { id: "borders", type: "line", source: "borders", paint: { "line-color": BORDER, "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 1] } },
       { id: "areas-line", type: "line", source: "areas", filter: LINES["areas-line"],
         paint: { "line-color": "#e8eaed", "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.6, 6, 1.1], "line-dasharray": [3, 2],
           "line-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0.3, 5, 0.75] } },

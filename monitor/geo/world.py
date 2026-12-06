@@ -22,7 +22,10 @@ from monitor import config
 WORLD_JSON = config.WEB_DIR / "app" / "geo" / "world.json"
 LAND_JSON = config.WEB_DIR / "app" / "geo" / "land.json"      # the map's fills: world.json reaching into the sea
 SEA = 0.2                                  # how far a fill reaches past Natural Earth's coast (degrees)
+ISLAND_NEAR = 1.0                          # ° a small island (not in the countries' file) joins the nearest country within
+ISLAND_CLEAR = 1.25                        # … unless another is nearly as near (× the nearest's distance): left blank
 CLAIMS_JSON = config.WEB_DIR / "app" / "geo" / "claims.json"     # claim lines at sea (the nine-dash line)
+BORDERS_JSON = config.WEB_DIR / "app" / "geo" / "borders.json"   # the lines two countries share: what the map strokes
 COUNTRIES_JSON = Path(__file__).with_name("countries.json")
 TOL = 0.02                                 # simplifying tolerance in degrees (~2 km)
 BORDER_TOL = 0.005                         # the countries' own: ~500 m, under a pixel at zoom 7 (rivers stay rivers)
@@ -198,7 +201,7 @@ def _note(note: str, own: str) -> tuple[str | None, list[str]]:
     return holder, claimants
 
 
-def land_fill(world_geojson: dict) -> dict:
+def land_fill(world_geojson: dict, islands: list | None = None) -> dict:
     """The map's fills: each country with the sea beside it up to SEA, every patch of that sea to the country of the
     nearest coast (Voronoi cells of the coast's points). The base map's water, drawn over them, then makes the exact
     coast — bays Natural Earth fills in, islands it leaves out take their country's colour. Pure. world.json stays the
@@ -223,13 +226,40 @@ def land_fill(world_geojson: dict) -> dict:
     one = np.bincount(ci, minlength=len(cells))[ci] == 1
     owner = np.full(len(cells), -1)
     owner[ci[one]] = who[pi[one]]
+    extra: dict[int, list] = {}                # Natural Earth's minor islands: the countries' file leaves them out
+    tree = shapely.STRtree(geoms)
+    for isl in islands or []:
+        near = sorted((shapely.distance(isl, geoms[j]), int(j)) for j in tree.query(isl, predicate="dwithin", distance=ISLAND_NEAR))
+        if near and (len(near) == 1 or near[1][0] > ISLAND_CLEAR * near[0][0] or feats[near[1][1]]["properties"]["iso"] == feats[near[0][1]]["properties"]["iso"]):
+            extra.setdefault(near[0][1], []).append(isl)
     out = []
     for i, (f, g) in enumerate(zip(feats, geoms)):
         mine = cells[owner == i]
         strip = shapely.intersection(shapely.union_all(mine, grid_size=1e-6), sea) if len(mine) else None
         whole = g if strip is None or strip.is_empty else shapely.union(g, strip)
+        if i in extra:
+            whole = shapely.union_all([whole, *extra[i]], grid_size=1e-6)
         out.append({**f, "geometry": _geojson(whole)})
     return {**world_geojson, "features": [f for f in out if f["geometry"]]}
+
+
+def land_borders(world_geojson: dict) -> dict:
+    """The lines two countries share — not their coasts, not the antimeridian's cut through Chukotka or Fiji (a ring's
+    own edge, shared with no one), which a map that wraps round the world drew as a line. Pure."""
+    feats = world_geojson["features"]
+    geoms = [shape(f["geometry"]) for f in feats]
+    tree, out = shapely.STRtree(geoms), []
+    for i, g in enumerate(geoms):
+        for j in tree.query(g, predicate="intersects"):
+            if j <= i:
+                continue
+            shared = shapely.intersection(shapely.boundary(g), shapely.boundary(geoms[j]))
+            parts = [p for p in shapely.get_parts(shared) if p.geom_type == "LineString"]
+            if parts:
+                line = shapely.line_merge(shapely.multilinestrings(parts))
+                out.append({"type": "Feature", "properties": {"a": feats[i]["properties"]["iso"], "b": feats[j]["properties"]["iso"]},
+                            "geometry": json.loads(json.dumps(mapping(shapely.transform(line, lambda a: a.round(ND)))))})
+    return {"type": "FeatureCollection", "features": out}
 
 
 def land(world_geojson: dict):

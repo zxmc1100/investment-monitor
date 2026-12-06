@@ -7,10 +7,13 @@ from __future__ import annotations
 import json
 import sys
 
+from shapely.geometry import shape
+
 from monitor.data.files import write_text_atomic
 from monitor.geo import model, parse, sources, world
 
 NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_{}_admin_0_{}.geojson"
+NE_ISLANDS = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_minor_islands.geojson"
 
 
 def build_map() -> None:
@@ -23,7 +26,9 @@ def build_map() -> None:
     claims = world.build_claims(json.loads(sources._get(NE.format("10m", "boundary_lines_maritime_indicator_chn"), timeout=120)))
     write_text_atomic(world.CLAIMS_JSON, json.dumps(claims, separators=(",", ":")))
     write_text_atomic(world.WORLD_JSON, json.dumps(w, separators=(",", ":")))
-    write_text_atomic(world.LAND_JSON, json.dumps(world.land_fill(w), separators=(",", ":")))
+    write_text_atomic(world.BORDERS_JSON, json.dumps(world.land_borders(w), separators=(",", ":")))
+    islands = [shape(f["geometry"]) for f in json.loads(sources._get(NE_ISLANDS, timeout=120))["features"] if f.get("geometry")]
+    write_text_atomic(world.LAND_JSON, json.dumps(world.land_fill(w, islands), separators=(",", ":")))
     write_text_atomic(world.COUNTRIES_JSON, json.dumps(table, indent=0, ensure_ascii=False))
     write_text_atomic(world.DISPUTED_JSON, json.dumps(disputed, separators=(",", ":"), ensure_ascii=False))
     print(f"{len(w['features'])} shapes, {len(table)} countries, {len(disputed)} disputed areas")
