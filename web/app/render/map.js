@@ -18,7 +18,7 @@ const NODATA = "#23272e";
 // value → colour on a dark → hot ramp; t in [0, 1]
 function ramp(t, hue) {
   const k = Math.max(0, Math.min(1, t));
-  const H = { red: [255, 61, 61], amber: [255, 176, 0], green: [0, 230, 118], violet: [190, 120, 255], cyan: [0, 200, 255], blue: [90, 150, 255] }[hue];
+  const H = { red: [255, 61, 61], amber: [255, 176, 0], green: [0, 230, 118], violet: [190, 120, 255], cyan: [0, 200, 255], blue: [90, 150, 255], pink: [255, 90, 170] }[hue];
   const base = [35, 39, 46];
   return `rgb(${base.map((b, i) => Math.round(b + (H[i] - b) * (0.15 + 0.85 * k))).join(",")})`;
 }
@@ -38,12 +38,12 @@ export function viewPaint(view, nodes, trade = null, cur = null) {
     for (const [iso, n] of N) out[iso] = CAMP[n.align] ?? CAMP.NONE;
     return { fill: out, legend: Object.entries(CAMP).map(([k, c]) => [k, c]) };
   }
-  const metric = { WAR: "deaths", TENSION: "gpr", SANCTIONS: "regimes", EXPOSURE: "held", MINERALS: "min" }[view];
+  const metric = { WAR: "deaths", TENSION: "gpr", SANCTIONS: "regimes", TARIFFS: "tar", EXPOSURE: "held", MINERALS: "min" }[view];
   if (!metric) return { fill: null, legend: [] };    // CONTROL / SHIPPING: political colours
-  const hue = { WAR: "red", TENSION: "amber", SANCTIONS: "violet", EXPOSURE: "green", MINERALS: "cyan" }[view];
+  const hue = { WAR: "red", TENSION: "amber", SANCTIONS: "violet", TARIFFS: "pink", EXPOSURE: "green", MINERALS: "cyan" }[view];
   // MINERALS: the country's largest share of world output of any one mineral
   // SANCTIONS: EU regimes + US OFAC programs placed on the country
-  const val = (n) => (metric === "regimes" ? ((n.regimes?.length ?? 0) + (n.us?.length ?? 0) || null) : metric === "min" ? (n.min?.length ? Math.max(...n.min.map((m) => m[1])) : null) : n[metric]);
+  const val = (n) => (metric === "regimes" ? ((n.regimes?.length ?? 0) + (n.us?.length ?? 0) || null) : metric === "min" ? (n.min?.length ? Math.max(...n.min.map((m) => m[1])) : null) : metric === "tar" ? (n.tar?.[0] ?? null) : n[metric]);
   const vals = N.map(([, n]) => val(n)).filter((v) => typeof v === "number" && v > 0);
   const hi = Math.max(1e-9, ...vals);
   // deaths span five orders of magnitude: log scale; the others are linear (percentile, counts, %)
@@ -52,7 +52,7 @@ export function viewPaint(view, nodes, trade = null, cur = null) {
     const v = val(n);
     out[iso] = typeof v === "number" && v > 0 ? ramp(t(v), hue) : NODATA;
   }
-  const label = { WAR: ["FEW DEATHS", "MOST"], TENSION: ["LOW IN OWN HISTORY", "HIGHEST"], SANCTIONS: ["1 REGIME / PROGRAM", `${hi}`], EXPOSURE: ["SMALL", `${hi.toFixed(1)} %`], MINERALS: ["SMALL SHARE", "100 % OF A MINERAL"] }[view];
+  const label = { WAR: ["FEW DEATHS", "MOST"], TENSION: ["LOW IN OWN HISTORY", "HIGHEST"], SANCTIONS: ["1 REGIME / PROGRAM", `${hi}`], TARIFFS: ["1 US TARIFF HEADING", `${hi} HEADINGS`], EXPOSURE: ["SMALL", `${hi.toFixed(1)} %`], MINERALS: ["SMALL SHARE", "100 % OF A MINERAL"] }[view];
   return { fill: out, legend: [[label[0], ramp(0.05, hue)], [label[1], ramp(1, hue)], ["NO DATA", NODATA]] };
 }
 
@@ -135,13 +135,14 @@ function cardHtml(iso, n, year, minNames) {
     + row("CAMP", n.align) + row("BLOCS", n.blocs?.join(" ") || "—")
     + row("GPR %ILE", n.gpr ?? null) + row("DEATHS YTD", n.deaths?.toLocaleString("en-US") ?? null)
     + row("LAST 90D", n.d90?.toLocaleString("en-US") ?? null) + row(`ARMED CONFLICT ${year ?? ""}`.trim(), n.war ? (n.war === 2 ? "WAR (1000+/YR)" : "MINOR (25-999/YR)") : null)
-    + row("EU REGIMES", n.regimes?.length || null) + row("US PROGRAMS", n.us?.length || null) + row("HELD", n.held != null ? `${n.held.toFixed(1)} %` : null)
+    + row("EU REGIMES", n.regimes?.length || null) + row("US PROGRAMS", n.us?.length || null)
+    + row("US TARIFF LINES", n.tar ? [n.tar[0], n.tar[1] != null ? `+${n.tar[1]}–${n.tar[2]} %` : "", n.tar[3] != null ? `FLAT ${n.tar[3]}–${n.tar[4]} %` : ""].filter(Boolean).join(" · ") : null) + row("HELD", n.held != null ? `${n.held.toFixed(1)} %` : null)
     + row("UNIVERSE", n.univ ?? null)
     + (n.tx?.length ? `<p>EXPORTS ${n.ty ?? ""} → ${n.tx.map(([q, s]) => `${esc(q)} <b>${s.toFixed(1)} %</b>`).join(" · ")}<br>IMPORTS ← ${(n.tm ?? []).map(([q, s]) => `${esc(q)} <b>${s.toFixed(1)} %</b>`).join(" · ")}</p>` : "")
     + (n.min?.length ? `<p>${n.min.slice(0, 6).map(([i, s, r]) => `${esc(minNames?.[i] ?? "?")} <b>${s.toFixed(1)} %</b> #${r}`).join("<br>")}${n.min.length > 6 ? `<br>+${n.min.length - 6} MORE` : ""}</p>` : "")
     + (n.regimes?.length ? `<p>${n.regimes.map((r) => esc(r)).join("<br>")}</p>` : "")
     + (n.us?.length ? `<p>${n.us.map(([t, k]) => `US ${esc(t)} <b>${k.toLocaleString("en-US")}</b>`).join("<br>")}</p>` : "")
-    + `<small>UCDP · CALDARA-IACOVIELLO · EU SANCTIONS MAP · US OFAC · UN COMTRADE · WORLD MINING DATA · BLOCS: OWN LISTS</small>`;
+    + `<small>UCDP · CALDARA-IACOVIELLO · EU SANCTIONS MAP · US OFAC · USITC · UN COMTRADE · WORLD MINING DATA · BLOCS: OWN LISTS</small>`;
 }
 
 function legendHtml(view, legend) {
@@ -200,7 +201,7 @@ async function create(p, ui) {
     attributionControl: false, renderWorldCopies: false, dragRotate: false, maxPitch: 0 });
   m.map.addControl(new ML.NavigationControl({ showCompass: false }), "top-right");
   m.map.addControl(new ML.GlobeControl(), "top-right");
-  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data" }));
+  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data" }));
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
     m.map.addLayer({ id: "areas-pattern", type: "fill", source: "areas",

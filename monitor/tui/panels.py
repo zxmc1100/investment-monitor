@@ -764,7 +764,7 @@ def map_lines(p: dict, w: int, ui) -> list:
             out.append(line(seg(" " + clip(f"{c['name']:<28} {fmt(c.get('day7'), 'num:1')[0]:>7}/day ", w - 12), TEXT),
                             seg(fmt(chg, "pct+:1")[0], UP if (chg or 0) >= 0 else DN)))
         return out
-    key = {"WAR": "deaths", "TENSION": "gpr", "SANCTIONS": "regimes", "EXPOSURE": "held", "BLOCS": "align",
+    key = {"WAR": "deaths", "TENSION": "gpr", "SANCTIONS": "regimes", "TARIFFS": "tar", "EXPOSURE": "held", "BLOCS": "align",
            "MINERALS": "min"}.get(view)
     names = p.get("mineral_names") or []
 
@@ -772,6 +772,8 @@ def map_lines(p: dict, w: int, ui) -> list:
         v = n.get(key)
         if key == "min":                     # the largest world share of any one mineral (web map.js viewPaint)
             return max((m[1] for m in v), default=None) if v else None
+        if key == "tar":                     # US tariff headings naming it (web map.js viewPaint)
+            return (v or [None])[0]
         if key == "regimes":                 # EU regimes + US OFAC programs (web map.js viewPaint)
             return len(n.get("regimes") or []) + len(n.get("us") or []) or None
         return len(v) or None if isinstance(v, list) else v
@@ -782,7 +784,7 @@ def map_lines(p: dict, w: int, ui) -> list:
         rows = [(cur, nodes[cur])] + [r for r in rows if r[0] != cur]
     for iso, n in rows:
         v = val(n)
-        text = v if key == "align" else fmt(v, "int" if key in ("deaths", "regimes") else "num:1")[0]
+        text = v if key == "align" else fmt(v, "int" if key in ("deaths", "regimes", "tar") else "num:1")[0]
         tail = (" · ".join(f"{names[i] if i < len(names) else '?'} #{r}" for i, _, r in (n.get("min") or [])[:3])
                 if key == "min" else " ".join(n.get("blocs") or []))
         out.append(line(seg(" " + clip(f"{iso} {n['name']:<24} {text:>10}  {tail}", w - 1),

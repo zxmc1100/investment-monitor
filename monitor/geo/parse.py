@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import xlrd
 
-from monitor.geo import world
+from monitor.geo import blocs, world
 
 VIOLENCE = {1: "STATE", 2: "NON-STATE", 3: "ONE-SIDED"}
 CONFLICT_TYPE = {1: "EXTRASYSTEMIC", 2: "INTERSTATE", 3: "INTRASTATE", 4: "INTERNATIONALIZED"}
@@ -242,6 +242,60 @@ def trade(raw: bytes) -> dict:
     years = [r["year"] for r in out.values()]
     return {"reporters": out, "year": max(set(years), key=years.count) if years else None,
             "unmatched": sorted(unmatched)}
+
+
+# "articles the product of X[, of Y][ and Z]" in a chapter 99 heading of the US tariff schedule
+_ORIGIN = re.compile(r"[Pp]roducts? of (?:the )?((?:[A-Z][\w'’.-]*)(?:[ ,]+(?:[A-Z][\w'’.-]*|d['’`]Ivoire|of(?: a)?|and|or|the))*)")
+_ADD = re.compile(r"(?:\+|plus)\s*(?:a duty of\s*)?(\d+(?:\.\d+)?)\s*%")
+_FLAT = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*%\s*$")
+
+
+def _origins(phrase: str, unmatched: set) -> list[str]:
+    """ "China and Hong Kong", "France, of Germany, of Spain", "Bosnia and Herzegovina", "European Union" → ISO-3s
+    (the EU: its members, blocs.py's own list). A name tried whole before it is split on commas, then on and/or."""
+    def one(name: str) -> list[str] | None:
+        name = re.sub(r"^(?:(?:and|or|of|the|a)\s+)+", "", name.strip(" ,"))
+        if name == "European Union":
+            return list(blocs.BLOCS["EU"][2])
+        iso = world.iso3(name)
+        return [iso] if iso else None
+
+    phrase = re.sub(r"(?:[ ,]+(?:of(?: a)?|and|or|the))+$", "", re.sub(r"d[`’]Ivoire", "d'Ivoire", phrase))
+    out = []
+    for part in [phrase] if one(phrase) else re.split(r",\s*", phrase):
+        hit = one(part)
+        if hit is None:                     # "Côte d'Ivoire or Namibia", "China and Hong Kong"
+            for bit in re.split(r"\s+(?:and|or)\s+", part):
+                if bit.strip() and (h := one(bit)) is None:
+                    unmatched.add(bit.strip())
+                out += h or []
+        else:
+            out += hit
+    return out
+
+
+def us_tariffs(raw: bytes) -> dict:
+    """The US tariff schedule's chapter 99 (subchapter 9903: trade remedies, Sections 232 / 301, the reciprocal and
+    country-specific duties) → per country of origin its headings with a rate: `add` = % added to the normal duty
+    ("+ 25%"), `flat` = a rate that replaces it ("15%"); a heading that adds nothing ("the duty provided in the
+    applicable subheading", "No change") is left out. Only what the heading's own words name."""
+    unmatched: set = set()
+    countries: dict[str, list[dict]] = {}
+    lines = 0
+    for r in json.loads(raw):
+        desc, gen = r.get("description") or "", (r.get("general") or "").strip()
+        add, flat = _ADD.search(gen), _FLAT.match(gen)
+        if not (add or flat):
+            continue
+        isos = {i for m in _ORIGIN.finditer(desc) for i in _origins(m.group(1).strip(" ,"), unmatched)}
+        if not isos:
+            continue
+        lines += 1
+        rec = {"h": r["htsno"], "add": float(add.group(1)) if add else None,
+               "flat": float(flat.group(1)) if flat else None, "what": desc[:160]}
+        for iso in isos:
+            countries.setdefault(iso, []).append(rec)
+    return {"countries": countries, "lines": lines, "unmatched": sorted(unmatched)}
 
 
 def eu_sanctions(raw: bytes) -> dict:

@@ -277,7 +277,7 @@ def test_country_facts_state_only_what_sources_say():
            {"id": 3, "where": ["GBR", "USA", "YEM"], "a": ["GBR", "USA"], "b": ["YEM"], "intensity": 1}]
     f = model.country_facts(nodes, found, {"ucdp_acd": "2025"}, acd, {3: ["YEM"]})
     assert f["countries"]["UKR"] == {"war": 2, "abroad": [], "deaths": 70000, "sanctions": ["a"], "us_sanctions": [], "gpr_pct": 88.0,
-                                     "contested": ["RUS", "Unknown status"], "top_minerals": [],
+                                     "contested": ["RUS", "Unknown status"], "top_minerals": [], "us_tariffs": None,
                                      "exports_to": [], "imports_from": []}
     assert f["countries"]["COD"]["top_minerals"] == ["Cobalt"] and "CHE" not in f["countries"]
     # a side abroad, and an interstate conflict UCDP locates in its parties' countries but fought in Yemen this year
@@ -387,3 +387,26 @@ def test_a_long_ask_keeps_what_others_recorded_meanwhile(monkeypatch):
         **{**sources.SOURCES["trade"].__dict__, "get": slow}))
     sources.fetch("trade", force=True)
     assert set(sources.meta()) >= {"ofac", "trade"}
+
+
+def test_us_tariff_headings_by_the_origin_they_name():
+    raw = json.dumps([
+        {"htsno": "9903.01.01", "description": "Except for products described in heading 9903.01.02, articles the "
+         "product of Mexico, as provided for in U.S. note 2(a)", "general": "The duty provided in the applicable subheading + 25%"},
+        {"htsno": "9903.01.02", "description": "Articles the product of Mexico that are donations",
+         "general": "The duty provided in the applicable subheading"},                     # adds nothing: left out
+        {"htsno": "9903.02.20", "description": "Articles the product of the European Union, as provided", "general": "15%"},
+        {"htsno": "9903.01.51", "description": "articles the product of Côte d`Ivoire or Namibia, as provided",
+         "general": "The duty provided in the applicable subheading + 21%"},
+        {"htsno": "9903.88.15", "description": "Products of China and Hong Kong, as provided", "general": "+ 7.5%"},
+        {"htsno": "9903.02.99", "description": "Articles the product of Bosnia and Herzegovina", "general": "No change"},
+        {"htsno": "9903.92", "description": "Effective on or after 2024, of overhead cranes", "general": ""}]).encode()
+    t = parse.us_tariffs(raw)
+    c = t["countries"]
+    assert t["lines"] == 4 and t["unmatched"] == [] and "BIH" not in c
+    assert c["MEX"] == [{"h": "9903.01.01", "add": 25.0, "flat": None, "what": c["MEX"][0]["what"]}]
+    assert c["DEU"][0]["flat"] == 15.0 and c["FRA"] == c["DEU"]                    # the EU: its members
+    assert [x["h"] for x in c["CIV"]] == [x["h"] for x in c["NAM"]] == ["9903.01.51"]
+    assert c["CHN"][0]["add"] == c["HKG"][0]["add"] == 7.5
+    n = model.network({"us_tariffs": t})
+    assert n["MEX"]["tariffs"] == {"n": 1, "add": [25.0, 25.0], "flat": None} and "tariffs" not in n["USA"]

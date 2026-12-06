@@ -250,6 +250,11 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
            "Federal Ministry of Finance)", 24 * 30, "xlsx",
            lambda: _get("https://www.world-mining-data.info/wmd/downloads/XLS/6.4.%20Production_of_Mineral_Raw_"
                         "Materials_of_individual_Countries_by_Minerals.xlsx", 120)),
+    Source("us_tariffs", "US tariff schedule (USITC)", "duties the US adds by country of origin: chapter 99, 9903 "
+           "(Sections 232 / 301, reciprocal, country orders)", "https://hts.usitc.gov",
+           "public domain (US International Trade Commission)", 24, "json",
+           lambda: _get("https://hts.usitc.gov/reststop/exportList?from=9903.01.01&to=9903.99.99&format=JSON"
+                        "&styles=false", 180)),
     Source("trade", "UN Comtrade", "goods exports and imports of every country by partner, latest reported year",
            "https://comtradeplus.un.org", "free with attribution (United Nations Comtrade database)", 24, "json",
            _comtrade),

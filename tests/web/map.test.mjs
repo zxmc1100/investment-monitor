@@ -44,3 +44,10 @@ test("SANCTIONS counts EU regimes and US programs together", () => {
   assert.equal(fill.DEU, "#23272e");
   assert.equal(legend[1][0], "3");
 });
+
+test("TARIFFS paints by how many US tariff headings name the country", () => {
+  const { fill, legend } = viewPaint("TARIFFS", { CHN: { tar: [22, 7.5, 100, null, null] }, MEX: { tar: [1, 25, 25, null, null] }, DEU: {} });
+  assert.notEqual(fill.CHN, fill.MEX);
+  assert.equal(fill.DEU, "#23272e");
+  assert.equal(legend[1][0], "22 HEADINGS");
+});

@@ -27,6 +27,7 @@ STEPS = {
     "wiki_control": lambda raw: control.parse(raw),
     "minerals": lambda raw: parse.minerals(raw),
     "trade": lambda raw: parse.trade(raw),
+    "us_tariffs": lambda raw: parse.us_tariffs(raw),
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
 TRADE_FILE = "trade_map.json"          # every reporter's partner shares (1 dp): the map's TRADE view fetches it
@@ -133,6 +134,11 @@ def network(p: dict) -> dict[str, dict]:
         if (t := p.get("trade", {}).get("reporters", {}).get(iso)):
             n["trade"] = {"year": t["year"], "x_total": t["x_total"], "m_total": t["m_total"],
                           "x": list(t["x"].items())[:3], "m": list(t["m"].items())[:3]}   # its top markets / suppliers
+        if (tar := p.get("us_tariffs", {}).get("countries", {}).get(iso)):
+            adds, flats = [t["add"] for t in tar if t["add"] is not None], [t["flat"] for t in tar if t["flat"] is not None]
+            # the schedule keeps superseded and future-dated headings beside the ones in force: their range, no "rate"
+            n["tariffs"] = {"n": len(tar), "add": [min(adds), max(adds)] if adds else None,
+                            "flat": [min(flats), max(flats)] if flats else None}
         if (us := p.get("ofac", {}).get("countries", {}).get(iso)):
             n["us"] = sorted(us.items(), key=lambda x: (-x[1], x[0]))     # (OFAC program, entries listed under it)
         nodes[iso] = n
@@ -165,6 +171,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
             "fred": max((s["day"] for s in p.get("fred", {}).values()), default=None),
             "minerals": str(p.get("minerals", {}).get("year") or "") or None,
             "trade": str(p.get("trade", {}).get("year") or "") or None,
+            "us_tariffs": (m.get("us_tariffs", {}).get("fetched") or "")[:10] or None,   # the schedule when asked
             "wiki_control": min((m["rev"][:10] for m in p.get("wiki_control", {}).values() if m.get("rev")), default=None)}
     count = {"deepstate": len(p.get("deepstate", {}).get("areas", [])),
              "ucdp_events": sum(c["events"] for c in p.get("ucdp_events", {}).get("countries", {}).values()),
@@ -177,6 +184,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "fred": len(p.get("fred", {})),
              "minerals": len(p.get("minerals", {}).get("minerals", {})),
              "trade": len(p.get("trade", {}).get("reporters", {})),
+             "us_tariffs": p.get("us_tariffs", {}).get("lines", 0),
              "wiki_control": sum(len(m["marks"]) for m in p.get("wiki_control", {}).values())}
     out = []
     for sid, s in sources.SOURCES.items():
@@ -206,6 +214,7 @@ def country_facts(nodes: dict, found: list[dict], asof: dict, acd: list[dict] = 
     deaths = UCDP candidate events this
     year, sanctions = EU regimes naming the country, us_sanctions = OFAC programs placed on it, gpr_pct = its GPR against its own history, contested = areas
     inside or claimed by it held by another, top_minerals = minerals where it is the world's #1 producer,
+    us_tariffs = the US tariff schedule's chapter 99 headings naming it (count, + % range, flat % range),
     exports_to / imports_from = its three largest partners, % of its goods trade (UN Comtrade, its latest year)."""
     held: dict[str, list[str]] = {}
     for a in found:
@@ -221,7 +230,7 @@ def country_facts(nodes: dict, found: list[dict], asof: dict, acd: list[dict] = 
              "sanctions": n.get("sanctions") or [], "us_sanctions": [t for t, _ in n.get("us", [])], "gpr_pct": (n.get("gpr") or {}).get("pct"),
              "contested": sorted(set(held.get(iso, []))),
              "top_minerals": [m for m, _, r in n.get("minerals", []) if r == 1],
-             "exports_to": (n.get("trade") or {}).get("x", []), "imports_from": (n.get("trade") or {}).get("m", [])}
+             "us_tariffs": n.get("tariffs"), "exports_to": (n.get("trade") or {}).get("x", []), "imports_from": (n.get("trade") or {}).get("m", [])}
         if any(v not in (None, []) for v in f.values()):
             out[iso] = f
     return {"asof": asof, "countries": out}

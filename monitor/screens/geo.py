@@ -3,7 +3,7 @@
 A map (vendored MapLibre GL: pan, zoom, globe, fly-to) painted by one of its views — CONTROL (who holds the ground
 against whose claim), BLOCS (the camp a country's memberships put it in), WAR (deaths this year, UCDP events),
 TENSION (each country's geopolitical-risk index against its own history), SANCTIONS (EU and UN regimes in force in
-the EU, US OFAC programs), TRADE (who depends on the cursor's country for its imports, UN Comtrade), SHIPPING (chokepoint traffic against a year ago), EXPOSURE (your holdings by home country) — beside the
+the EU, US OFAC programs), TARIFFS (US tariff headings naming it), TRADE (who depends on the cursor's country for its imports, UN Comtrade), SHIPPING (chokepoint traffic against a year ago), EXPOSURE (your holdings by home country) — beside the
 COUNTRIES table it follows (cursor ↔ click), then CONFLICTS, CHOKEPOINTS and MACRO · TENSION · SOURCES.
 Every node names its source; SOURCES says per source when it was fetched, what date its data runs to, how many
 records came in and which names matched no country. Private (never exported).
@@ -25,7 +25,7 @@ from monitor.universe import lookup
 
 DEPS = ("monitor.screens.geo", "monitor.screens.common", "monitor.screens.base", "monitor.geo.model",
         "monitor.geo.parse", "monitor.geo.sources", "monitor.geo.world", "monitor.geo.blocs", "monitor.geo.control")
-VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "TRADE", "SHIPPING", "MINERALS", "EXPOSURE")
+VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "TARIFFS", "TRADE", "SHIPPING", "MINERALS", "EXPOSURE")
 CAMP = {"WESTERN": "WEST", "EASTERN": "EAST", "BOTH": "BOTH", "NONE": "—"}
 CONFLICT_ROWS = 150                 # UCDP lists ~500 this year; the deadliest shown, labelled "n OF m"
 
@@ -41,6 +41,9 @@ HELP = [
      "history since 1985 (share of months at or below it; 44 countries). SANCTIONS: EU and UN regimes in force in "
      "the EU tied to the country — a regime may protect it (Ukraine's are about the occupied areas) — plus the US "
      "OFAC programs placed on it (by the program's name, or OFAC's tag definition when the name is no country). "
+     "TARIFFS: how many headings of the US tariff schedule's chapter 99 (USITC: Sections 232 / 301, reciprocal and "
+     "country orders) name the country as origin — the card gives their + % and flat % ranges; the schedule keeps "
+     "superseded and future-dated headings beside the ones in force, so a range, never 'the' rate. "
      "TRADE: each country by the share of its goods imports that come from the cursor's country (UN Comtrade, the "
      "latest year each reported — countries that report nothing stay grey); the card names its three largest "
      "markets and suppliers. SHIPPING: "
@@ -125,7 +128,11 @@ def _nodes(d: dict, q: dict) -> dict:
                     # its three largest markets / suppliers (% of its goods trade), the year it reported
                     "tx": [[q, round(s, 1)] for q, s in (n.get("trade") or {}).get("x", [])],
                     "tm": [[q, round(s, 1)] for q, s in (n.get("trade") or {}).get("m", [])],
-                    "ty": (n.get("trade") or {}).get("year"), "measures": n.get("measures", []), "held": _r(ex.get(iso), 2), "univ": len(un.get(iso) or []) or None,
+                    "ty": (n.get("trade") or {}).get("year"),
+                    # US tariff headings naming it: [count, + % low, + % high, flat % low, flat % high]
+                    "tar": [(n.get("tariffs") or {}).get("n"), *((n.get("tariffs") or {}).get("add") or [None, None]),
+                            *((n.get("tariffs") or {}).get("flat") or [None, None])] if n.get("tariffs") else None,
+                    "measures": n.get("measures", []), "held": _r(ex.get(iso), 2), "univ": len(un.get(iso) or []) or None,
                     # shares at the card's precision (one decimal): a 0.0 % line says nothing there
                     "min": [[names.index(m), round(s, 1), r] for m, s, r in n.get("minerals", []) if round(s, 1) > 0]}
     return out
@@ -156,7 +163,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
 def _countries(nodes: dict, held: bool) -> dict:
     rows = [{"iso": iso, "name": n["name"], "camp": CAMP[n["align"]], "blocs": " ".join(n["blocs"]) or "—",
              "gpr": n["gpr"], "deaths": n["deaths"], "d90": n["d90"], "regimes": len(n["regimes"]) or None,
-             "us": len(n["us"]) or None, "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()]
+             "us": len(n["us"]) or None, "tar": (n["tar"] or [None])[0], "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()]
     cols = [{"k": "iso", "label": "ISO", "fmt": "tkr", "vis": PRIV},
             {"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
             {"k": "camp", "label": "CAMP", "fmt": "text", "vis": PRIV},
@@ -165,12 +172,13 @@ def _countries(nodes: dict, held: bool) -> dict:
             {"k": "d90", "label": "90D", "fmt": "int", "vis": PRIV, "align": "r"},
             {"k": "regimes", "label": "EU REGIMES", "fmt": "int", "vis": PRIV, "align": "r"},
             {"k": "us", "label": "US PROGRAMS", "fmt": "int", "vis": PRIV, "align": "r"},
+            {"k": "tar", "label": "US TARIFF LINES", "fmt": "int", "vis": PRIV, "align": "r"},
             *([{"k": "held", "label": "HELD %", "fmt": "pct:1", "vis": PRIV, "align": "r"}] if held else []),
             {"k": "univ", "label": "UNIVERSE", "fmt": "int", "vis": PRIV, "align": "r"},
             {"k": "blocs", "label": "BLOCS", "fmt": "text", "vis": PRIV}]
     return {"id": "countries", "n": 2, "title": "COUNTRIES", "type": "table", "span": 4, "vis": PRIV, "fit": True,
-            "key": "iso", "sort": ["deaths", "desc"], "cols": cols, "rows": rows,
-            "context": {"text": f"{len(rows)} · CLICK THE MAP OR MOVE THE CURSOR"}}
+            "key": "iso", "sort": ["deaths", "desc"], "cols": cols, "rows": rows, "enter": "UNIV {key}",
+            "context": {"text": f"{len(rows)} · CLICK THE MAP OR MOVE THE CURSOR · ENTER → ITS BROKER NAMES"}}
 
 
 def _conflicts(d: dict) -> dict:
