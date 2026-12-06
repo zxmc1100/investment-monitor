@@ -10,6 +10,9 @@ const FONT = ["Open Sans Semibold"];
 // OpenStreetMap under our layers (OpenFreeMap's vector tiles: no key, no limit, OpenMapTiles schema): its water cuts
 // the coasts and lakes out of our country fills, rivers, main roads, regions and towns add the detail as you zoom
 const OSM = "https://tiles.openfreemap.org/planet";
+// satellite style: EOX's Sentinel-2 cloudless mosaic (keyless, free for non-commercial use), asked only while shown
+const SAT = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg";
+const SAT_KEY = "monitor.geo.style";
 const OSM_NAME = ["coalesce", ["get", "name:latin"], ["get", "name"]];     // the glyphs we ship are Latin only
 const MAPS = new Map();                      // panel id → { el, map, card, ready, p, sel, pick }
 let ML = null, WORLD = null;
@@ -21,6 +24,8 @@ const MC_HELD = MC;   // ground a state holds against a claim: painted as its ho
 // armed groups and self-ruled areas (`fc`, model.faction_colours): muted, apart from each other and from the countries
 const FACTION = ["#6f8f3a", "#b8953a", "#6f9fbf", "#8e3a3a", "#7a5a9a", "#3f8a7a", "#b0703a", "#9a9a52", "#4f6faf", "#a05a7a"];
 const ZONE = ["!=", ["get", "kind"], "front"];
+// a zone's fill: solid on the dark map, see-through over the satellite imagery
+const zoneOpacity = (sat) => ["case", ["!=", ["get", "hmc"], null], sat ? 0.35 : 1, ["!=", ["get", "fc"], null], sat ? 0.55 : 0.82, 0];
 const CAMP = { WESTERN: "#2f6fb3", EASTERN: "#b3402f", BOTH: "#8a55b3", NONE: "#3a3f47" };
 const NODATA = "#23272e";
 
@@ -130,9 +135,12 @@ function style(world, src) {
   const geo = (data) => ({ type: "geojson", data });
   return {
     version: 8, glyphs: GLYPHS,
-    sources: { osm: { type: "vector", url: OSM, attribution: "© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap" }, world: geo(world), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
+    sources: { osm: { type: "vector", url: OSM, attribution: "© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap" },
+      sat: { type: "raster", tiles: [SAT], tileSize: 256, maxzoom: 14,
+        attribution: "Sentinel-2 cloudless 2023 by EOX (CC BY-NC-SA 4.0, contains modified Copernicus Sentinel data)" }, world: geo(world), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), "trade-lines": geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
     layers: [
       { id: "bg", type: "background", paint: { "background-color": "#06080b" } },
+      { id: "sat", type: "raster", source: "sat", layout: { visibility: "none" }, paint: { "raster-saturation": -0.2, "raster-brightness-max": 0.85 } },
       { id: "land", type: "fill", source: "world", paint: { "fill-color": controlColour(), "fill-opacity": 0.92, "fill-color-transition": { duration: 400 } } },
       { id: "land-hover", type: "fill", source: "world", paint: { "fill-color": "#ffffff", "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.12, 0] } },
       { id: "osm-water", type: "fill", source: "osm", "source-layer": "water", minzoom: 4, paint: { "fill-color": "#06080b" } },
@@ -150,7 +158,7 @@ function style(world, src) {
       { id: "areas-fill", type: "fill", source: "areas", filter: ZONE, paint: {
         "fill-color": ["case", ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...MC_HELD.flatMap((c, i) => [i, c]).slice(2), MC_HELD[0]],
           ["!=", ["get", "fc"], null], ["match", ["get", "fc"], ...FACTION.flatMap((c, i) => [i, c]).slice(2), FACTION[0]], "#000000"],
-        "fill-opacity": ["case", ["!=", ["get", "hmc"], null], 1, ["!=", ["get", "fc"], null], 0.82, 0] } },
+        "fill-opacity": zoneOpacity(false) } },
       { id: "areas-edge", type: "line", source: "areas", filter: ["all", ZONE, ["==", ["get", "hmc"], null], ["!=", ["get", "kind"], "contested"]],
         paint: { "line-color": "#06080b", "line-width": 0.8, "line-opacity": 0.8 } },
       { id: "areas-line", type: "line", source: "areas", filter: ["all", ZONE, ["any", ["!=", ["get", "hmc"], null], ["==", ["get", "kind"], "contested"]]],
@@ -186,6 +194,9 @@ function style(world, src) {
         layout: { "text-field": ["coalesce", ["get", "label"], ["get", "name"]], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 2.5, 9, 7, 12],
           "text-transform": "uppercase", "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 4 },
         paint: { "text-color": "#ffe3d9", "text-halo-color": "#06080b", "text-halo-width": 1.3 } },
+      { id: "trade-lines", type: "line", source: "trade-lines", layout: { visibility: "none", "line-cap": "round" }, paint: {
+        "line-color": ["match", ["get", "dir"], "x", "#ffb000", "#4fc3f7"], "line-opacity": 0.75,
+        "line-width": ["interpolate", ["linear"], ["get", "share"], 0, 0.8, 10, 3, 30, 6] } },
       { id: "bases", type: "symbol", source: "bases", layout: { visibility: "none", "icon-image": ["concat", "flag-", ["get", "o2"]],
         "icon-size": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 0.8], "icon-allow-overlap": true, "icon-ignore-placement": true } },
       { id: "labels", type: "symbol", source: "labels",
@@ -204,6 +215,33 @@ const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED" };
 const CARD_ROWS = 8;                       // a list's rows on the card: a display limit, the rest counted
 
 // The card on the cursor's country: what the shown view is about, one line a fact (the whole line on hover). Pure.
+// the great-circle path between two [lon, lat] (n segments), longitudes unwrapped so it never jumps across the map
+function arc(a, b, n = 32) {
+  const r = Math.PI / 180, v = ([l, q]) => [Math.cos(q * r) * Math.cos(l * r), Math.cos(q * r) * Math.sin(l * r), Math.sin(q * r)];
+  const A = v(a), B = v(b), d = Math.acos(Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]));
+  if (d < 1e-6) return [a, b];
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const s1 = Math.sin((1 - i / n) * d) / Math.sin(d), s2 = Math.sin((i / n) * d) / Math.sin(d);
+    const [x, y, z] = [0, 1, 2].map((k) => s1 * A[k] + s2 * B[k]);
+    const lon = Math.atan2(y, x) / r, prev = out[i - 1]?.[0];
+    out.push([prev === undefined ? lon : lon + 360 * Math.round((prev - lon) / 360), Math.atan2(z, Math.hypot(x, y)) / r]);
+  }
+  return out;
+}
+
+// TRADE's lines: from `cur` to its top markets (exports) and suppliers (imports), each a share of its goods trade.
+// Pure: GeoJSON lines {dir: "x" | "m", partner, share}.
+export function tradeLines(cur, nodes, trade, top = 10) {
+  const at = (q) => (nodes?.[q] ? [nodes[q].lon, nodes[q].lat] : null), here = at(cur), t = trade?.[cur];
+  if (!here || !t) return { type: "FeatureCollection", features: [] };
+  const features = ["x", "m"].flatMap((dir) => Object.entries(t[dir] ?? {}).filter(([q]) => q !== cur && at(q))
+    .sort((a, b) => b[1] - a[1]).slice(0, top)
+    .map(([q, share]) => ({ type: "Feature", properties: { dir, partner: q, share },
+      geometry: { type: "LineString", coordinates: dir === "x" ? arc(here, at(q)) : arc(at(q), here) } })));
+  return { type: "FeatureCollection", features };
+}
+
 export function cardHtml(iso, n, view, p = {}) {
   if (!n) return "";
   const row = (k, v) => (v === null || v === undefined || v === "" ? "" : `<div class="kv" title="${esc(`${k} · ${v}`)}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`);
@@ -282,7 +320,7 @@ export function cardHtml(iso, n, view, p = {}) {
 }
 
 function legendHtml(view, legend) {
-  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["CONTESTED", "hatch"], ["FLAG: WHOSE BASE", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"]] }[view] ?? [];
+  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["CONTESTED", "hatch"], ["FLAG: WHOSE BASE", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]] }[view] ?? [];
   return [...legend, ...extra].map(([k, c]) => `<span><i class="${c.startsWith("#") || c.startsWith("rgb") ? "" : `pat ${c}`}" style="${c.startsWith("#") || c.startsWith("rgb") ? `background:${c}` : ""}"></i>${esc(k)}</span>`).join("");
 }
 
@@ -294,8 +332,20 @@ function paint(m, p, view, iso) {
   for (const id of ["areas-fill", "areas-pattern", "areas-edge", "areas-line", "fronts", "areas-label", "selected-held"]) show(id, view === "CONTROL" || view === "WAR");
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
   show("bases", view === "CONTROL" || view === "WAR");
+  show("trade-lines", view === "TRADE");
+  if (view === "TRADE") map.getSource("trade-lines")?.setData(tradeLines(iso, p.nodes, m.trade));
   for (const id of ["chokes", "chokes-label"]) show(id, view === "SHIPPING");
   m.legend.innerHTML = legendHtml(view, legend);
+}
+
+function satellite(m, on) {     // the imagery under thin country colours, or the dark map
+  const map = m.map;
+  if (!map.getLayer("sat")) return;
+  map.setLayoutProperty("sat", "visibility", on ? "visible" : "none");
+  map.setLayoutProperty("osm-water", "visibility", on ? "none" : "visible");
+  map.setPaintProperty("land", "fill-opacity", on ? 0.22 : 0.92);
+  map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(on));
+  m.el.querySelector(".sat-toggle")?.classList.toggle("on", on);
 }
 
 function select(m, p, iso, fly) {
@@ -337,12 +387,29 @@ async function create(p, ui) {
     attributionControl: false, renderWorldCopies: false, dragRotate: false, maxPitch: 0 });
   m.map.addControl(new ML.NavigationControl({ showCompass: false }), "top-right");
   m.map.addControl(new ML.GlobeControl(), "top-right");
+  m.map.addControl({                              // DARK ⇄ SATELLITE, remembered (Atlynx's map-style picker)
+    onAdd() {
+      const box = document.createElement("div"), b = document.createElement("button");
+      box.className = "maplibregl-ctrl maplibregl-ctrl-group";
+      b.type = "button"; b.className = "sat-toggle"; b.title = "SATELLITE / DARK"; b.textContent = "SAT";
+      b.onclick = () => {
+        const on = !b.classList.contains("on");
+        try { localStorage.setItem(SAT_KEY, on ? "sat" : "dark"); } catch { /* not remembered */ }
+        satellite(m, on);
+      };
+      box.append(b);
+      return box;
+    }, onRemove() {},
+  }, "top-right");
   m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · geoBoundaries · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · US ITA · WTO · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data" }));
   el.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");   // folded to its ⓘ (MapLibre opens it until a drag)
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
     m.map.addLayer({ id: "areas-pattern", type: "fill", source: "areas", filter: ["==", ["get", "kind"], "contested"],
       paint: { "fill-pattern": "hatch" } }, "areas-edge");
+    let sat = false;
+    try { sat = localStorage.getItem(SAT_KEY) === "sat"; } catch { /* no storage: the dark map */ }
+    satellite(m, sat);
     res();
   }));
   m.map.on("mousemove", "land", (e) => {
@@ -384,6 +451,16 @@ async function create(p, ui) {
     m.tip.hidden = false;
   });
   m.map.on("mouseleave", "bases", () => { m.tip.hidden = true; });
+  m.map.on("mousemove", "trade-lines", (e) => {   // a trade line: who, which way, what share
+    const t = e.features?.[0]?.properties, nm = (q) => m.p.nodes?.[q]?.name ?? q;
+    if (!t) return;
+    m.tip.innerHTML = `<b>${esc(t.dir === "x" ? `${nm(m.sel)} → ${nm(t.partner)}` : `${nm(t.partner)} → ${nm(m.sel)}`)}</b>`
+      + `<span>${esc(`${Number(t.share).toFixed(1)} % OF ${m.sel}'S ${t.dir === "x" ? "EXPORTS" : "IMPORTS"} · ${m.trade?.[m.sel]?.y ?? ""}`)}</span><small>UN COMTRADE</small>`;
+    m.tip.style.left = `${e.point.x + 14}px`;
+    m.tip.style.top = `${e.point.y + 14}px`;
+    m.tip.hidden = false;
+  });
+  m.map.on("mouseleave", "trade-lines", () => { m.tip.hidden = true; });
   m.map.on("mousemove", "chokes", (e) => {      // a chokepoint: its traffic and what passes
     const c = e.features?.[0]?.properties;
     if (!c) return;

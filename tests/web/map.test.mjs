@@ -83,3 +83,18 @@ test("the card follows the view: one fact a line, a single rate once", async () 
   assert.match(cardHtml("ESP", n, "BLOCS", p), /NATO<\/span><b>North Atlantic Treaty Organization/);
   assert.equal(cardHtml("ESP", null, "TRADE", p), "");
 });
+
+test("TRADE draws its lines to the top partners each way, on great circles that never jump the map", async () => {
+  const { tradeLines } = await import("../../web/app/render/map.js");
+  const nodes = { USA: { lon: -98, lat: 39 }, CHN: { lon: 104, lat: 35 }, MEX: { lon: -102, lat: 23 }, JPN: { lon: 138, lat: 36 } };
+  const trade = { USA: { y: 2024, x: { MEX: 15.9, CHN: 7.1, ZZZ: 3 }, m: { CHN: 13.4, MEX: 15.5 } } };
+  const fc = tradeLines("USA", nodes, trade, 1);
+  assert.deepEqual(fc.features.map((f) => [f.properties.dir, f.properties.partner]), [["x", "MEX"], ["m", "MEX"]]);
+  const all = tradeLines("USA", nodes, trade).features;
+  assert.equal(all.length, 4);                                   // ZZZ: not on the map
+  const toChina = all.find((f) => f.properties.dir === "x" && f.properties.partner === "CHN").geometry.coordinates;
+  assert.deepEqual(toChina[0], [-98, 39]);
+  for (let i = 1; i < toChina.length; i++) assert.ok(Math.abs(toChina[i][0] - toChina[i - 1][0]) < 30);   // over the Pacific
+  assert.ok(toChina.at(-1)[0] < -180 && Math.abs(toChina.at(-1)[0] + 360 - 104) < 1e-6);
+  assert.deepEqual(tradeLines("FRA", nodes, trade).features, []);
+});
