@@ -30,6 +30,11 @@ VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "TARIFFS", "TRADE WA
 CONFLICT_ROWS = 150                 # UCDP lists ~500 this year; the deadliest shown, labelled "n OF m"
 
 HELP = [
+    {"h": "COUNTRIES", "vis": PRIV, "body": "RISK = the worst that holds: WAR (a state's armed conflict on its soil, "
+     "1,000+ battle deaths a year, UCDP) · CONFLICT (a smaller one) · VIOLENCE (no such conflict, but 100+ killed this "
+     "year: cartels, militias, attacks on civilians) · SANCTIONED (EU or US sanctions on it) · TENSE (its geopolitical "
+     "risk index in the top 10 % of its own history). KILLED YTD = UCDP's count this year. YOU HOLD = your money there. "
+     "STOCKS = broker names listed there (Enter lists them). Sanctions, tariffs, blocs and trade are on the map's card."},
     {"h": "MAP", "vis": PRIV, "body": "Drag to pan, wheel or pinch to zoom, G toggles the globe. Hover a country for "
      "its card, click it to move the COUNTRIES cursor there (and the cursor flies the map). The title's chips pick "
      "what paints it. Solid = who holds the ground; stripes = ground held against another state's claim (holder's "
@@ -160,7 +165,7 @@ def _nodes(d: dict, q: dict) -> dict:
         # rk: Natural Earth's label rank, micro-territories (< 200k people) named last
         out[iso] = {"name": n["name"], "lon": c["lon"], "lat": c["lat"], "rk": (c.get("rank") or 6) + (2 if (c.get("pop") or 0) < 200_000 else 0), "align": n["align"], "blocs": n["blocs"],
                     "gpr": _r((n.get("gpr") or {}).get("pct")), "deaths": w.get("deaths"),
-                    "d90": w.get("deaths_90d"), "war": n.get("war_level"), "regimes": n.get("sanctions", []),
+                    "d90": w.get("deaths_90d"), "war": n.get("war_level"), "wh": n.get("war_home"), "regimes": n.get("sanctions", []),
                     "us": [list(x) for x in n.get("us", [])],
                     # whose bases it hosts {operator: sites}, how many sites it keeps abroad (Wikipedia's list)
                     "bi": n.get("bases_in"), "bo": n.get("bases_out"), "bs": n.get("bases_shared"),
@@ -219,12 +224,16 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
 
 
 def _risk(n: dict) -> str | None:
-    """One word, the worst that holds: war on its soil (UCDP: 1,000+ deaths a year), armed conflict (fewer), EU or US
-    sanctions on it, tension (its GPR index at or above the 90th percentile of its own history)."""
-    if n.get("war") == 2:
+    """One word, the worst that holds: WAR = a state's armed conflict on its soil with 1,000+ battle deaths a year
+    (UCDP), CONFLICT = a smaller one, VIOLENCE = no such conflict but 100+ killed this year in organised violence
+    (cartels, militias, attacks on civilians), SANCTIONED = EU or US sanctions on it, TENSE = its GPR index at or above
+    the 90th percentile of its own history. Fighting abroad (the US and UK over the Red Sea) is not its risk."""
+    if n.get("wh") == 2:
         return "WAR"
-    if n.get("war"):
+    if n.get("wh"):
         return "CONFLICT"
+    if (n.get("deaths") or 0) >= 100:
+        return "VIOLENCE"
     if n.get("regimes") or n.get("us"):
         return "SANCTIONED"
     return "TENSE" if (n.get("gpr") or 0) >= 90 else None

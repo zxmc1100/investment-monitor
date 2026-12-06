@@ -803,7 +803,9 @@ def test_atlynx_bases_keep_facts_only_and_drop_former_and_withdrawn_ones():
 
 def test_a_countrys_risk_is_the_worst_that_holds():
     from monitor.screens.geo import _risk
-    assert _risk({"war": 2, "regimes": ["a"], "gpr": 99}) == "WAR"
-    assert _risk({"war": 1, "regimes": ["a"]}) == "CONFLICT"
+    assert _risk({"wh": 2, "regimes": ["a"], "gpr": 99}) == "WAR"
+    assert _risk({"wh": 1, "regimes": ["a"]}) == "CONFLICT"
+    assert _risk({"war": 2, "wh": None, "deaths": 9, "regimes": [], "us": []}) is None      # it fights abroad only
+    assert _risk({"wh": None, "deaths": 2578, "regimes": ["a"]}) == "VIOLENCE"
     assert _risk({"war": None, "regimes": [], "us": [["X", 1]], "gpr": 95}) == "SANCTIONED"
     assert _risk({"regimes": [], "us": [], "gpr": 90.0}) == "TENSE" and _risk({"regimes": [], "us": [], "gpr": 89.9}) is None

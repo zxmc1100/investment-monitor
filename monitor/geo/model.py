@@ -571,10 +571,12 @@ def gather(*, force: bool = False) -> dict:
         for x in b.get("partners") or []:
             if x in nodes:
                 nodes[x]["bases_shared"] = nodes[x].get("bases_shared", 0) + 1
-    write_text_atomic(sources.GEO_DIR / FACTS_FILE, json.dumps(
-        country_facts(nodes, found, {a["id"]: a["asof"] for a in checked}, p.get("ucdp_acd", {}).get("conflicts", []),
-                      {c["id"]: c["countries"] for c in p.get("ucdp_events", {}).get("conflicts", [])}),
-        ensure_ascii=False))
+    stated = country_facts(nodes, found, {a["id"]: a["asof"] for a in checked}, p.get("ucdp_acd", {}).get("conflicts", []),
+                           {c["id"]: c["countries"] for c in p.get("ucdp_events", {}).get("conflicts", [])})
+    for iso, f in stated["countries"].items():   # war ON its soil (war_level also counts fighting abroad)
+        if f["war"]:
+            nodes[iso]["war_home"] = f["war"]
+    write_text_atomic(sources.GEO_DIR / FACTS_FILE, json.dumps(stated, ensure_ascii=False))
     return {"asof": datetime.now(timezone.utc).isoformat(timespec="seconds"), "nodes": nodes, "edges": edges(p),
             "areas": [{k: a.get(k) for k in CARD} for a in found], "areas_v": write_areas(found), "acd": p.get("ucdp_acd", {}), "events": p.get("ucdp_events", {}),
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
