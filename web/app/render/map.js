@@ -62,12 +62,16 @@ export function groupsOn(fc, iso) {
     .filter((q) => q.fc != null && (q.state === iso || (q.claimants ?? []).includes(iso))).map((q) => q.holder ?? q.name))];
 }
 
-// a picked armed group's card: its name, its full name, where it holds or is active. Pure.
+// the ground it fights another for: contested zones whose name ("A / B", "A vs B") names it. Pure.
+export const contestedBy = (fc, key) => (fc?.features ?? []).map((f) => f.properties)
+  .filter((q) => q.kind === "contested" && (q.name ?? "").split(/ \/ | vs /).includes(key));
+
+// a picked armed group's card: its name, its full name, where it holds, is active or fights for ground. Pure.
 export function groupCard(key, fc, nodes = {}) {
   const parts = (fc?.features ?? []).map((f) => f.properties).filter((q) => q.fc != null && (q.holder ?? q.name) === key);
   if (!parts.length) return "";
   const where = {};
-  for (const q of parts) for (const c of q.claimants ?? []) (where[c] ??= new Set()).add(towns(q) || KIND[q.kind] || q.kind);
+  for (const q of [...parts, ...contestedBy(fc, key)]) for (const c of q.claimants ?? []) (where[c] ??= new Set()).add(towns(q) || KIND[q.kind] || q.kind);
   const full = parts.find((q) => q.full)?.full;
   return `<h4>${esc(parts[0].label ?? key)}</h4>${full ? `<div class="sub">${esc(full)}</div>` : ""}<h5>GROUND</h5>`
     + Object.entries(where).map(([c, ks]) => `<div class="kv"><span>${esc(nodes[c]?.name ?? c)}</span><b>${esc([...ks].join(" · "))}</b></div>`).join("");
@@ -617,7 +621,8 @@ function paint(m, p, view, iso) {
     if (map.getLayer(id)) map.setFilter(id, f ? ["all", base, mine(iso, groups)] : world && !night && id === "areas-line" ? NEVER : base);
   }
   // a picked armed group: all its pieces outlined and full, every other zone faint
-  const g = m.group && (view === "CONTROL" || view === "WAR") ? ["all", ["!=", ["get", "fc"], null], ["==", GKEY, m.group]] : null;
+  const g = m.group && (view === "CONTROL" || view === "WAR") ? ["any", ["all", ["!=", ["get", "fc"], null], ["==", GKEY, m.group]],
+    ["all", ["==", ["get", "kind"], "contested"], ["in", ["get", "name"], ["literal", contestedBy(m.areasFc, m.group).map((q) => q.name)]]]] : null;
   map.setFilter("group-line", g ?? NEVER);
   if (g && !m.sat) map.setPaintProperty("areas-fill", "fill-opacity", ["case", g, 0.9, ["!=", ["get", "hmc"], null], 1, 0.22]);
   map.setFilter("fronts", f ? lineOf(iso) : world ? NEVER : null);

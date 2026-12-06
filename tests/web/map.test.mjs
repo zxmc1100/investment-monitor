@@ -165,4 +165,7 @@ test("an armed group is one across borders: a country's groups by name, a picked
   assert.match(card, /COL<\/span><b>HELD/);
   assert.match(card, /Peru<\/span><b>HELD/);
   assert.equal(groupCard("NONE", fc), "");
+  fc.features.push({ properties: { name: "Clan del Golfo / CNEB", kind: "contested", claimants: ["ECU"] } });
+  assert.match(groupCard("CNEB", fc), /ECU<\/span><b>CONTESTED/);     // ground it fights another for
+  assert.doesNotMatch(groupCard("ELN", fc), /ECU/);
 });
