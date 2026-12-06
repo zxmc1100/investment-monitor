@@ -33,13 +33,12 @@ const LINES = { "areas-edge": ["all", ZONE, ["==", ["get", "hmc"], null], ["!=",
   "areas-pattern": ["==", ["get", "kind"], "contested"] };
 const zoneFill = (pal = MC_HELD, fac = FACTION) => ["case", ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...pal.flatMap((c, i) => [i, c]).slice(2), pal[0]],
   ["!=", ["get", "fc"], null], ["match", ["get", "fc"], ...fac.flatMap((c, i) => [i, c]).slice(2), fac[0]], "#000000"];
-// the factions' colours beside a picked country: one near its own colour (JNIM's orange on Burkina's) gives way to
-// the palette's farthest from it. Pure.
+// the factions' colours beside a picked country: one near its own colour (JNIM's orange on Burkina's) darkens — a
+// swap to another palette colour made it its neighbour's (IS Sahel's violet). Pure.
 export function factionsBeside(accent, near = 70) {
   const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
   const d = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
-  const far = FACTION.reduce((x, c) => (d(c, accent) > d(x, accent) ? c : x));
-  return FACTION.map((c) => (d(c, accent) < near ? far : c));
+  return FACTION.map((c) => (d(c, accent) < near ? mix(c, "#06080b", 0.5) : c));
 }
 const ZONE_FILL = zoneFill();
 const NEVER = ["==", ["literal", 1], 0];      // no feature (["==", 1, 0] reads as a legacy filter and is refused)

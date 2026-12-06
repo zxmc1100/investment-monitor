@@ -147,5 +147,6 @@ test("a faction coloured near the picked country's own colour takes the palette'
   const { factionsBeside } = await import("../../web/app/render/map.js");
   const pal = factionsBeside("#d0703a");
   assert.notEqual(pal[6], "#b0703a");              // JNIM's orange beside Burkina's
+  assert.ok(!pal.slice(0, 6).concat(pal.slice(7)).includes(pal[6]));   // and no other faction's colour
   assert.equal(pal[2], "#6f9fbf");                 // a far one keeps its own
 });
