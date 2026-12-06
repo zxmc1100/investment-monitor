@@ -101,7 +101,7 @@ def areas(p: dict) -> list[dict]:
             for f in control.ucdp_presence(p.get("ucdp_events", {}), p.get("districts"), drawn)]
     mc = _map_colours()
     out = [{**a, "state": st, "hmc": mc[st] if st and a.get("kind") == "held" else None,
-            "label": label(a.get("name") or a.get("holder") or ""), "lp": label_point(a["geometry"]),
+            "label": label(a.get("name") or a.get("holder") or "", a.get("src")), "lp": label_point(a["geometry"]),
             "lps": label_points(a["geometry"], GREY_KM2) if a.get("src") == "deepstate" and a.get("kind") == "contested" else None}
            for a in out for st in [a.get("state") or (a.get("holder") if a.get("holder") in mc else None)]]
     return faction_colours(out)
@@ -185,11 +185,12 @@ def label_points(geometry: dict, km2: float) -> list:
             if q.area * 111 ** 2 * math.cos(math.radians(q.centroid.y)) >= km2 for p in [q.representative_point()]]
 
 
-def label(name: str) -> str:
+def label(name: str, src: str | None = None) -> str:
     """An area's name as the map writes it: its first clause, the common name a parenthesis gives, no allies.
-    'Ansarullah (Houthis) and allies' → 'Houthis'; 'Sunni jihadists, including al-Qaeda (AQAP), …' → 'Sunni jihadists'."""
+    'Ansarullah (Houthis) and allies' → 'Houthis'; 'Sunni jihadists, including al-Qaeda (AQAP), …' → 'Sunni jihadists'.
+    UCDP's parenthesis names a place, not the group: 'Kuluna (Kinshasa)' → 'Kuluna'."""
     s = re.split(r"[,;]", name)[0]
-    if (m := re.search(r"\(([A-Z][^)]{1,24})\)", s)):
+    if src != "ucdp" and (m := re.search(r"\(([A-Z][^)]{1,24})\)", s)):
         return m.group(1)
     s = re.sub(r"\s*\([^)]*\)", "", s)
     s = re.sub(r"\s+and (allies|allied\b.*)$", "", s).strip()

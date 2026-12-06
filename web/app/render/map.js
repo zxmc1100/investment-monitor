@@ -527,7 +527,8 @@ function paint(m, p, view, iso) {
   map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held, ZONE_FILL] : zoneFill(pal));
   map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(m.sat, f ? iso : null));
   if (map.getLayer("claim-hatch")) {
-    map.setFilter("claim-hatch", f ? ["all", ZONE, ["!=", ["get", "state"], iso], ["in", iso, ["to-string", ["get", "claimants"]]]] : ["==", ["get", "kind"], "-"]);
+    map.setFilter("claim-hatch", f ? ["all", ZONE, ["!=", ["get", "kind"], "presence"], ["!=", ["get", "state"], iso],   // active ≠ held
+      ["in", iso, ["to-string", ["get", "claimants"]]]] : ["==", ["get", "kind"], "-"]);
     map.updateImage("claim", pattern("stripes", f ? f.accent : "#ffffff"));
   }
   for (const [id, base] of Object.entries(LINES)) {

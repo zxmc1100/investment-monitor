@@ -189,6 +189,7 @@ def test_an_area_is_labelled_by_its_common_name():
     assert model.label("Puntland regional Government and allied groups") == "Puntland regional Government"
     assert model.label("Sudan People's Liberation Movement–North (al-Hilu)") == "Sudan People's Liberation Movement–North"
     assert model.label("Former SDF now part of the Syrian Armed Forces") == "Former SDF"
+    assert model.label("Kuluna (Kinshasa)", "ucdp") == "Kuluna" and model.label("SPLM/A - IO", "ucdp") == "SPLM/A - IO"
 
 
 def test_chokepoints_week_against_the_same_week_a_year_before():
