@@ -872,6 +872,9 @@ def test_atlynx_zones_draw_who_holds_ground_never_a_state_on_its_own_and_replace
     assert by["JNIM (al-Qaeda)"]["kind"] == "held" and by["JNIM (al-Qaeda)"]["state"] is None and by["JNIM (al-Qaeda)"]["claimants"] == ["BFA"]
     assert by["Israeli Occupation of Southern Syria"]["state"] == "ISR" and by["Israeli Occupation of Southern Syria"]["claimants"] == ["SYR"]
     assert by["Turkish Influence in Northern Syria"]["state"] == "TUR"
+    area_c, _ = model.atlynx_zones({"me": [{"layer": "me_polygons", "geometry": sq(35.2, 31.9, 0.2),
+                                            "props": {"WP_Name": "Israel", "MapTint_3": "ISR", "GENC_3": "ARC", "Map_Label": "Area C"}}]})
+    assert [(a["name"], a["state"], a["claimants"]) for a in area_c] == [("Area C", "ISR", ["PSE"])]
     assert by["CJNG vs Sinaloa Cartel"]["kind"] == "contested" and by["CJNG"]["kind"] == "presence"
     assert by["CJNG"]["rev"] == "ATLYNX 2026-12-06" and by["CJNG"]["src"] == "atlynx"
 

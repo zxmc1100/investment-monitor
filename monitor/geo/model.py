@@ -168,10 +168,12 @@ def atlynx_zones(files: dict[str, list[dict]], fetched: str = "") -> tuple[list[
             st = tint if state(tint) else owner if state(owner) else None
             if st is None and tint == main:
                 continue
+            # a zone named only as its holder state ('Israel' in the West Bank) is named by its place ('Area C')
+            name = pr.get("Map_Label") if st and holder.lower() == cs[st]["name"].lower() and pr.get("Map_Label") else holder
             for iso, g in pieces:
                 if iso == st or (iso != main and shapely.buffer(g, -SPILL).is_empty):
                     continue
-                out.append({"name": holder, "kind": kind, "holder": holder, "claimants": [iso], "backer": None,
+                out.append({"name": name, "kind": kind, "holder": holder, "claimants": [iso], "backer": None,
                             "state": st, "src": "atlynx", "module": file, "rev": f"ATLYNX {fetched}".strip(),
                             "geometry": world._geojson(g)})
     return [a for a in out if a["geometry"]], {iso: shapely.union_all(v) for iso, v in ground.items()}
