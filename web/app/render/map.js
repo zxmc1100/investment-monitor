@@ -51,7 +51,7 @@ const NEVER = ["==", ["literal", 1], 0];      // no feature (["==", 1, 0] reads 
 // a group ACTIVE (cases, not a front): lighter — less so over a picked country's own strong colour, or it vanishes
 const ZONE_OPACITY = (focus = false) => ["case", ["==", ["get", "kind"], "buffer"], 0.55, ["!=", ["get", "hmc"], null], 1,
   ["==", ["get", "kind"], "presence"], focus ? 0.7 : 0.45, ["!=", ["get", "fc"], null], 0.82, 0];
-const GKEY = ["coalesce", ["get", "holder"], ["get", "name"], ""];   // an armed group: every piece of it, every map
+const GKEY = ["coalesce", ["get", "org"], ["get", "holder"], ["get", "name"], ""];   // an armed group: every piece of it, every map
 const groupIn = (groups) => ["all", ["!=", ["get", "fc"], null], ["in", GKEY, ["literal", groups]]];
 // on its ground or held by it — and every piece of a group that is (a zone cut by its border stays one)
 const mine = (cur, groups = []) => ["any", ["==", ["get", "state"], cur], ["in", cur, ["to-string", ["get", "claimants"]]], groupIn(groups)];
@@ -59,7 +59,7 @@ const mine = (cur, groups = []) => ["any", ["==", ["get", "state"], cur], ["in",
 // the armed groups (by name) with ground on a country. Pure.
 export function groupsOn(fc, iso) {
   return [...new Set((fc?.features ?? []).map((f) => f.properties)
-    .filter((q) => q.fc != null && (q.state === iso || (q.claimants ?? []).includes(iso))).map((q) => q.holder ?? q.name))];
+    .filter((q) => q.fc != null && (q.state === iso || (q.claimants ?? []).includes(iso))).map((q) => q.org ?? q.holder ?? q.name))];
 }
 
 // the ground it fights another for: contested zones whose name ("A / B", "A vs B") names it. Pure.
@@ -68,12 +68,13 @@ export const contestedBy = (fc, key) => (fc?.features ?? []).map((f) => f.proper
 
 // a picked armed group's card: its name, its full name, where it holds, is active or fights for ground. Pure.
 export function groupCard(key, fc, nodes = {}) {
-  const parts = (fc?.features ?? []).map((f) => f.properties).filter((q) => q.fc != null && (q.holder ?? q.name) === key);
+  const parts = (fc?.features ?? []).map((f) => f.properties).filter((q) => q.fc != null && (q.org ?? q.holder ?? q.name) === key);
   if (!parts.length) return "";
   const where = {};
   for (const q of [...parts, ...contestedBy(fc, key)]) for (const c of q.claimants ?? []) (where[c] ??= new Set()).add(towns(q) || KIND[q.kind] || q.kind);
-  const full = parts.find((q) => q.full)?.full;
-  return `<h4>${esc(parts[0].label ?? key)}</h4>${full ? `<div class="sub">${esc(full)}</div>` : ""}<h5>GROUND</h5>`
+  const title = parts.every((q) => q.label === parts[0].label) ? parts[0].label ?? key : key;     // its branches: the organisation
+  const full = parts.find((q) => q.full && q.full !== title)?.full;
+  return `<h4>${esc(title)}</h4>${full ? `<div class="sub">${esc(full)}</div>` : ""}<h5>GROUND</h5>`
     + Object.entries(where).map(([c, ks]) => `<div class="kv"><span>${esc(nodes[c]?.name ?? c)}</span><b>${esc([...ks].join(" · "))}</b></div>`).join("");
 }
 const lineOf = (cur) => ["any", ["==", ["get", "holder"], cur], ["==", ["get", "claimant"], cur]];   // a front: its two sides
@@ -866,13 +867,13 @@ async function create(p, ui) {
   m.map.on("mouseleave", "chokes", () => { m.tip.hidden = true; });
   m.map.on("click", (e) => {                 // a country: the cursor to it (it again: no country); the sea: no country
     const z = m.map.queryRenderedFeatures(e.point, { layers: ["areas-fill"] }).find((f) => f.properties.fc != null)?.properties;
-    const key = z ? z.holder ?? z.name : null;
+    const key = z ? z.org ?? z.holder ?? z.name : null;
     if (key && m.ui) {                         // an armed group: it, all its pieces (it again: back)
       if (key === m.group) return free(m, m.free);
       m.group = key;
       m.free = true;
       apply(m, m.p, m.ui);
-      const box = boxes({ features: (m.areasFc?.features ?? []).filter((f) => f.properties.fc != null && (f.properties.holder ?? f.properties.name) === key)
+      const box = boxes({ features: (m.areasFc?.features ?? []).filter((f) => f.properties.fc != null && (f.properties.org ?? f.properties.holder ?? f.properties.name) === key)
         .map((f) => ({ ...f, properties: { iso: "g" } })) }).g;
       if (box) m.map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: { top: 50, bottom: 50, left: m.card.offsetWidth + 40, right: 70 }, maxZoom: 7, duration: 1200, essential: true });
       return;

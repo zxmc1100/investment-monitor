@@ -72,7 +72,7 @@ DENSITY_SEEN = 3                        # samples with ships a window needs to b
 COAST_DEG = 0.5                         # a lane end this near a country's main piece is on its coast
 FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
 LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "lp", "lps", "hmc", "state", "fc",
-         "full")
+         "full", "org")
 GREY_KM2 = 25                           # a grey-zone piece this large is named where it lies (Kherson's bank, each front)
 CARD = ("name", "label", "kind", "holder", "claimants", "backer", "src", "rev", "towns", "state")   # the payload's: card + TUI
 
@@ -120,6 +120,9 @@ def areas(p: dict) -> list[dict]:
             "lp": None if (a.get("name") or "").lower() in named else label_point(a["geometry"]),
             "lps": label_points(a["geometry"], GREY_KM2) if a.get("src") == "deepstate" and a.get("kind") == "contested" else None}
            for a in out for st in [a.get("state") or (a.get("holder") if a.get("holder") in mc else None)]]
+    for a in out:
+        if a.get("hmc") is None and a.get("kind") not in ("contested", "buffer"):
+            a["org"] = org(a)
     return one_label(faction_colours(out))
 
 
@@ -247,12 +250,19 @@ FACTIONS = 10
 FACTION_NEAR = 0.5                      # ° within which two armed groups' colours must differ
 
 
+def org(a: dict) -> str:
+    """The organisation an area's group belongs to: Islamic State's branches are one (UCDP says "IS", Atlynx names
+    each province); any other its own name."""
+    n = (a.get("holder") or a.get("name") or "").strip()
+    return "Islamic State" if n == "IS" or n.lower().startswith("islamic state") else n
+
+
 def one_label(found: list[dict]) -> list[dict]:
     """A group's pieces that touch (a zone cut by a border) are named once, on the largest; one far off keeps its name."""
     by: dict[str, list] = {}
     for a in found:
         if a.get("fc") is not None and a.get("lp") and a.get("geometry"):
-            by.setdefault((a.get("holder") or a.get("name") or "").lower(), []).append(a)
+            by.setdefault(org(a).lower(), []).append(a)
     for parts in by.values():
         seen: list = []
         for a, g in sorted(((a, shapely.make_valid(shape(a["geometry"]))) for a in parts), key=lambda x: -x[1].area):
@@ -270,7 +280,7 @@ def faction_colours(found: list[dict]) -> list[dict]:
     groups: dict[str, list] = {}
     for a in sorted(found, key=lambda a: -(a.get("towns") or 0)):
         if a.get("hmc") is None and a.get("kind") not in ("contested", "buffer"):
-            groups.setdefault((a.get("holder") or a.get("name") or "").lower(), []).append(a)
+            groups.setdefault(org(a).lower(), []).append(a)
     taken: dict[str, set] = {}
     placed: list[tuple] = []                    # (shape, its bounds grown by FACTION_NEAR, colour)
     for key, members in groups.items():         # the largest piece's order

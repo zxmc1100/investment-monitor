@@ -1054,3 +1054,8 @@ def test_a_groups_touching_pieces_are_named_once_a_far_one_keeps_its_name():
          {"holder": "CNEB", "fc": 1, "lp": [20, 1], "geometry": sq(20)}]         # far away
     out = model.one_label(a)
     assert [x["lp"] for x in out] == [None, [2, 1], [20, 1]]
+
+
+def test_islamic_states_branches_are_one_organisation():
+    assert {model.org({"holder": n}) for n in ("IS", "Islamic State in Greater Sahara", "Islamic State – West Africa Province")} == {"Islamic State"}
+    assert model.org({"name": "JNIM (al-Qaeda)"}) == "JNIM (al-Qaeda)"

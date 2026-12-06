@@ -168,4 +168,8 @@ test("an armed group is one across borders: a country's groups by name, a picked
   fc.features.push({ properties: { name: "Clan del Golfo / CNEB", kind: "contested", claimants: ["ECU"] } });
   assert.match(groupCard("CNEB", fc), /ECU<\/span><b>CONTESTED/);     // ground it fights another for
   assert.doesNotMatch(groupCard("ELN", fc), /ECU/);
+  const is = { features: [z("IS", ["PAK"], "presence", { org: "Islamic State", full: "Islamic State" }),
+    z("Islamic State in Somalia", ["SOM"], "held", { org: "Islamic State", label: "Islamic State in Somalia" })] };
+  assert.match(groupCard("Islamic State", is), /<h4>Islamic State<\/h4><h5>/);     // its branches under one name
+  assert.match(groupCard("Islamic State", is), /SOM<\/span><b>HELD/);
 });
