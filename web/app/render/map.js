@@ -901,6 +901,8 @@ async function create(p, ui) {
     if (iso === m.lastKey) return free(m, !m.free);
     m.ui.setCursor(m.p.follows, iso);
   });
+  // the card ends above the legend, whose rows wrap with the width and the view
+  new ResizeObserver(() => el.style.setProperty("--legend-h", `${m.legend.offsetHeight}px`)).observe(m.legend);
   new ResizeObserver(() => m.map.resize()).observe(el);
   return m;
 }

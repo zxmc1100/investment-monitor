@@ -316,7 +316,7 @@ tr.dn td { color: var(--dn); }
 .geomap .legend i.pat.dots { background: #c0392b radial-gradient(rgba(255,255,255,.7) 1px, transparent 1.5px) 0 0 / 4px 4px; }
 .geomap .legend i.pat.hatch { background: #c0392b repeating-linear-gradient(45deg, rgba(255,255,255,.5) 0 1px, transparent 1px 4px),
   repeating-linear-gradient(135deg, rgba(255,255,255,.5) 0 1px, transparent 1px 4px); }
-.geomap .card { position: absolute; left: 6px; top: 6px; width: 270px; max-height: calc(100% - 40px); overflow: auto;
+.geomap .card { position: absolute; left: 6px; top: 6px; width: 270px; max-height: calc(100% - var(--legend-h, 30px) - 20px); overflow: auto;
   background: #080a0e; border: 1px solid var(--amber); padding: 6px 8px; font-size: 11px; box-shadow: 0 0 18px rgba(255,160,40,.18); }
 .geomap .card { scrollbar-width: none; }                 /* scrolls by wheel; a bar sat over the × and the values */
 .geomap .card::-webkit-scrollbar { display: none; }
