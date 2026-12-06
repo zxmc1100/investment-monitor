@@ -104,6 +104,8 @@ td.tx, th.tx { max-width: 0; min-width: 6ch; overflow: hidden; text-overflow: el
 /* a `whole` table (render/table.js wholeNames): names at their natural width, whole columns give way instead */
 table.natural td.tx, table.natural th.tx { max-width: none; overflow: visible; }
 table.natural th.tx { width: auto !important; }
+table.natural :is(td, th).tx { width: 1% !important; }            /* names as long as they are: no column takes slack … */
+.grid-table :is(td, th).fill { width: auto; padding: 0; }         /* … but the empty last one */
 .grid-table .gone { display: none; }
 .panel > .h .hid { font-weight: 400; cursor: pointer; }
 .panel > .h .picks .gap { cursor: default; opacity: .6; }

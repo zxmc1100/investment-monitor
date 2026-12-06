@@ -259,7 +259,8 @@ def _countries(nodes: dict, held: bool) -> dict:
     rows = sorted(({"iso": iso, "name": n["name"], "risk": _risk(n), "deaths": n["deaths"] or None,
                     "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()),
                   key=lambda r: (RISKS.index(r["risk"]), -(r["held"] or 0), -(r["univ"] or 0), r["name"]))
-    cols = [{"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
+    cols = [{"k": "iso", "label": "ISO", "fmt": "tkr", "vis": PRIV},
+            {"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
             {"k": "risk", "label": "RISK", "fmt": "text", "vis": PRIV},
             {"k": "deaths", "label": "KILLED YTD", "fmt": "int", "vis": PRIV, "align": "r"},
             *([{"k": "held", "label": "YOU HOLD", "fmt": "pct:1", "vis": PRIV, "align": "r"}] if held else []),

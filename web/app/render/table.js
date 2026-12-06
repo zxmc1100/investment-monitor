@@ -165,18 +165,19 @@ export function table(body, p, ui) {
     const w = Object.hasOwn(share, c.k) ? ` style="width:${share[c.k]}%"` : "";
     return `<th class="${`${colClass(c)} ${on ? "sorted" : ""}`.trim()}"${w} data-col="${esc(c.k)}">${esc(c.label)}${on ? (st.sort[1] === "desc" ? " ▼" : " ▲") : ""}</th>`;
   }).join("");
+  const fill = p.whole ? '<td class="fill"></td>' : "";      // a whole table's columns sit side by side: the slack goes last
   const tbody = rows.map((r) => {
     const k = r[p.key];
     const cls = [k === st.cursor ? "cur" : "", r._closed ? "closed" : "", r._stale ? "stale" : "", r._hot ? "hot" : "", r._dn ? "dn" : ""].join(" ").trim();
-    return `<tr class="${cls}" data-key="${esc(k)}">${cols.map((c) => cell(r, c, k)).join("")}</tr>`;
+    return `<tr class="${cls}" data-key="${esc(k)}">${cols.map((c) => cell(r, c, k)).join("")}${fill}</tr>`;
   }).join("");
   const foot = p.total
-    ? `<tfoot><tr class="tot">${cols.map((c) => (c.k in p.total ? cell(p.total, c, "__total__") : blankCell(c))).join("")}</tr></tfoot>`
+    ? `<tfoot><tr class="tot">${cols.map((c) => (c.k in p.total ? cell(p.total, c, "__total__") : blankCell(c))).join("")}${fill}</tr></tfoot>`
     : "";
   const more = closed ? `<div class="more" data-act="closed">${st.showClosed ? "− HIDE" : "+ SHOW"} ${closed} CLOSED</div>` : "";
-  body.innerHTML = `<table class="grid-table"><thead><tr>${head}</tr></thead><tbody>${tbody}</tbody>${foot}</table>${more}`;
+  body.innerHTML = `<table class="grid-table"><thead><tr>${head}${fill.replaceAll("td", "th")}</tr></thead><tbody>${tbody}</tbody>${foot}</table>${more}`;
 
-  body.querySelectorAll("th").forEach((th) => th.addEventListener("click", () => ui.sortBy(p.id, th.dataset.col)));
+  body.querySelectorAll("th[data-col]").forEach((th) => th.addEventListener("click", () => ui.sortBy(p.id, th.dataset.col)));
   body.querySelectorAll("tbody tr").forEach((tr) => tr.addEventListener("click", () => ui.setCursor(p.id, tr.dataset.key)));
   body.querySelector('[data-act="closed"]')?.addEventListener("click", () => ui.toggleClosed(p.id));
   // A table wider than its panel goes .tight: columns flagged lo give way and cells pad less — measured, so a mid-width

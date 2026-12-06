@@ -500,7 +500,8 @@ export function tradeLines(cur, nodes, trade, top = 10, net = null) {
 
 export function cardHtml(iso, n, view, p = {}, bases = []) {
   if (!n) return "";
-  const row = (k, v) => (v === null || v === undefined || v === "" ? "" : `<div class="kv" title="${esc(`${k} · ${v}`)}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`);
+  // nothing to say (NONE, NOTHING …): no line
+  const row = (k, v) => (v === null || v === undefined || v === "" || /^(NONE|NOTHING)\b/.test(v) ? "" : `<div class="kv" title="${esc(`${k} · ${v}`)}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`);
   const head = (t) => `<h5>${esc(t)}</h5>`;
   const list = (xs, f) => xs.slice(0, CARD_ROWS).map(f).join("") + (xs.length > CARD_ROWS ? `<div class="kv"><span>+${xs.length - CARD_ROWS} MORE</span></div>` : "");
   const num = (v) => (v == null ? null : v.toLocaleString("en-US"));
@@ -522,7 +523,7 @@ export function cardHtml(iso, n, view, p = {}, bases = []) {
       const zones = grouped(on, (a) => [a.label ?? a.name ?? name(a.holder),
         a.towns ? towns(a) : a.kind === "held" && a.state && a.state !== iso ? `BY ${a.state}` : KIND[a.kind]]);   // ELN is no state
       body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war)
-        + (zones.length ? head("GROUND IT DOES NOT HOLD") + list(zones, (r) => r) : row("GROUND IT DOES NOT HOLD", "NONE"))
+        + (zones.length ? head("GROUND IT DOES NOT HOLD") + list(zones, (r) => r) : "")
         + (buffers.length ? head("ON ITS SOIL") + list(buffers, (a) => row(a.label ?? a.name ?? "?", KIND.buffer)) : "")
         + (active.length ? head("ARMED GROUPS ACTIVE") + list(grouped(active, (a) => [a.label ?? a.name ?? "?", towns(a) || KIND.presence]), (r) => r)
           + row(active[0].rev?.split(" ")[0] ?? "", active[0].rev?.replace(/^\S+ /, "") ?? "") : "")
@@ -541,29 +542,29 @@ export function cardHtml(iso, n, view, p = {}, bases = []) {
       const backers = edges.filter((e) => e[2] !== "war" && e[1] === iso).map((e) => e[0]);
       const backs = edges.filter((e) => e[2] !== "war" && e[0] === iso).map((e) => e[1]);
       const uniq = (xs) => [...new Set(xs)].join(" ");
-      body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war) + row("DEATHS THIS YEAR", num(n.deaths) ?? "0")
-        + row("LAST 90 DAYS", num(n.d90) ?? "0") + row("FIGHTING", uniq(foes) || null) + row("BACKED BY", uniq(backers) || null)
+      body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war) + row("DEATHS THIS YEAR", num(n.deaths))
+        + row("LAST 90 DAYS", num(n.d90)) + row("FIGHTING", uniq(foes) || null) + row("BACKED BY", uniq(backers) || null)
         + row("MULTINATIONAL FORCE", n.mf ? `${n.mf} STATES` : null)
         + row("BACKS", uniq(backs) || null);
       break;
     }
     case "TENSION":
       body = row("GEOPOLITICAL RISK", n.gpr != null ? `${Math.round(n.gpr)} %ILE OF ITS PAST` : "NOT AMONG GPR'S 44 COUNTRIES")
-        + row("DEATHS THIS YEAR", num(n.deaths) ?? "0");
+        + row("DEATHS THIS YEAR", num(n.deaths));
       break;
     case "SANCTIONS":
-      body = head(`EU REGIMES · ${n.regimes?.length ?? 0}`) + list(n.regimes ?? [], (r) => `<div class="line" title="${esc(r)}">${esc(r)}</div>`)
-        + head(`US OFAC PROGRAMS · ${n.us?.length ?? 0}`) + list(n.us ?? [], ([t, k]) => row(t, `${num(k)} LISTED`));
+      body = (n.regimes?.length ? head(`EU REGIMES · ${n.regimes.length}`) + list(n.regimes, (r) => `<div class="line" title="${esc(r)}">${esc(r)}</div>`) : "")
+        + (n.us?.length ? head(`US OFAC PROGRAMS · ${n.us.length}`) + list(n.us, ([t, k]) => row(t, `${num(k)} LISTED`)) : "");
       break;
     case "TARIFFS":
       body = n.tar ? row("US HEADINGS NAMING IT", n.tar[0]) + row("DUTY ADDED", span(n.tar[1], n.tar[2], "+")) + row("FLAT DUTY", span(n.tar[3], n.tar[4]))
         + `<div class="line dim">IN FORCE, SUPERSEDED OR SCHEDULED: NO ONE RATE</div>` : row("US HEADINGS NAMING IT", "NONE");
       break;
     case "TRADE WAR":
-      body = head(`WTO TRADE DEFENCE SINCE ${p.defence_since ?? 1995}`) + row("MEASURES ON ITS GOODS", num(n.tw?.[0]) ?? "NONE")
+      body = (n.tw?.[0] || n.tw?.[1] ? head(`WTO TRADE DEFENCE SINCE ${p.defence_since ?? 1995}`) : "") + row("MEASURES ON ITS GOODS", num(n.tw?.[0]) ?? "NONE")
         + list(n.twho ?? [], ([q, k]) => row(`  BY ${name(q)}`, num(k)))
         + row(n.tweu ? "BY THE EU (FOR IT)" : "ITS OWN MEASURES", num(n.tw?.[1]) ?? "NONE")
-        + head("RETALIATION VS US TARIFFS") + row("IN FORCE", n.ret ? `${n.ret[0]} OF ${n.ret[1]} LISTED` : "NONE LISTED");
+        + (n.ret ? head("RETALIATION VS US TARIFFS") + row("IN FORCE", `${n.ret[0]} OF ${n.ret[1]} LISTED`) : "");
       break;
     case "TRADE": case "SHIPPING":
       body = (view === "SHIPPING" && n.ports?.length ? head("BUSIEST PORTS · VESSELS (PORTWATCH)") + list(n.ports, ([q, v]) => row(q, v.toLocaleString("en"))) : "")
