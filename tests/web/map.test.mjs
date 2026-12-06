@@ -51,3 +51,17 @@ test("TARIFFS paints by how many US tariff headings name the country", () => {
   assert.equal(fill.DEU, "#23272e");
   assert.equal(legend[1][0], "22 HEADINGS");
 });
+
+test("TRADE WAR paints who imposed measures on the cursor's goods; the EU's count for every member", () => {
+  const nodes = { CHN: {}, USA: {}, DEU: {}, FRA: {}, IND: {}, BRA: {} };
+  const d = { by: { USA: { CHN: 190, EU: 34 }, EU: { CHN: 142 }, IND: { CHN: 257, DEU: 2 } }, eu: ["DEU", "FRA"] };
+  const { fill, legend } = viewPaint("TRADE WAR", nodes, d, "CHN");
+  assert.equal(fill.DEU, fill.FRA);                       // the EU's 142, on both members
+  assert.notEqual(fill.IND, fill.USA);
+  assert.equal(fill.BRA, "#23272e");
+  assert.equal(fill.CHN, "#23272e");                      // never itself
+  assert.equal(legend[1][0], "257 SINCE 1995");
+  const de = viewPaint("TRADE WAR", nodes, d, "DEU").fill;   // an EU member: its own + the EU-wide ones
+  assert.notEqual(de.USA, "#23272e");
+  assert.equal(de.FRA, "#23272e");                        // a fellow member never imposes on it
+});

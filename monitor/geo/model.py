@@ -30,13 +30,16 @@ STEPS = {
     "us_tariffs": lambda raw: parse.us_tariffs(raw),
     "supply": lambda raw: parse.supply(raw),
     "tpu": lambda raw: parse.tpu(raw),
+    "wto_ad": lambda raw: parse.wto_measures(raw),
+    "wto_cv": lambda raw: parse.wto_measures(raw),
+    "us_retaliation": lambda raw: parse.us_retaliation(raw),
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
 TRADE_FILE = "trade_map.json"          # every reporter's partner shares (1 dp): the map's TRADE view fetches it
 CELLS_FILE = "cells.json"              # UCDP's events in 1° cells (the WAR view's circles)
 # what /api/geo/<name> serves, and what it answers before the first gather
 SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), "cells": (CELLS_FILE, {"cells": [], "names": []}),
-          "trade": (TRADE_FILE, {})}
+          "trade": (TRADE_FILE, {}), "defence": ("defence_map.json", {"by": {}, "eu": []})}
 FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
 LIGHT = ("name", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "color")
 
@@ -105,9 +108,27 @@ def write_trade(p: dict) -> str:
     return _write(TRADE_FILE, text)
 
 
+def defence(p: dict) -> dict:
+    """WTO anti-dumping + countervailing measures each member imposed on each exporter since 1995, summed per pair;
+    the EU as one member ("EU", imposer and exporter alike)."""
+    by: dict[str, dict[str, int]] = {}
+    for sid in ("wto_ad", "wto_cv"):
+        for imp, row in p.get(sid, {}).get("by", {}).items():
+            for exp, n in row.items():
+                by.setdefault(imp, {})[exp] = by.get(imp, {}).get(exp, 0) + n
+    return by
+
+
+def write_defence(p: dict) -> str:
+    """The pairs for the map's TRADE WAR view → local/geo/defence_map.json; its version for the map's URL."""
+    text = json.dumps({"by": defence(p), "eu": list(blocs.BLOCS["EU"][2])}, separators=(",", ":"))
+    return _write(SERVED["defence"][0], text)
+
+
 def network(p: dict) -> dict[str, dict]:
     """Every country a node; what each source says about it, under that source's id."""
     acd = p.get("ucdp_acd", {}).get("conflicts", [])
+    by = defence(p)
     nodes = {}
     for iso, c in world.countries().items():
         n = {"name": c["name"], "region": c.get("region"), "align": blocs.align(iso), "blocs": blocs.of(iso)}
@@ -145,6 +166,16 @@ def network(p: dict) -> dict[str, dict]:
                for rank, (who, share) in enumerate(g["x"]) if who == iso]
         if sup:                              # (good, share of reporters' exports %, exporter rank), best rank first
             n["supply"] = sorted(sup, key=lambda x: (x[2], -x[1]))
+        eu = iso in blocs.BLOCS["EU"][2]
+        on = sorted(((imp, row.get(iso, 0) + (row.get("EU", 0) if eu else 0)) for imp, row in by.items()
+                     if imp != iso and not (eu and imp == "EU")), key=lambda x: -x[1])
+        on = [x for x in on if x[1]]
+        mine = by.get("EU" if eu else iso, {})
+        if on or mine:                       # measures on its goods (incl. EU-wide ones on an EU member) and its own
+            n["defence"] = {"on": sum(v for _, v in on), "who": on[:3], "by": sum(mine.values()),
+                            "at": sorted(mine.items(), key=lambda x: -x[1])[:3], "as_eu": eu and bool(mine)}
+        if (ret := [m for m in p.get("us_retaliation", {}).get("measures", []) if m["iso"] == iso]):
+            n["retaliation"] = [{k: m[k] for k in ("action", "rates", "since", "state", "note")} for m in ret]
         if (us := p.get("ofac", {}).get("countries", {}).get(iso)):
             n["us"] = sorted(us.items(), key=lambda x: (-x[1], x[0]))     # (OFAC program, entries listed under it)
         nodes[iso] = n
@@ -180,6 +211,9 @@ def audit(p: dict, errors: dict) -> list[dict]:
             "us_tariffs": (m.get("us_tariffs", {}).get("fetched") or "")[:10] or None,   # the schedule when asked
             "supply": str(p.get("supply", {}).get("year") or "") or None,
             "tpu": p.get("tpu", {}).get("month"),
+            "wto_ad": ((p.get("wto_ad", {}).get("period") or [None, None])[1]),
+            "wto_cv": ((p.get("wto_cv", {}).get("period") or [None, None])[1]),
+            "us_retaliation": (m.get("us_retaliation", {}).get("fetched") or "")[:10] or None,
             "wiki_control": min((m["rev"][:10] for m in p.get("wiki_control", {}).values() if m.get("rev")), default=None)}
     count = {"deepstate": len(p.get("deepstate", {}).get("areas", [])),
              "ucdp_events": sum(c["events"] for c in p.get("ucdp_events", {}).get("countries", {}).values()),
@@ -194,6 +228,9 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "trade": len(p.get("trade", {}).get("reporters", {})),
              "us_tariffs": p.get("us_tariffs", {}).get("lines", 0),
              "supply": len(p.get("supply", {}).get("goods", {})), "tpu": len(p.get("tpu", {}).get("series", [])),
+             "wto_ad": sum(sum(r.values()) for r in p.get("wto_ad", {}).get("by", {}).values()),
+             "wto_cv": sum(sum(r.values()) for r in p.get("wto_cv", {}).get("by", {}).values()),
+             "us_retaliation": len(p.get("us_retaliation", {}).get("measures", [])),
              "wiki_control": sum(len(m["marks"]) for m in p.get("wiki_control", {}).values())}
     out = []
     for sid, s in sources.SOURCES.items():
@@ -225,6 +262,8 @@ def country_facts(nodes: dict, found: list[dict], asof: dict, acd: list[dict] = 
     inside or claimed by it held by another, top_minerals = minerals where it is the world's #1 producer,
     us_tariffs = the US tariff schedule's chapter 99 headings naming it (count, + % range, flat % range),
     supply = each critical good it exports: (good, share of what reporters export %, its rank among them),
+    trade_defence = WTO anti-dumping + countervailing measures on its goods since 1995 (on, top-3 who) and its own
+    (by, top-3 at; an EU member's are the EU's), retaliation = its tariffs against US actions as ITA lists them,
     exports_to / imports_from = its three largest partners, % of its goods trade (UN Comtrade, its latest year)."""
     held: dict[str, list[str]] = {}
     for a in found:
@@ -241,7 +280,8 @@ def country_facts(nodes: dict, found: list[dict], asof: dict, acd: list[dict] = 
              "contested": sorted(set(held.get(iso, []))),
              "top_minerals": [m for m, _, r in n.get("minerals", []) if r == 1],
              "us_tariffs": n.get("tariffs"), "exports_to": (n.get("trade") or {}).get("x", []),
-             "supply": n.get("supply", []), "imports_from": (n.get("trade") or {}).get("m", [])}
+             "supply": n.get("supply", []), "trade_defence": n.get("defence"),
+             "retaliation": n.get("retaliation", []), "imports_from": (n.get("trade") or {}).get("m", [])}
         if any(v not in (None, []) for v in f.values()):
             out[iso] = f
     return {"asof": asof, "countries": out}
@@ -268,5 +308,6 @@ def gather(*, force: bool = False) -> dict:
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
             "minerals": p.get("minerals", {}), "trade_v": write_trade(p), "cells_v": write_cells(p),
+            "defence_v": write_defence(p), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),
             "supply": p.get("supply", {}), "tpu": p.get("tpu", {}),
             "audit": checked}

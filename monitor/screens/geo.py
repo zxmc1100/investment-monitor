@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 
 from monitor.geo import blocs, model, sources, world
-from monitor.portfolio import snapshot
+from monitor.portfolio import meta, snapshot
 from monitor.portfolio.meta import exposure_breakdown
 from monitor.screens.base import Ctx, Screen
 from monitor.screens.common import PRIV
@@ -25,7 +25,8 @@ from monitor.universe import lookup
 
 DEPS = ("monitor.screens.geo", "monitor.screens.common", "monitor.screens.base", "monitor.geo.model",
         "monitor.geo.parse", "monitor.geo.sources", "monitor.geo.world", "monitor.geo.blocs", "monitor.geo.control")
-VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "TARIFFS", "TRADE", "SHIPPING", "MINERALS", "EXPOSURE")
+VIEWS = ("CONTROL", "BLOCS", "WAR", "TENSION", "SANCTIONS", "TARIFFS", "TRADE WAR", "TRADE", "SHIPPING", "MINERALS",
+         "EXPOSURE")
 CAMP = {"WESTERN": "WEST", "EASTERN": "EAST", "BOTH": "BOTH", "NONE": "—"}
 CONFLICT_ROWS = 150                 # UCDP lists ~500 this year; the deadliest shown, labelled "n OF m"
 
@@ -44,6 +45,10 @@ HELP = [
      "TARIFFS: how many headings of the US tariff schedule's chapter 99 (USITC: Sections 232 / 301, reciprocal and "
      "country orders) name the country as origin — the card gives their + % and flat % ranges; the schedule keeps "
      "superseded and future-dated headings beside the ones in force, so a range, never 'the' rate. "
+     "TRADE WAR: each country by how many anti-dumping and countervailing measures it has imposed on the cursor "
+     "country's goods since 1995 (WTO statistics: imposed, not those still in force; the EU counts as one member and "
+     "its EU-wide measures count for every member); the card adds the retaliatory tariffs the country put on US "
+     "actions (US Commerce, ITA: rates, since, and whether the page calls them suspended, reduced or removed). "
      "TRADE: each country by the share of its goods imports that come from the cursor's country (UN Comtrade, the "
      "latest year each reported — countries that report nothing stay grey); the card names its three largest "
      "markets and suppliers. SHIPPING: "
@@ -94,6 +99,22 @@ def _exposure(ctx: Ctx) -> dict[str, float]:
     return out
 
 
+# ISIN countries that issue for companies at home elsewhere: US / Canadian depositary lines, offshore domiciles
+OFFSHORE = frozenset({"US", "CA", "JE", "GG", "KY", "BM", "VG", "IM", "LU", "IE", "NL", "CW", "PA", "MH", "LR", "BS",
+                      "GI", "MU", "CY", "AN", "XS", "MT", "LI"})
+
+
+def home(ticker: str, country) -> str | None:
+    """A broker name's home country (ISO-3): your settings [countries] line beats the broker list's."""
+    return world.iso3(meta.PORTFOLIO_COUNTRY_MAP.get(ticker) or country)
+
+
+def isin_elsewhere(isin, iso: str | None) -> str | None:
+    """The ISIN's country when it is not the name's home and not an ADR / offshore registry: worth a look."""
+    p = str(isin or "")[:2].upper()
+    return p if iso and p not in OFFSHORE and world.iso3(p) not in (None, iso) else None
+
+
 def _universe() -> dict:
     """{universe: the broker universe's live names by home country, most median € turnover first; universe_audit:
     its SOURCES row — live names, and every country spelling no map country answers (those names drawn nowhere)}."""
@@ -104,15 +125,18 @@ def _universe() -> dict:
     live = df[df["live"]] if "live" in df else df
     out: dict[str, list[dict]] = {}
     unplaced: dict[str, int] = {}
+    elsewhere = []
     for r in live.sort_values("med_turnover", ascending=False, na_position="last").itertuples():
-        iso = world.iso3(r.country)
+        iso = home(r.ticker, r.country)
+        if (p := isin_elsewhere(getattr(r, "isin", None), iso)):
+            elsewhere.append(f"{r.ticker} ISIN {p} ≠ {iso}")
         if not iso:
             unplaced[str(r.country)] = unplaced.get(str(r.country), 0) + 1
         else:
             t = r.med_turnover
             out.setdefault(iso, []).append({"tkr": r.ticker, "name": r.name, "sector": r.sector or None,
                                             "turn": None if t != t or t is None else round(float(t) / 1e6, 1)})
-    return {"universe": out, "universe_audit": {"records": len(live), "unplaced": unplaced}}
+    return {"universe": out, "universe_audit": {"records": len(live), "unplaced": unplaced, "elsewhere": elsewhere}}
 
 
 def _r(v, nd=1):
@@ -137,6 +161,12 @@ def _nodes(d: dict, q: dict) -> dict:
                     # US tariff headings naming it: [count, + % low, + % high, flat % low, flat % high]
                     "tar": [(n.get("tariffs") or {}).get("n"), *((n.get("tariffs") or {}).get("add") or [None, None]),
                             *((n.get("tariffs") or {}).get("flat") or [None, None])] if n.get("tariffs") else None,
+                    # WTO anti-dumping + countervailing measures since 1995: [on its goods, its own], top 3 imposers on it
+                    "tw": [(n.get("defence") or {}).get("on"), (n.get("defence") or {}).get("by")] if n.get("defence") else None,
+                    "twho": [list(x) for x in (n.get("defence") or {}).get("who", [])],
+                    # its retaliatory tariffs against US actions (ITA): [in force, listed]
+                    "ret": [sum(m["state"] == "IN FORCE" for m in n["retaliation"]), len(n["retaliation"])]
+                    if n.get("retaliation") else None,
                     "measures": n.get("measures", []), "held": _r(ex.get(iso), 2), "univ": len(un.get(iso) or []) or None,
                     # shares at the card's precision (one decimal): a 0.0 % line says nothing there
                     "min": [[names.index(m), round(s, 1), r] for m, s, r in n.get("minerals", []) if round(s, 1) > 0]}
@@ -158,6 +188,8 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "nodes": {iso: _lean(n, "measures") for iso, n in nodes.items()},
             "areas": [_lean({**a, "name": None} if a.get("name") == a.get("holder") else a) for a in d["areas"]], "areas_url": f"api/geo/areas?v={d.get('areas_v', '')}",
             "trade_url": f"api/geo/trade?v={d.get('trade_v', '')}",
+            "defence_url": f"api/geo/defence?v={d.get('defence_v', '')}",
+            "defence_since": (d.get("defence_period") or [None])[0],
             "cells_url": f"api/geo/cells?v={d.get('cells_v', '')}", "chokepoints": chokes,
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
             "mineral_names": list(d.get("minerals", {}).get("minerals", {})), "mineral_year": d.get("minerals", {}).get("year"),
@@ -282,9 +314,13 @@ def _macro(d: dict, q: dict | None = None) -> dict:
              for a in d["audit"]]
     if (ua := (q or {}).get("universe_audit")):       # the broker's names: every one placed on a country, or named here
         bad = [f"{c} ×{k}" for c, k in sorted(ua["unplaced"].items(), key=lambda x: -x[1])]
+        far = ua.get("elsewhere") or []
         arows.append({"id": "universe", "name": "Broker universe", "state": "OK" if ua["records"] else "MISSING",
                       "asof": None, "records": ua["records"], "fetched": None, "unmatched": len(bad) or None,
-                      "note": ("UNPLACED: " + ", ".join(bad)) if bad else "python -m monitor universe refresh"})
+                      "note": " · ".join(x for x in (
+                          ("UNPLACED: " + ", ".join(bad)) if bad else "python -m monitor universe refresh",
+                          f"{len(far)} WITH AN ISIN FROM ANOTHER COUNTRY (NOT ADR / OFFSHORE), CHECK: " + ", ".join(far)
+                          + " · FIX ONE WITH [countries] IN settings.toml" if far else "") if x)})
     audit = {"id": "side", "n": 5, "title": "SOURCES", "type": "table", "span": 4, "vis": PRIV, "fit": True,
              "key": "id", "sort": ["i", "asc"], "rows": [{**r, "i": i} for i, r in enumerate(arows)],
              "cols": [{"k": "name", "label": "SOURCE", "fmt": "text", "vis": PRIV},

@@ -277,7 +277,7 @@ def test_country_facts_state_only_what_sources_say():
            {"id": 3, "where": ["GBR", "USA", "YEM"], "a": ["GBR", "USA"], "b": ["YEM"], "intensity": 1}]
     f = model.country_facts(nodes, found, {"ucdp_acd": "2025"}, acd, {3: ["YEM"]})
     assert f["countries"]["UKR"] == {"war": 2, "abroad": [], "deaths": 70000, "sanctions": ["a"], "us_sanctions": [], "gpr_pct": 88.0,
-                                     "contested": ["RUS", "Unknown status"], "top_minerals": [], "us_tariffs": None, "supply": [],
+                                     "contested": ["RUS", "Unknown status"], "top_minerals": [], "us_tariffs": None, "supply": [], "trade_defence": None, "retaliation": [],
                                      "exports_to": [], "imports_from": []}
     assert f["countries"]["COD"]["top_minerals"] == ["Cobalt"] and "CHE" not in f["countries"]
     # a side abroad, and an interstate conflict UCDP locates in its parties' countries but fought in Yemen this year
@@ -367,15 +367,23 @@ def test_the_universe_view_lists_a_countrys_names_most_traded_first_within_its_b
 def test_every_broker_name_is_placed_on_a_country_or_named_in_sources(monkeypatch, tmp_path):
     import pandas as pd
     from monitor.screens import geo as screen
-    df = pd.DataFrame({"ticker": ["A.L", "B.DE", "C.X"], "name": ["A", "B", "C"], "country": ["UK", "DE", "Atlantis"],
-                       "sector": ["x", "y", None], "med_turnover": [1e6, 2e6, float("nan")], "live": [True, True, True]})
+    df = pd.DataFrame({"ticker": ["A.L", "B.DE", "C.X", "J.T"], "name": ["A", "B", "C", "J"],
+                       "country": ["UK", "DE", "Atlantis", "DE"], "isin": ["JE00X", "DE00X", "", "JP00X"],
+                       "sector": ["x", "y", None, "z"], "med_turnover": [1e6, 2e6, float("nan"), 5e5],
+                       "live": [True, True, True, True]})
     monkeypatch.setattr(screen.lookup, "load_universe", lambda: df)
-    u = screen._universe()
-    assert set(u["universe"]) == {"GBR", "DEU"} and u["universe_audit"] == {"records": 3, "unplaced": {"Atlantis": 1}}
+    u = screen._universe()                                   # a Jersey ISIN is a domicile; a Japanese one is a look
+    assert set(u["universe"]) == {"GBR", "DEU"} and u["universe_audit"] == {
+        "records": 4, "unplaced": {"Atlantis": 1}, "elsewhere": ["J.T ISIN JP ≠ DEU"]}
+    monkeypatch.setitem(screen.meta.PORTFOLIO_COUNTRY_MAP, "J.T", "Japan")          # settings [countries]
+    fixed = screen._universe()
+    assert [r["tkr"] for r in fixed["universe"]["JPN"]] == ["J.T"] and fixed["universe_audit"]["elsewhere"] == []
     g = SCREENS["GEO"]
     pay = g.build({"daily": g.run("daily", Ctx(portfolio_csv=tmp_path / "none.csv")), "quote": {"exposure": {}, **u}}, {})
     row = next(r for r in pay["panels"][-1]["views"]["SOURCES"]["rows"] if r["id"] == "universe")
-    assert row["records"] == 3 and row["unmatched"] == 1 and row["note"] == "UNPLACED: Atlantis ×1"
+    assert row["records"] == 4 and row["unmatched"] == 1 and row["note"] == (
+        "UNPLACED: Atlantis ×1 · 1 WITH AN ISIN FROM ANOTHER COUNTRY (NOT ADR / OFFSHORE), CHECK: J.T ISIN JP ≠ DEU · "
+        "FIX ONE WITH [countries] IN settings.toml")
     assert [r["tkr"] for r in pay["panels"][-1]["views"]["UNIVERSE"]["rows_by_key"]["GBR"]["rows"]] == ["A.L"]
 
 
@@ -459,3 +467,61 @@ def test_trade_policy_uncertainty_monthly_in_the_gpr_shape():
         z.writestr("xl/sharedStrings.xml", f'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">{shared}</sst>')
     t = parse.tpu(buf.getvalue())
     assert t["now"] == 40 and t["pct"] == 100 and t["avg12"] == 20 and len(t["series"]) == 4
+
+
+def _sheet(sheet: str, rows: list[dict]) -> bytes:
+    """A one-sheet .xlsx of {column letter: text} rows (every cell a shared string), for parse.xlsx."""
+    import io
+    import zipfile
+    strings = [v for r in rows for v in r.values()]
+    cells = "".join(f'<row r="{i + 1}">' + "".join(f'<c r="{c}{i + 1}" t="s"><v>{strings.index(v)}</v></c>'
+                                                     for c, v in r.items()) + "</row>" for i, r in enumerate(rows))
+    ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("xl/workbook.xml", f'<workbook {ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/'
+                   f'relationships"><sheets><sheet name="{sheet}" sheetId="1" r:id="rId1"/></sheets></workbook>')
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+                   'relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr("xl/worksheets/sheet1.xml", f"<worksheet {ns}><sheetData>{cells}</sheetData></worksheet>")
+        z.writestr("xl/sharedStrings.xml", f"<sst {ns}>" + "".join(f"<si><t>{s}</t></si>" for s in strings) + "</sst>")
+    return buf.getvalue()
+
+
+def test_wto_measures_by_member_and_exporter_the_eu_as_one():
+    raw = _sheet("Reporting Member vs Exporter", [
+        {"A": "Definitive Anti-dumping Measures: Reporting Member vs Exporter 01/01/1995-30/06/2026"},
+        {"B": "Reporting Member"},
+        {"A": "Exporter", "B": "European Union5", "C": "Saudi Arabia, Kingdom of2", "D": "United States", "E": "Total"},
+        {"A": "China", "B": "142", "C": "7*", "D": "187", "E": "336"},
+        {"A": "European Union", "D": "34", "E": "34"},
+        {"A": "Serbia and Montenegro", "D": "1", "E": "1"},
+        {"A": "Total", "B": "142", "C": "*", "D": "222"},
+        {"A": "1 a note"}])
+    w = parse.wto_measures(raw)
+    assert w["period"] == ["1995-01-01", "2026-06-30"] and w["joint"] == ["SAU"]
+    assert w["by"] == {"EU": {"CHN": 142}, "SAU": {"CHN": 7}, "USA": {"CHN": 187, "EU": 34}}
+    assert w["unmatched"] == ["Serbia and Montenegro"]
+    n = model.network({"wto_ad": w, "wto_cv": {"by": {"USA": {"CHN": 3}}}})
+    assert n["CHN"]["defence"] == {"on": 339, "who": [("USA", 190), ("EU", 142), ("SAU", 7)], "by": 0, "at": [],
+                                   "as_eu": False}
+    assert n["DEU"]["defence"] == {"on": 34, "who": [("USA", 34)], "by": 142, "at": [("CHN", 142)], "as_eu": True}
+
+
+def test_us_retaliation_rows_states_from_the_pages_own_words():
+    page = """<main><h2>Section 232 Steel and Aluminum Retaliations</h2><table><tr><th>Country</th></tr>
+      <tr><td rowspan="2">The European Union</td><td rowspan="2">In June 2018 …</td><td>Reg</td><td>Annex 1: 10% Tariffs</td><td>June 20, 2018*</td></tr>
+      <tr><td>Annex 2: 25% Tariffs</td><td>December 1, 2021* *All suspended as of October 31, 2021</td></tr>
+      <tr><td>Canada</td><td>…</td><td>Canada’s Announcement</td><td>25% Tariffs</td><td>March 13, 2025* * Suspended September 1, 2025, for all but steel</td></tr>
+      <tr><td>Atlantis</td><td>…</td><td>x</td><td>5% Tariffs</td><td>May 1, 2020</td></tr></table>
+      <h2>Section 301 Retaliations</h2><table><tr><td>China</td><td>…</td><td>List 1</td><td>15%, 25% Tariffs</td><td>April 18, 2018</td></tr>
+      <tr><td>The United Kingdom</td><td>…</td><td>x</td><td></td><td>In a joint statement on June 17, 2021, the UK announced a suspension.</td></tr></table></main>"""
+    r = parse.us_retaliation(page.encode())
+    by = {}
+    for m in r["measures"]:
+        by.setdefault(m["iso"], []).append(m)
+    assert r["unmatched"] == ["Atlantis"] and len(by["DEU"]) == 2 and len(by["FRA"]) == 2
+    assert [(m["rates"], m["since"], m["state"]) for m in by["DEU"]] == [("Annex 1: 10%", "2018-06-20", "SUSPENDED"),
+                                                                         ("Annex 2: 25%", "2021-12-01", "SUSPENDED")]
+    assert (by["CAN"][0]["state"], by["CHN"][0]["state"], by["CHN"][0]["action"]) == ("PARTLY SUSPENDED", "IN FORCE", "Section 301")
+    assert (by["GBR"][0]["since"], by["GBR"][0]["rates"], by["GBR"][0]["state"]) == (None, None, "SUSPENDED")

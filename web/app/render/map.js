@@ -34,6 +34,14 @@ export function viewPaint(view, nodes, trade = null, cur = null) {
     for (const [iso, v] of vals) out[iso] = ramp(v / hi, "blue");
     return { fill: out, legend: [[`LITTLE FROM ${cur ?? "—"}`, ramp(0.05, "blue")], [`${hi.toFixed(1)} % OF ITS IMPORTS`, ramp(1, "blue")], ["NOT REPORTED / NONE", NODATA]] };
   }
+  if (view === "TRADE WAR") {        // `trade` here = the served pairs {by: {imposer: {exporter: n}}, eu: [members]}
+    const by = trade?.by ?? {}, eu = new Set(trade?.eu ?? []), on = (imp) => (by[imp]?.[cur] ?? 0) + (eu.has(cur) ? by[imp]?.EU ?? 0 : 0);
+    const vals = N.map(([iso]) => [iso, iso === cur || (eu.has(iso) && eu.has(cur)) ? 0 : on(eu.has(iso) ? "EU" : iso)]).filter(([, v]) => v > 0);
+    const hi = Math.max(1, ...vals.map(([, v]) => v));
+    for (const [iso] of N) out[iso] = NODATA;
+    for (const [iso, v] of vals) out[iso] = ramp(v / hi, "red");
+    return { fill: out, legend: [[`1 MEASURE ON ${cur ?? "—"}`, ramp(1 / hi, "red")], [`${hi} SINCE 1995`, ramp(1, "red")], ["NONE", NODATA]] };
+  }
   if (view === "BLOCS") {
     for (const [iso, n] of N) out[iso] = CAMP[n.align] ?? CAMP.NONE;
     return { fill: out, legend: Object.entries(CAMP).map(([k, c]) => [k, c]) };
@@ -136,13 +144,15 @@ function cardHtml(iso, n, year, minNames) {
     + row("GPR %ILE", n.gpr ?? null) + row("DEATHS YTD", n.deaths?.toLocaleString("en-US") ?? null)
     + row("LAST 90D", n.d90?.toLocaleString("en-US") ?? null) + row(`ARMED CONFLICT ${year ?? ""}`.trim(), n.war ? (n.war === 2 ? "WAR (1000+/YR)" : "MINOR (25-999/YR)") : null)
     + row("EU REGIMES", n.regimes?.length || null) + row("US PROGRAMS", n.us?.length || null)
+    + row("TRADE DEFENCE ON IT", n.tw?.[0] ? `${n.tw[0]} SINCE 1995 · ${(n.twho ?? []).map(([q, k]) => `${esc(q)} ${k}`).join(" · ")}` : null)
+    + row("ITS OWN (WTO)", n.tw?.[1] || null) + row("RETALIATES VS US", n.ret ? `${n.ret[0]} OF ${n.ret[1]} IN FORCE (ITA)` : null)
     + row("US TARIFF LINES", n.tar ? [n.tar[0], n.tar[1] != null ? `+${n.tar[1]}–${n.tar[2]} %` : "", n.tar[3] != null ? `FLAT ${n.tar[3]}–${n.tar[4]} %` : ""].filter(Boolean).join(" · ") : null) + row("HELD", n.held != null ? `${n.held.toFixed(1)} %` : null)
     + row("UNIVERSE", n.univ ?? null)
     + (n.tx?.length ? `<p>EXPORTS ${n.ty ?? ""} → ${n.tx.map(([q, s]) => `${esc(q)} <b>${s.toFixed(1)} %</b>`).join(" · ")}<br>IMPORTS ← ${(n.tm ?? []).map(([q, s]) => `${esc(q)} <b>${s.toFixed(1)} %</b>`).join(" · ")}</p>` : "")
     + (n.min?.length ? `<p>${n.min.slice(0, 6).map(([i, s, r]) => `${esc(minNames?.[i] ?? "?")} <b>${s.toFixed(1)} %</b> #${r}`).join("<br>")}${n.min.length > 6 ? `<br>+${n.min.length - 6} MORE` : ""}</p>` : "")
     + (n.regimes?.length ? `<p>${n.regimes.map((r) => esc(r)).join("<br>")}</p>` : "")
     + (n.us?.length ? `<p>${n.us.map(([t, k]) => `US ${esc(t)} <b>${k.toLocaleString("en-US")}</b>`).join("<br>")}</p>` : "")
-    + `<small>UCDP · CALDARA-IACOVIELLO · EU SANCTIONS MAP · US OFAC · USITC · UN COMTRADE · WORLD MINING DATA · BLOCS: OWN LISTS</small>`;
+    + `<small>UCDP · CALDARA-IACOVIELLO · EU SANCTIONS MAP · US OFAC · USITC · ITA · WTO · UN COMTRADE · WORLD MINING DATA · BLOCS: OWN LISTS</small>`;
 }
 
 function legendHtml(view, legend) {
@@ -152,7 +162,7 @@ function legendHtml(view, legend) {
 
 function paint(m, p, view, iso) {
   const map = m.map;
-  const { fill, legend } = viewPaint(view, p.nodes, m.trade, iso);
+  const { fill, legend } = viewPaint(view, p.nodes, view === "TRADE WAR" ? m.defence : m.trade, iso);
   map.setPaintProperty("land", "fill-color", fill ? matchExpr(fill, NODATA) : controlColour());
   const show = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
   for (const id of ["areas-fill", "areas-pattern", "areas-line"]) show(id, view === "CONTROL" || view === "WAR");
@@ -201,7 +211,7 @@ async function create(p, ui) {
     attributionControl: false, renderWorldCopies: false, dragRotate: false, maxPitch: 0 });
   m.map.addControl(new ML.NavigationControl({ showCompass: false }), "top-right");
   m.map.addControl(new ML.GlobeControl(), "top-right");
-  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data" }));
+  m.map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "Natural Earth · UCDP · DeepStateMap · Wikipedia contributors (CC BY-SA 4.0) · IMF PortWatch · EU Sanctions Map · US Treasury OFAC · USITC HTS · US ITA · WTO · UN Comtrade · Caldara-Iacoviello GPR · World Mining Data" }));
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
     m.map.addLayer({ id: "areas-pattern", type: "fill", source: "areas",
@@ -265,7 +275,8 @@ async function apply(m, p, ui) {
   loadOnce(m, "areas", p.areas_url, (fc) => m.map.getSource("areas")?.setData(fc));
   loadOnce(m, "cells", p.cells_url, (c) => m.map.getSource("cells")?.setData(pts(c.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: c.names?.[r[4]] ?? "" }))));
   if (view === "TRADE") loadOnce(m, "trade", p.trade_url, (t) => { m.trade = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
-  if (m.pick !== view || (view === "TRADE" && m.sel !== iso)) { paint(m, p, view, iso); m.pick = view; }
+  if (view === "TRADE WAR") loadOnce(m, "defence", p.defence_url, (t) => { m.defence = t; if (m.pick === "TRADE WAR") paint(m, m.p, "TRADE WAR", m.sel); });
+  if (m.pick !== view || ((view === "TRADE" || view === "TRADE WAR") && m.sel !== iso)) { paint(m, p, view, iso); m.pick = view; }
   if (m.sel !== iso) { select(m, p, iso, true); m.sel = iso; }
 }
 

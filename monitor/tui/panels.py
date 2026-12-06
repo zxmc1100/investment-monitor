@@ -758,6 +758,18 @@ def map_lines(p: dict, w: int, ui) -> list:
         for s, iso, x in deps:
             out.append(line(seg(" " + clip(f"{iso} {x['name']:<24} {s:>5.1f} % of its imports from {cur}", w - 1), TEXT)))
         return out
+    if view == "TRADE WAR":                  # the browser paints every imposer; here the cursor's own record
+        cur = ui.follow_key(p)
+        n = nodes.get(cur) or {}
+        on, mine = (n.get("tw") or [None, None])
+        who = " · ".join(f"{q} {k}" for q, k in n.get("twho") or []) or "—"
+        out.append(line(seg(" " + clip(f"{cur or '—'}: {on or 0} WTO TRADE-DEFENCE MEASURES ON ITS GOODS SINCE 1995 · {who}", w - 1), AMBER)))
+        out.append(line(seg(" " + clip(f"ITS OWN: {mine or 0} · RETALIATES VS US: "
+                                       + (f"{n['ret'][0]} OF {n['ret'][1]} IN FORCE (ITA)" if n.get("ret") else "—"), w - 1), TEXT)))
+        for iso, x in sorted(nodes.items(), key=lambda kv: -((kv[1].get("tw") or [0])[0] or 0)):
+            if (x.get("tw") or [0])[0]:
+                out.append(line(seg(" " + clip(f"{iso} {x['name']:<24} {x['tw'][0]:>5} on its goods · {x['tw'][1] or 0:>5} its own", w - 1), TEXT)))
+        return out
     if view == "SHIPPING":
         for c in sorted(p.get("chokepoints") or [], key=lambda c: -(c.get("day7") or 0)):
             chg = c.get("chg")

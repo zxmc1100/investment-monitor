@@ -298,6 +298,103 @@ def us_tariffs(raw: bytes) -> dict:
     return {"countries": countries, "lines": lines, "unmatched": sorted(unmatched)}
 
 
+def _wto_name(name: str) -> str | None:
+    """A WTO member as its statistics write it ("Saudi Arabia, Kingdom of9", "Hong Kong, China", "European Union5")
+    → ISO-3, or "EU" for the Union as one member."""
+    name = re.sub(r"\s*\d+$", "", name).strip()
+    if name.startswith("European Union"):
+        return "EU"
+    return world.iso3(name) or world.iso3(re.sub(r",\s*(?:the\s+)?[^,]*$", "", name))
+
+
+def wto_measures(raw: bytes) -> dict:
+    """The WTO's "Reporting Member vs Exporter" table of definitive anti-dumping or countervailing measures: how many
+    each member has imposed on each exporter's goods since 1995 (imposed, not in force). {"period", "by": {member:
+    {exporter: n}}, "joint": members whose counts are a customs union's joint measures (marked *), "unmatched"}."""
+    rows = next(iter(xlsx(raw).values()))
+    period = re.search(r"(\d{2}/\d{2}/\d{4})\s*-\s*(\d{2}/\d{2}/\d{4})", rows[0].get("A", ""))
+    head = next(i for i, r in enumerate(rows) if r.get("A", "").strip() == "Exporter")
+    unmatched: set = set()
+    cols = {}
+    for col, name in rows[head].items():
+        if col != "A" and name.strip() != "Total":
+            if (iso := _wto_name(name)):
+                cols[col] = iso
+            else:
+                unmatched.add(name.strip())
+    by: dict[str, dict[str, int]] = {}
+    joint: set = set()
+    for r in rows[head + 1:]:
+        name = r.get("A", "").strip()
+        if name == "Total":
+            break
+        exp = _wto_name(name)
+        if not exp:
+            unmatched.add(name) if name else None
+            continue
+        for col, v in r.items():
+            if col in cols and (m := re.match(r"(\d+)(\*?)", v.strip())):
+                by.setdefault(cols[col], {})[exp] = by.get(cols[col], {}).get(exp, 0) + int(m.group(1))
+                if m.group(2):
+                    joint.add(cols[col])
+    iso_day = lambda d: f"{d[6:]}-{d[3:5]}-{d[:2]}"
+    return {"period": [iso_day(period.group(1)), iso_day(period.group(2))] if period else None, "by": by,
+            "joint": sorted(joint), "unmatched": sorted(unmatched)}
+
+
+_MONTH_DAY = re.compile(r"(January|February|March|April|May|June|July|August|September|October|November|December)"
+                        r"\s+(\d{1,2}),\s+(\d{4})")
+
+
+def us_retaliation(raw: bytes) -> dict:
+    """The US Commerce Department's Foreign Retaliations timeline: per US action (its section titles), each partner's
+    retaliatory tariffs — rates, the date they took effect and the page's own note (suspended, reduced, removed).
+    "The European Union" → its members (blocs.py's list), each measure once per member."""
+    import html as _html
+    text = raw.decode("utf-8", "replace")
+    body = text[text.find("<main"):text.find("</main>")] if "<main" in text else text
+    clean = lambda c: _html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c))).replace("\xa0", " ").strip()
+    unmatched: set = set()
+    rows: list[tuple[dict, list]] = []                       # (measure, its partners), expanded at the end
+    parts = re.split(r"<h2[^>]*>(.*?)</h2>", body, flags=re.S)
+    for title, chunk in zip(parts[1::2], parts[2::2]):
+        action = clean(title).removesuffix(" Retaliations")
+        for table in re.findall(r"<table.*?</table>", chunk, re.S):
+            who, group = None, []
+            for tr in re.findall(r"<tr.*?</tr>", table, re.S):
+                cells = [clean(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+                if not cells:
+                    continue
+                if len(cells) == 5:                          # a partner's first row; the next rows continue it
+                    name = re.sub(r"^The\s+", "", cells[0])
+                    who = list(blocs.BLOCS["EU"][2]) if name == "European Union" else [world.iso3(name)]
+                    if who == [None]:
+                        unmatched.add(name)
+                        who = None
+                    group = []
+                if who is None or len(cells) < 2:
+                    continue
+                rates, when = cells[-2], cells[-1]
+                day = _MONTH_DAY.match(when)                 # the cell opens with the date it took effect, or is prose
+                note = when.split("*", 1)[1].strip(" *") if "*" in when else ("" if day else when)
+                rec = {"action": action, "rates": re.sub(r"\s*[Tt]ariffs\b", "", rates).strip() or None,
+                       "since": (f"{day.group(3)}-{datetime.strptime(day.group(1), '%B').month:02d}-"
+                                 f"{int(day.group(2)):02d}") if day else None, "note": note or None}
+                group.append(rec)
+                if note:                                     # a footnote under a group's last row covers the group
+                    for g in group:
+                        g["note"] = g["note"] or note
+                rows.append((rec, who))
+    measures = [{**rec, "iso": iso} for rec, who in rows for iso in who]
+    for m in measures:                                       # the page's words decide the state, never a guess
+        n = (m["note"] or "").lower()
+        part = "all but" in n or "certain" in n
+        m["state"] = (("PARTLY " if part else "") + "SUSPENDED" if "suspen" in n else
+                      ("PARTLY " if part else "") + "REMOVED" if "removed" in n else "REDUCED" if "reduced" in n
+                      else "IN FORCE")
+    return {"measures": measures, "unmatched": sorted(unmatched)}
+
+
 def eu_sanctions(raw: bytes) -> dict:
     """Regimes in force in the EU (its own and the UN's it applies) → per country, plus the thematic ones."""
     unmatched: set = set()

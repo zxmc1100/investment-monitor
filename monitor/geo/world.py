@@ -106,12 +106,12 @@ ALIASES = {
     "SYR": ("Syria", "Syrian Arab Republic"), "MMR": ("Myanmar", "Burma"), "CZE": ("Czechia", "Czech Republic"),
     "SWZ": ("Eswatini", "Swaziland", "Kingdom of eSwatini"), "MKD": ("North Macedonia", "Macedonia, FYR"),
     "TUR": ("Turkey", "Turkiye", "Türkiye"), "VNM": ("Vietnam", "Viet Nam"), "LAO": ("Laos", "Lao PDR"),
-    "TWN": ("Taiwan",), "PSE": ("Palestine", "State of Palestine", "West Bank and Gaza"),
+    "TWN": ("Taiwan", "Chinese Taipei"), "PSE": ("Palestine", "State of Palestine", "West Bank and Gaza"),
     "CPV": ("Cape Verde", "Cabo Verde"), "TLS": ("East Timor", "Timor-Leste"), "YEM": ("Yemen", "Yemen, Rep."),
     "EGY": ("Egypt", "Egypt, Arab Rep."), "VEN": ("Venezuela", "Venezuela, RB"), "SVK": ("Slovakia", "Slovak Republic"),
     "KGZ": ("Kyrgyzstan", "Kyrgyz Republic"), "GMB": ("Gambia", "Gambia, The"), "BHS": ("Bahamas", "Bahamas, The"),
     "HKG": ("Hong Kong", "Hong Kong SAR, China"), "MAC": ("Macao", "Macau"), "MDA": ("Moldova",),
-    "TZA": ("Tanzania",), "BOL": ("Bolivia",), "BRN": ("Brunei", "Brunei Darussalam"),
+    "TZA": ("Tanzania",), "LBY": ("Libya", "Libyan Arab Jamahiriya"), "BOL": ("Bolivia",), "BRN": ("Brunei", "Brunei Darussalam"),
     "KOS": ("Kosovo",), "SSD": ("South Sudan",), "CAF": ("Central African Republic", "CAR"),
 }
 

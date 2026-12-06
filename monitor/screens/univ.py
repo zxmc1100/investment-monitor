@@ -12,20 +12,23 @@ from monitor.alerts import watchlist
 from monitor.geo import model as geo, sources, world
 from monitor.portfolio import snapshot
 from monitor.screens.base import Ctx, Screen
+from monitor.screens import geo as geo_screen
 from monitor.screens.common import PRIV, num
 from monitor.screens.identity import identify
 from monitor.universe import lookup
 
 DEPS = ("monitor.screens.univ", "monitor.screens.common", "monitor.screens.base", "monitor.universe.lookup",
         "monitor.geo.model", "monitor.geo.sources", "monitor.geo.world", "monitor.config", "monitor.alerts.watchlist",
-        "monitor.portfolio.snapshot", "monitor.screens.identity")
+        "monitor.portfolio.snapshot", "monitor.screens.identity", "monitor.screens.geo", "monitor.portfolio.meta")
 NAMES_BYTES = 240_000          # the names' share of the payload (< 300 KB): a display limit, labelled
 COLS = [{"k": "mine", "label": "MINE", "fmt": "badge", "vis": PRIV},
         {"k": "tkr", "label": "TICKER", "fmt": "tkr", "vis": PRIV},
         {"k": "name", "label": "NAME", "fmt": "text", "vis": PRIV},
         {"k": "sector", "label": "SECTOR", "fmt": "text", "vis": PRIV},
         {"k": "turn", "label": "€M/DAY", "fmt": "num:1", "vis": PRIV, "align": "r"},
-        {"k": "bps", "label": "SPREAD BPS", "fmt": "num:0", "vis": PRIV, "align": "r", "lo": True}]
+        {"k": "bps", "label": "SPREAD BPS", "fmt": "num:0", "vis": PRIV, "align": "r", "lo": True},
+        # the ISIN's country when it is another (not an ADR / offshore registry): the broker list may misplace it
+        {"k": "isin", "label": "ISIN", "fmt": "text", "vis": PRIV, "lo": True}]
 FACT_COLS = [{"k": "fact", "label": "FACT", "fmt": "text", "vis": PRIV},
              {"k": "value", "label": "WHAT THE SOURCE STATES", "fmt": "text", "vis": PRIV},
              {"k": "src", "label": "SOURCE", "fmt": "badge", "vis": PRIV}]
@@ -37,8 +40,8 @@ def _names(iso: str) -> list[dict]:
     except Exception:                       # noqa: BLE001 — no universe files yet
         return []
     live = df[df["live"]] if "live" in df else df
-    live = live[[world.iso3(c) == iso for c in live["country"]]]
-    return [{"tkr": r.ticker, "name": r.name,
+    live = live[[geo_screen.home(t, c) == iso for t, c in zip(live["ticker"], live["country"])]]
+    return [{"tkr": r.ticker, "name": r.name, "isin": geo_screen.isin_elsewhere(getattr(r, "isin", None), iso),
              "sector": r.sector if isinstance(r.sector, str) and r.sector not in ("", "—") else None,
              "turn": None if num(r.med_turnover) is None else round(float(r.med_turnover) / 1e6, 1),
              "bps": None if num(r.spread_bps) is None else round(float(r.spread_bps))}
@@ -104,9 +107,18 @@ def fact_rows(g: dict, asof: dict) -> list[dict]:
              f"USITC {asof.get('us_tariffs') or ''}"),
             ("EXPORTS TO", pct(g.get("exports_to") or []), f"COMTRADE {asof.get('trade') or ''}"),
             ("IMPORTS FROM", pct(g.get("imports_from") or []), f"COMTRADE {asof.get('trade') or ''}"),
-            ("GPR VS ITS HISTORY", f"{g['gpr_pct']:.0f}TH %ILE" if g.get("gpr_pct") is not None else None,
+            ("GPR VS ITS HISTORY", f"{g['gpr_pct']:.0f} %ILE" if g.get("gpr_pct") is not None else None,
              f"GPR {(asof.get('gpr') or '')[:7]}"),
             ("WORLD #1 PRODUCER OF", ", ".join(g.get("top_minerals") or []), f"WMD {asof.get('minerals') or ''}")]
+    td = g.get("trade_defence") or {}
+    top = lambda xs: " · ".join(f"{q} {k}" for q, k in xs or [])
+    rows += [("WTO MEASURES ON ITS GOODS", td.get("on") and f"{td['on']} SINCE 1995 · {top(td.get('who'))}",
+              f"WTO TO {asof.get('wto_ad') or ''}"),
+             ("ITS OWN WTO MEASURES", td.get("by") and f"{td['by']}{' (AS THE EU)' if td.get('as_eu') else ''} · "
+              f"{top(td.get('at'))}", f"WTO TO {asof.get('wto_ad') or ''}")]
+    rows += [(f"RETALIATES VS US: {m['action'].upper()}", " · ".join(x for x in (m["rates"], m["since"] and
+              f"SINCE {m['since']}", m["state"]) if x), f"ITA {asof.get('us_retaliation') or ''}")
+             for m in g.get("retaliation") or []]
     rows += [(f"EXPORTS: {good.upper()}", f"{share:.1f} % OF REPORTED · #{rank}", f"COMTRADE {asof.get('supply') or ''}")
              for good, share, rank in g.get("supply") or []]
     return [{"_i": i, "fact": k, "value": v, "src": s.strip()} for i, (k, v, s) in enumerate(rows) if v]
@@ -120,7 +132,7 @@ def assemble(parts: dict, meta: dict, param: str) -> dict:
         cost = len(json.dumps(r)) + 2
         if shown and used + cost > NAMES_BYTES:
             break
-        shown.append({**r, "_i": len(shown)})
+        shown.append({**{k: v for k, v in r.items() if v is not None}, "_i": len(shown)})
         used += cost
     facts = fact_rows(d["facts"], d["asof"])
     head = f"{len(shown)} OF {len(names)}" if len(shown) < len(names) else f"{len(names)}"

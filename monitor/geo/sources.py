@@ -306,6 +306,19 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
            "wars), monthly", "https://www.matteoiacoviello.com/tpu.htm",
            "free with citation (Caldara, Iacoviello, Molligo, Prestipino & Raffo, JME 2020)", 24 * 7, "xlsx",
            lambda: _get("https://www.matteoiacoviello.com/tpu_files/tpu_web_latest.xlsx", 120)),
+    Source("wto_ad", "WTO anti-dumping measures", "definitive anti-dumping measures each WTO member has imposed on "
+           "each exporter since 1995 (imposed, not those in force)", "https://www.wto.org/english/tratop_e/adp_e/adp_e.htm",
+           "WTO statistics, free with attribution", 24 * 30, "xlsx",
+           lambda: _get("https://www.wto.org/english/tratop_e/adp_e/AD_MeasuresRepMemVsExp.xlsx", 120)),
+    Source("wto_cv", "WTO countervailing measures", "definitive anti-subsidy duties each WTO member has imposed on "
+           "each exporter since 1995 (imposed, not those in force)", "https://www.wto.org/english/tratop_e/scm_e/scm_e.htm",
+           "WTO statistics, free with attribution", 24 * 30, "xlsx",
+           lambda: _get("https://www.wto.org/english/tratop_e/scm_e/CV_MeasuresRepMemVsExp.xlsx", 120)),
+    Source("us_retaliation", "Foreign retaliation against US tariffs (ITA)", "each partner's retaliatory tariffs "
+           "against US actions: rates, since, suspended / reduced / removed as the page states",
+           "https://www.trade.gov/feature-article/foreign-retaliations-timeline",
+           "public domain (US Department of Commerce, International Trade Administration)", 24, "html",
+           lambda: _get("https://www.trade.gov/feature-article/foreign-retaliations-timeline", 60)),
     Source("trade", "UN Comtrade", "goods exports and imports of every country by partner, latest reported year",
            "https://comtradeplus.un.org", "free with attribution (United Nations Comtrade database)", 24, "json",
            _comtrade),

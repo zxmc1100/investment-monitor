@@ -54,5 +54,16 @@ def test_mine_marks_held_before_watched_by_ticker_or_the_same_company():
 
 def test_each_critical_good_a_country_exports_is_one_fact_with_its_share_and_rank():
     rows = univ.fact_rows({"supply": [("Chips (integrated circuits)", 12.34, 3)]}, {"supply": "2024"})
-    assert rows == [{"_i": 11, "fact": "EXPORTS: CHIPS (INTEGRATED CIRCUITS)", "value": "12.3 % OF REPORTED · #3",
+    assert rows == [{"_i": 13, "fact": "EXPORTS: CHIPS (INTEGRATED CIRCUITS)", "value": "12.3 % OF REPORTED · #3",
                      "src": "COMTRADE 2024"}]
+
+
+def test_trade_defence_and_retaliation_are_facts_with_their_sources():
+    g = {"trade_defence": {"on": 30, "who": [["IND", 20], ["USA", 10]], "by": 5, "at": [["CHN", 5]], "as_eu": True},
+         "retaliation": [{"action": "Section 232 Steel and Aluminum", "rates": "25%", "since": "2025-03-13",
+                          "state": "PARTLY SUSPENDED", "note": "…"}]}
+    rows = univ.fact_rows(g, {"wto_ad": "2026-06-30", "us_retaliation": "2026-12-06"})
+    assert [(r["fact"], r["value"], r["src"]) for r in rows] == [
+        ("WTO MEASURES ON ITS GOODS", "30 SINCE 1995 · IND 20 · USA 10", "WTO TO 2026-06-30"),
+        ("ITS OWN WTO MEASURES", "5 (AS THE EU) · CHN 5", "WTO TO 2026-06-30"),
+        ("RETALIATES VS US: SECTION 232 STEEL AND ALUMINUM", "25% · SINCE 2025-03-13 · PARTLY SUSPENDED", "ITA 2026-12-06")]
