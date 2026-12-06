@@ -203,9 +203,10 @@ def unstacked(theirs: list[dict]) -> list[dict]:
         g = shapely.make_valid(shape(t["geometry"]))
         if st and seen.get(st):
             rest = shapely.difference(g, shapely.union_all(seen[st]))
-            if shapely.buffer(rest, -SLIVER).is_empty:
-                continue
-            t = t if rest.area >= 0.99 * g.area else {**t, "geometry": world._geojson(rest)}
+            if rest.area < 0.99 * g.area:               # cut: what is left, unless a sliver (a whole islet stays whole)
+                if shapely.buffer(rest, -SLIVER).is_empty:
+                    continue
+                t = {**t, "geometry": world._geojson(rest)}
         if st:
             seen.setdefault(st, []).append(g)
         out.append(t)

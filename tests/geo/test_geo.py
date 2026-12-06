@@ -1109,9 +1109,10 @@ def test_who_holds_ground_beats_whose_it_is_and_one_states_zones_do_not_stack():
     theirs = [z("RSF", box(0, 0, 1, 1), module="sudan", state=None),
               z("Advance", box(5, 0, 7, 1), module="polygons", state="ERI"),
               z("Borderland", box(6, 0, 8, 1), module="disputes", state="ERI"),
-              z("Inside", box(5.2, 0.2, 5.8, 0.8), module="disputes", state="ERI")]
+              z("Inside", box(5.2, 0.2, 5.8, 0.8), module="disputes", state="ERI"),
+              z("Islet", box(9, 0, 9.01, 0.01), module="disputes", state="ERI")]
     kept = model.unstacked(theirs)
-    assert [t["name"] for t in kept] == ["RSF", "Advance", "Borderland"]        # wholly under the advance: gone
+    assert [t["name"] for t in kept] == ["RSF", "Advance", "Borderland", "Islet"]   # wholly under the advance: gone
     assert shape(kept[2]["geometry"]).bounds == (7.0, 0.0, 8.0, 1.0)
     out = [z("Abyei", box(0.5, 0, 1.5, 1), src="naturalearth")]
     (abyei,) = model.redrawn(out, kept[:1])
