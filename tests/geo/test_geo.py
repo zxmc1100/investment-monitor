@@ -965,3 +965,26 @@ def test_countries_after_the_deadliest_go_by_risk_holding_stocks_and_the_empty_o
     rows = screen._countries(nodes, held=True)["rows"]
     assert [r["name"] for r in rows] == ["Echo", "Bravo", "Delta", "Alpha", "Charlie", "Zed"]
     assert rows[2]["deaths"] is None                         # none killed reads as none, not as a 0 among the deadly
+
+
+def test_the_energy_layer_keeps_facts_counts_what_runs_through_each_country_and_serves_lines_and_terminals(tmp_path, monkeypatch):
+    assert parse.atlynx_energy_month('let n="2026-11",o=(0,a.r2Url)(`energy/energy_lines_${n}.pmtiles`)') == "2026-11"
+    lines = {"P1": {"n": "North Line", "f": "g", "s": "op", "cc": "['DEU', 'POL']", "cap": "55.0", "cu": "bcm/y", "km": "1224",
+                    "sy": "2011", "ow": "A [51%]; B [49%]", "acc": "high", "w": "Wiki_Page", "src": "Some field"},
+             "P2": {"n": "Oil Line", "f": "o", "s": "pro", "cc": "['DEU']"}}
+    lng = {"features": [{"properties": {"n": "Port LNG", "t": "i", "s": "op", "cc": "DEU", "mt": "5"}, "geometry": {"type": "Point", "coordinates": [8.1, 53.5]}}]}
+    oil = {"features": [{"properties": {"name": "Es Sider", "country": "Libya", "status": "operating", "h": "LNA", "note": "their words",
+                                        "source_label": "x"}, "geometry": {"type": "Point", "coordinates": [18.3, 30.6]}}]}
+    e = parse.atlynx_energy(lines, lng, oil)
+    assert e["pipes"]["P1"] == {"n": "North Line", "f": "g", "s": "op", "cap": "55.0", "cu": "bcm/y", "km": "1224", "sy": "2011",
+                                "ow": "A [51%]; B [49%]", "cc": ["DEU", "POL"]}
+    assert e["oil"] == [{"n": "Es Sider", "c": "Libya", "s": "operating", "h": "LNA", "at": [18.3, 30.6]}]   # no note kept
+    nodes = {"DEU": {}, "POL": {}}
+    e["pipes"] = [{**v, "id": k, "geometry": {"type": "LineString", "coordinates": [[10, 52], [20, 52]]}} for k, v in e["pipes"].items()]
+    model.energy(nodes, e)
+    assert nodes == {"DEU": {"pipes": [0, 1], "lng": [0, 1]}, "POL": {"pipes": [0, 1]}}      # the proposed one not counted
+    monkeypatch.setattr(model.sources, "GEO_DIR", tmp_path)
+    model.write_energy({"atlynx_energy": e})
+    served = json.loads((tmp_path / "energy_map.json").read_text(encoding="utf-8"))
+    assert [f["properties"]["cc"] for f in served["pipes"]["features"]] == ["DEU POL", "DEU"]
+    assert [f["properties"]["k"] for f in served["points"]["features"]] == ["lng", "oil"]

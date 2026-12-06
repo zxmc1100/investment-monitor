@@ -63,7 +63,9 @@ HELP = [
      "counted, coloured by their main kind of ship (IMF PortWatch), over where commercial ships sailed 2015–2021 "
      "(World Bank / IMF ship density, faint to white by log of the count). ENERGY: each country by "
      "the fossil share (coal, gas, oil) of its power capacity, its plants of 300 MW or more and every nuclear plant "
-     "by fuel (WRI Global Power Plant Database: data to 2019, frozen since 2021 — newer plants are missing). "
+     "by fuel (WRI Global Power Plant Database: data to 2019, frozen since 2021 — newer plants are missing); oil and "
+     "gas pipelines (solid operating, dashed being built or proposed; route, capacity, owners on hover) and LNG and oil "
+     "export terminals (Global Energy Monitor via Atlynx). "
      "EXPOSURE: your book by "
      "home country (funds looked through). Side views: SUPPLY = for each critical good (chips, chipmaking machines, "
      "batteries, lithium, rare earths, copper, oil, gas, uranium, medicines, cars, aircraft, wheat, fertilisers) the "
@@ -187,6 +189,8 @@ def _nodes(d: dict, q: dict) -> dict:
                     # shares at the card's precision (one decimal): a 0.0 % line says nothing there
                     "min": [[names.index(m), round(s, 1), r] for m, s, r in n.get("minerals", []) if round(s, 1) > 0],
                     "ports": n.get("ports"),            # its three busiest ports [[name, vessels]]
+                    # operating pipelines through it [oil, gas] and LNG terminals [export, import] (GEM via Atlynx)
+                    "pl": n.get("pipes"), "lt": n.get("lng"),
                     # power capacity (WRI): [fossil % of it, GW, [[fuel, GW] × 4]]
                     "en": [n["power"]["fossil"], round(n["power"]["mw"] / 1000, 1),
                            [[f, round(v / 1000, 1)] for f, v in n["power"]["by"]]] if n.get("power") else None}
@@ -216,6 +220,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "cells_url": f"api/geo/cells?v={d.get('cells_v', '')}", "chokepoints": chokes,
             "bases_url": f"api/geo/bases?v={d.get('bases_v', '')}", "bases_asof": d.get("bases_asof"),
             "sea_url": f"api/geo/sea?v={d.get('sea_v', '')}", "plants_url": f"api/geo/plants?v={d.get('plants_v', '')}",
+            "energy_url": f"api/geo/energy?v={d.get('energy_v', '')}",
             "ports_url": f"api/geo/ports?v={d.get('ports_v', '')}",
             "flags_url": f"api/geo/flags?v={d.get('flags_v', '')}" if d.get("flags_v") else None,
             "density_url": f"api/geo/density?v={d.get('density_v', '')}" if d.get("density_v") else None,

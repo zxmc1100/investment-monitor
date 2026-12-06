@@ -549,6 +549,31 @@ def atlynx_zone_names(js: str) -> list[str]:
     return [n for n in dict.fromkeys(names) if not n.startswith(ZONES_SKIP)]
 
 
+def atlynx_energy_month(js: str) -> str | None:
+    """The month of the energy layer the Atlynx config reads (`let n="2026-10",o=…energy/energy_lines_${n}`)."""
+    m = re.search(r'"(\d{4}-\d{2})"[^;]{0,80}energy/energy_lines_', js)
+    return m.group(1) if m else None
+
+
+PIPE_KEYS = ("n", "f", "s", "fr", "to", "cap", "cu", "km", "sy", "ow")
+
+
+def atlynx_energy(lines: dict, lng: dict, oil: dict) -> dict:
+    """The energy layer's facts: per pipeline its name, fuel (o oil, g gas, n NGL), status, the countries it crosses,
+    from → to, capacity in its unit, km, start year, owners; per LNG terminal name, export/import, status, country,
+    capacity (Mt a year), owners; per oil export terminal name, country, status, who holds it. Notes and their
+    sources' words are left out."""
+    codes = lambda v: re.findall(r"\b[A-Z]{3}\b", v) if isinstance(v, str) else [c for c in v or [] if isinstance(c, str)]
+    pipes = {k: {**{x: v[x] for x in PIPE_KEYS if v.get(x) not in (None, "", "nan")}, "cc": codes(v.get("cc"))}
+             for k, v in lines.items() if isinstance(v, dict)}
+    pt = lambda f: [round(c, 3) for c in (f.get("geometry") or {}).get("coordinates", [])[:2]]
+    terminals = [{"n": p.get("n"), "t": p.get("t"), "s": p.get("s"), "cc": p.get("cc"), "mt": p.get("mt"), "ow": p.get("ow"),
+                  "at": pt(f)} for f in lng.get("features", []) for p in [f.get("properties") or {}] if len(pt(f)) == 2]
+    oils = [{"n": p.get("name"), "c": p.get("country"), "s": p.get("status"), "h": p.get("h"), "at": pt(f)}
+            for f in oil.get("features", []) for p in [f.get("properties") or {}] if len(pt(f)) == 2]
+    return {"pipes": pipes, "lng": terminals, "oil": oils}
+
+
 def atlynx_dispute_names(js: str) -> list[str]:
     """The dispute archives the Atlynx config reads, as paths from its tiles' root: `r2Url("world_disputes_v3.pmtiles")`
     at the root, `customBordersUrl("ethiopia_eritrea_disputes_…")` under Custom Borders (its file list keeps old names)."""

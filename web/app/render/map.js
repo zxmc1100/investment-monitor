@@ -32,7 +32,9 @@ const LINES = { "areas-edge": ["all", ZONE, ["==", ["get", "hmc"], null], ["!=",
   "areas-line": ["all", ZONE, ["any", ["!=", ["get", "hmc"], null], ["==", ["get", "kind"], "contested"]]],
   "areas-pattern": ["==", ["get", "kind"], "contested"] };
 const BORDER = "#8b919a";                          // one line colour for every border: a country's, a zone's
-const BUFFER = "#c8ccd2", CLAIM = "#ff8a65";      // a buffer zone (Korea's DMZ) · a claim line at sea (the nine-dash line)
+const BUFFER = "#c8ccd2", CLAIM = "#ff8a65";
+const PIPE = { o: "#d9822b", g: "#4fc3f7", n: "#b39ddb" }, LNG = "#7fe6ff", OILT = "#ffb000";   // oil · gas · NGL pipelines; terminals
+const PIPE_S = { op: "OPERATING", con: "BEING BUILT", pro: "PROPOSED" }, PIPE_F = { o: "OIL", g: "GAS", n: "NGL" };      // a buffer zone (Korea's DMZ) · a claim line at sea (the nine-dash line)
 const zoneFill = (pal = MC_HELD, fac = FACTION) => ["case", ["==", ["get", "kind"], "buffer"], BUFFER,
   ["!=", ["get", "hmc"], null], ["match", ["get", "hmc"], ...pal.flatMap((c, i) => [i, c]).slice(2), pal[0]],
   ["!=", ["get", "fc"], null], ["match", ["get", "fc"], ...fac.flatMap((c, i) => [i, c]).slice(2), fac[0]], "#000000"];
@@ -249,7 +251,8 @@ function style(world, src) {
     version: 8, glyphs: GLYPHS,
     sources: { osm: { type: "vector", url: OSM, attribution: "© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap" },
       sat: { type: "raster", tiles: [SAT], tileSize: 256, maxzoom: 14,
-        attribution: "Sentinel-2 cloudless 2023 by EOX (CC BY-NC-SA 4.0, contains modified Copernicus Sentinel data)" }, world: geo(world), claims: geo("app/geo/claims.json"), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), "trade-lines": geo({ type: "FeatureCollection", features: [] }), plants: geo({ type: "FeatureCollection", features: [] }), ports: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
+        attribution: "Sentinel-2 cloudless 2023 by EOX (CC BY-NC-SA 4.0, contains modified Copernicus Sentinel data)" }, world: geo(world), claims: geo("app/geo/claims.json"), pipes: geo({ type: "FeatureCollection", features: [] }),
+      energypts: geo({ type: "FeatureCollection", features: [] }), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), "trade-lines": geo({ type: "FeatureCollection", features: [] }), plants: geo({ type: "FeatureCollection", features: [] }), ports: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
     layers: [
       { id: "bg", type: "background", paint: { "background-color": "#06080b" } },
       { id: "sat", type: "raster", source: "sat", layout: { visibility: "none" }, paint: { "raster-saturation": -0.2, "raster-brightness-max": 0.85 } },
@@ -290,6 +293,15 @@ function style(world, src) {
       { id: "cells", type: "circle", source: "cells", layout: { visibility: "none" }, paint: {
         "circle-color": "#ff6b5b", "circle-opacity": 0.85, "circle-stroke-color": "#06080b", "circle-stroke-width": 0.5,
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, ["max", 1, ["*", 0.9, ["log10", ["+", 1, ["get", "deaths"]]]]], 6, ["max", 2, ["*", 3.5, ["log10", ["+", 1, ["get", "deaths"]]]]]] } },
+      { id: "pipes", type: "line", source: "pipes", filter: ["==", ["get", "s"], "op"], layout: { visibility: "none", "line-cap": "round" },
+        paint: { "line-color": ["match", ["get", "f"], "o", PIPE.o, "g", PIPE.g, PIPE.n], "line-opacity": 0.85,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.6, 6, 1.8] } },
+      { id: "pipes-plan", type: "line", source: "pipes", filter: ["!=", ["get", "s"], "op"], layout: { visibility: "none" },
+        paint: { "line-color": ["match", ["get", "f"], "o", PIPE.o, "g", PIPE.g, PIPE.n], "line-opacity": 0.6,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.5, 6, 1.4], "line-dasharray": [2, 2] } },
+      { id: "energy-pts", type: "circle", source: "energypts", layout: { visibility: "none" }, paint: {
+        "circle-color": ["match", ["get", "k"], "lng", LNG, OILT], "circle-opacity": ["match", ["get", "s"], ["op", "operating"], 0.95, 0.45],
+        "circle-stroke-color": "#06080b", "circle-stroke-width": 0.8, "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 2, 6, 5] } },
       { id: "plants", type: "circle", source: "plants", layout: { visibility: "none", "circle-sort-key": ["-", 0, ["get", "mw"]] }, paint: {
         "circle-color": ["match", ["get", "fuel"], ...Object.entries(FUEL).flat(), "#9e9e9e"], "circle-opacity": 0.85,
         "circle-stroke-color": "#06080b", "circle-stroke-width": 0.5,
@@ -339,7 +351,7 @@ function style(world, src) {
 
 const VIEW_SRC = { CONTROL: "ATLYNX ZONES + BASES · WIKIPEDIA MAPS · DEEPSTATEMAP · CNMH SIEVCAC · UCDP EVENTS · NATURAL EARTH · GEOBOUNDARIES", BLOCS: "EACH BLOC'S OWN MEMBER LIST",
   WAR: "UCDP", TENSION: "CALDARA-IACOVIELLO GPR", SANCTIONS: "EU SANCTIONS MAP · US OFAC", TARIFFS: "USITC HTS CHAPTER 99",
-  "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "IMF PORTWATCH · WORLD BANK/IMF SHIP DENSITY · UN COMTRADE", MINERALS: "WORLD MINING DATA", ENERGY: "WRI GLOBAL POWER PLANT DATABASE (CC BY 4.0)", EXPOSURE: "YOUR BOOK · Ω" };
+  "TRADE WAR": "WTO · US ITA", TRADE: "UN COMTRADE", SHIPPING: "IMF PORTWATCH · WORLD BANK/IMF SHIP DENSITY · UN COMTRADE", MINERALS: "WORLD MINING DATA", ENERGY: "PIPELINES · LNG: GLOBAL ENERGY MONITOR (CC BY 4.0) VIA ATLYNX · PLANTS: WRI GLOBAL POWER PLANT DATABASE (CC BY 4.0)", EXPOSURE: "YOUR BOOK · Ω" };
 const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED", presence: "ACTIVE", buffer: "BUFFER ZONE" };
 const UNIT = { presence: ["MUNICIPALITY", "MUNICIPALITIES"], ucdp: ["DISTRICT", "DISTRICTS"], town: ["TOWN", "TOWNS"] };
 const towns = (a) => (a.towns ? `${a.towns} ${UNIT[a.src === "ucdp" ? "ucdp" : a.kind === "presence" ? "presence" : "town"][a.towns > 1 ? 1 : 0]}` : "");
@@ -526,8 +538,10 @@ export function cardHtml(iso, n, view, p = {}) {
         : row("WORLD MINING DATA", "NO LISTED OUTPUT");
       break;
     case "ENERGY":
-      body = n.en ? head("POWER CAPACITY · WRI, DATA TO 2019") + row("TOTAL", `${n.en[1]} GW`) + row("FOSSIL (COAL GAS OIL)", `${n.en[0]} %`)
-        + head("BY FUEL") + list(n.en[2], ([f, gw]) => row(f, `${gw} GW`)) : row("WRI POWER PLANTS", "NONE LISTED");
+      body = (n.pl || n.lt ? head("RUNS THROUGH IT · OPERATING") + row("OIL · GAS PIPELINES", `${n.pl?.[0] ?? 0} · ${n.pl?.[1] ?? 0}`)
+        + row("LNG TERMINALS EXPORT · IMPORT", `${n.lt?.[0] ?? 0} · ${n.lt?.[1] ?? 0}`) : "")
+        + (n.en ? head("POWER CAPACITY · WRI, DATA TO 2019") + row("TOTAL", `${n.en[1]} GW`) + row("FOSSIL (COAL GAS OIL)", `${n.en[0]} %`)
+        + head("BY FUEL") + list(n.en[2], ([f, gw]) => row(f, `${gw} GW`)) : row("WRI POWER PLANTS", "NONE LISTED"));
       break;
     case "EXPOSURE":
       body = row("HELD", n.held != null ? `${n.held.toFixed(1)} % OF YOUR BOOK` : "NOTHING") + row("BROKER NAMES", n.univ ? `${n.univ} · ENTER → UNIV` : "NONE");
@@ -543,7 +557,8 @@ export function cardHtml(iso, n, view, p = {}) {
 
 function legendHtml(view, legend, world = false) {
   const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER, DOTTED)", "active"], ["CONTESTED · GREY ZONE", "hatch"], ["BUFFER ZONE", BUFFER], ["CLAIM AT SEA (NINE-DASH LINE)", CLAIM], ["FLAG: WHOSE BASE (ITS OWN · ON ITS SOIL · SHARED)", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
-    ENERGY: [["COAL", FUEL.Coal], ["GAS", FUEL.Gas], ["OIL", FUEL.Oil], ["NUCLEAR", FUEL.Nuclear], ["HYDRO", FUEL.Hydro], ["WIND · SOLAR", FUEL.Wind]] }[view] ?? [];
+    ENERGY: [["PIPELINE: OIL", PIPE.o], ["GAS", PIPE.g], ["NGL", PIPE.n], ["DASHED: BEING BUILT · PROPOSED", "#e8eaed"],
+      ["LNG TERMINAL", LNG], ["OIL EXPORT TERMINAL", OILT], ["PLANT: COAL", FUEL.Coal], ["GAS", FUEL.Gas], ["OIL", FUEL.Oil], ["NUCLEAR", FUEL.Nuclear], ["HYDRO", FUEL.Hydro], ["WIND · SOLAR", FUEL.Wind]] }[view] ?? [];
   const sw = (c) => (c.startsWith("claim:") ? `class="pat claim" style="--c:${c.slice(6)}"`      // hatched in a colour
     : c.startsWith("#") || c.startsWith("rgb") ? `style="background:${c}"` : `class="pat ${c}"`);
   const drawn = world ? extra.filter(([k]) => !/^(CLAIM|FRONT|FLAG)/.test(k)) : extra;   // the whole world: no lines, no flags
@@ -581,7 +596,7 @@ function paint(m, p, view, iso) {
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
   show("bases", view === "WAR" || (view === "CONTROL" && !!f));     // the whole world: no flags (a few colliding said nothing)
   show("trade-lines", view === "TRADE");
-  show("plants", view === "ENERGY");
+  for (const id of ["plants", "pipes", "pipes-plan", "energy-pts"]) show(id, view === "ENERGY");
   show("ports", view === "SHIPPING");
   show("density", view === "SHIPPING");
   if (view === "TRADE") map.getSource("trade-lines")?.setData(tradeLines(iso, p.nodes, m.trade, 10, m.sea));
@@ -741,6 +756,33 @@ async function create(p, ui) {
     m.tip.hidden = false;
   });
   m.map.on("mouseleave", "plants", () => { m.tip.hidden = true; });
+  const tipAt = (e, html) => {
+    m.tip.innerHTML = html;
+    m.tip.style.left = `${e.point.x + 14}px`;
+    m.tip.style.top = `${e.point.y + 14}px`;
+    m.tip.hidden = false;
+  };
+  for (const id of ["pipes", "pipes-plan"]) {
+    m.map.on("mousemove", id, (e) => {           // a pipeline: what, how big, from where to where, whose
+      const t = e.features?.[0]?.properties;
+      if (!t) return;
+      const num = (v) => (v == null || v === "" ? null : Number(String(v).replace(/,/g, "")).toLocaleString("en"));
+      tipAt(e, `<b>${esc(t.n ?? "PIPELINE")}</b><span>${esc([PIPE_F[t.f], PIPE_S[t.s], t.cap && `${num(t.cap)} ${t.cu ?? ""}`.trim(),
+        t.km && `${num(Math.round(Number(t.km)))} KM`, t.sy && `SINCE ${t.sy}`].filter(Boolean).join(" · "))}</span>`
+        + (t.fr || t.to ? `<span>${esc(`${t.fr ?? "?"} → ${t.to ?? "?"}`)}</span>` : "") + (t.cc ? `<span>${esc(`THROUGH ${t.cc}`)}</span>` : "")
+        + (t.ow ? `<small>${esc(`OWNERS: ${t.ow}`)}</small>` : "") + `<small>GLOBAL ENERGY MONITOR VIA ATLYNX</small>`);
+    });
+    m.map.on("mouseleave", id, () => { m.tip.hidden = true; });
+  }
+  m.map.on("mousemove", "energy-pts", (e) => {   // a terminal: LNG (export / import, Mt a year) or oil export
+    const t = e.features?.[0]?.properties;
+    if (!t) return;
+    tipAt(e, t.k === "lng"
+      ? `<b>${esc(t.n ?? "LNG TERMINAL")}</b><span>${esc([`LNG ${t.t === "e" ? "EXPORT" : "IMPORT"}`, PIPE_S[t.s] ?? t.s?.toUpperCase(),
+        t.mt && `${t.mt} MT/YR`, t.cc].filter(Boolean).join(" · "))}</span>${t.ow ? `<small>${esc(`OWNERS: ${t.ow}`)}</small>` : ""}<small>GLOBAL ENERGY MONITOR VIA ATLYNX</small>`
+      : `<b>${esc(t.n ?? "OIL TERMINAL")}</b><span>${esc(["OIL EXPORT TERMINAL", t.s?.toUpperCase(), t.c, t.h && `HELD BY ${t.h}`].filter(Boolean).join(" · "))}</span><small>ATLYNX</small>`);
+  });
+  m.map.on("mouseleave", "energy-pts", () => { m.tip.hidden = true; });
   m.map.on("mousemove", "trade-lines", (e) => {   // a trade line: who, which way, what share
     const t = e.features?.[0]?.properties, nm = (q) => m.p.nodes?.[q]?.name ?? q;
     if (!t) return;
@@ -827,6 +869,10 @@ async function apply(m, p, ui) {
   });
   if (view === "SHIPPING") loadOnce(m, "ports", p.ports_url, (t) => m.map.getSource("ports")?.setData(
     pts(t.ports ?? [], (r) => ({ n: r[2], name: r[3], iso: r[4], k: r[5], kind: t.types[r[5]], mi: r[6], mx: r[7], ind: r[8] }))));
+  if (view === "ENERGY") loadOnce(m, "energy", p.energy_url, (t) => {
+    m.map.getSource("pipes")?.setData(t.pipes);
+    m.map.getSource("energypts")?.setData(t.points);
+  });
   if (view === "ENERGY") loadOnce(m, "plants", p.plants_url, (t) => m.map.getSource("plants")?.setData(
     pts(t.plants ?? [], (r) => ({ fuel: t.fuels[r[2]], mw: r[3], name: r[4], iso: r[5] }))));
   if (view === "TRADE") loadOnce(m, "sea", p.sea_url, (t) => { m.sea = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });

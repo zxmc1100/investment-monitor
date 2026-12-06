@@ -46,6 +46,7 @@ STEPS = {
     "bases": lambda raw: parse.bases(raw),
     "atlynx_bases": lambda raw: json.loads(raw),
     "atlynx_zones": lambda raw: json.loads(raw),
+    "atlynx_energy": lambda raw: json.loads(raw),
     "sea": lambda raw: parse.sea(raw),
     "sievcac": lambda raw: parse.sievcac(raw),
     "plants": lambda raw: parse.plants(raw),
@@ -61,7 +62,9 @@ SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), 
           "trade": (TRADE_FILE, {}), "defence": ("defence_map.json", {"by": {}, "eu": []}),
           "bases": ("bases_map.json", {"bases": []}), "sea": ("sea_map.json", {}),
           "plants": ("plants_map.json", {"fuels": [], "plants": []}), "ports": ("ports_map.json", {"types": [], "ports": []}),
-          "density": ("density_map.json", {}), "flags": ("flags_map.json", {})}
+          "density": ("density_map.json", {}), "flags": ("flags_map.json", {}),
+          "energy": ("energy_map.json", {"pipes": {"type": "FeatureCollection", "features": []},
+                                         "points": {"type": "FeatureCollection", "features": []}})}
 DENSITY_PX = 2048                       # the density picture's side, Web Mercator (the data: ~2,250 cells round)
 DENSITY_BLUR = 0.4                      # ° a cell's value is averaged over (its samples are single 500 m cells)
 DENSITY_SEEN = 3                        # samples with ships a window needs to be drawn (fewer: a stray ship)
@@ -298,6 +301,32 @@ def write_areas(found: list[dict]) -> str:
          "geometry": f["geometry"]} for f in fronts(found)]},
         separators=(",", ":"), ensure_ascii=False)
     return _write(AREAS_FILE, text)
+
+
+def energy(nodes: dict, e: dict) -> None:
+    """Per country, what runs through it: operating oil and gas pipelines (`pipes` [oil, gas]), LNG terminals
+    operating (`lng` [export, import])."""
+    for x in e.get("pipes", []):
+        for iso in set(x.get("cc") or []) if x.get("s") == "op" and x.get("f") in ("o", "g") else ():
+            if iso in nodes:
+                nodes[iso].setdefault("pipes", [0, 0])[0 if x["f"] == "o" else 1] += 1
+    for t in e.get("lng", []):
+        if t.get("s") == "op" and t.get("t") in ("e", "i") and t.get("cc") in nodes:
+            nodes[t["cc"]].setdefault("lng", [0, 0])[0 if t["t"] == "e" else 1] += 1
+
+
+def write_energy(p: dict) -> str:
+    """energy_map.json: the pipelines (lines, their facts as properties) and the terminals (points)."""
+    e = p.get("atlynx_energy") or {}
+    feat = lambda g, props: {"type": "Feature", "geometry": g, "properties": {k: v for k, v in props.items() if v not in (None, "", [])}}
+    pipes = [feat(x["geometry"], {**{k: x.get(k) for k in parse.PIPE_KEYS}, "cc": " ".join(x.get("cc") or []),
+                                  "ow": (x.get("ow") or "")[:160]}) for x in e.get("pipes", [])]
+    points = [feat({"type": "Point", "coordinates": t["at"]}, {"k": "lng", **{k: t.get(k) for k in ("n", "t", "s", "cc", "mt")},
+                                                              "ow": (t.get("ow") or "")[:160]}) for t in e.get("lng", [])]
+    points += [feat({"type": "Point", "coordinates": t["at"]}, {"k": "oil", **{k: t.get(k) for k in ("n", "c", "s", "h")}})
+               for t in e.get("oil", [])]
+    fc = lambda fs: {"type": "FeatureCollection", "features": fs}
+    return _write(SERVED["energy"][0], json.dumps({"pipes": fc(pipes), "points": fc(points)}, separators=(",", ":"), ensure_ascii=False))
 
 
 def _write(name: str, text: str) -> str:
@@ -562,6 +591,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
             "districts": min((str(d["year"]) for d in p.get("districts", {}).values() if d.get("year")), default=None),
             "bases": p.get("bases", {}).get("asof"), "atlynx_bases": (m.get("atlynx_bases", {}).get("fetched") or "")[:10] or None,
             "atlynx_zones": (m.get("atlynx_zones", {}).get("fetched") or "")[:10] or None,
+            "atlynx_energy": (p.get("atlynx_energy") or {}).get("month"),
             "sievcac": p.get("sievcac", {}).get("latest"),
             "plants": "2019", "density": "2021"}                              # frozen datasets: the year they end
     count = {"deepstate": len(p.get("deepstate", {}).get("areas", [])),
@@ -586,6 +616,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "sievcac": len(p.get("sievcac", {}).get("cases", [])), "plants": len(p.get("plants", {}).get("plants", [])),
              "ports": len(p.get("ports", {}).get("ports", [])), "flags": len(p.get("flags", {})), "atlynx_bases": len(p.get("atlynx_bases") or []),
              "atlynx_zones": sum(len(v) for v in (p.get("atlynx_zones") or {}).values()),
+             "atlynx_energy": len((p.get("atlynx_energy") or {}).get("pipes", [])),
              "density": int(np.isfinite(p["density"]["grid"]).sum()) if "grid" in p.get("density", {}) else 0}
     out = []
     for sid, s in sources.SOURCES.items():
@@ -663,6 +694,7 @@ def gather(*, force: bool = False) -> dict:
         for x in b.get("partners") or []:
             if x in nodes:
                 nodes[x]["bases_shared"] = nodes[x].get("bases_shared", 0) + 1
+    energy(nodes, p.get("atlynx_energy") or {})
     stated = country_facts(nodes, found, {a["id"]: a["asof"] for a in checked}, p.get("ucdp_acd", {}).get("conflicts", []),
                            {c["id"]: c["countries"] for c in p.get("ucdp_events", {}).get("conflicts", [])})
     for iso, f in stated["countries"].items():   # war ON its soil (war_level also counts fighting abroad)
@@ -674,7 +706,7 @@ def gather(*, force: bool = False) -> dict:
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
             "minerals": p.get("minerals", {}), "trade_v": write_trade(p), "cells_v": write_cells(p),
-            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "density_v": write_density(p), "flags_v": _write(SERVED["flags"][0], json.dumps(
+            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "density_v": write_density(p), "energy_v": write_energy(p), "flags_v": _write(SERVED["flags"][0], json.dumps(
                 {k: f"data:image/png;base64,{v}" for k, v in sorted(p.get("flags", {}).items())}, separators=(",", ":"))), "ports_v": _write(SERVED["ports"][0], json.dumps(p.get("ports") or SERVED["ports"][1],
                 separators=(",", ":"), ensure_ascii=False)), "plants_v": _write(SERVED["plants"][0], json.dumps(
                 {k: p.get("plants", {}).get(k, []) for k in ("fuels", "plants")}, separators=(",", ":"), ensure_ascii=False)), "bases_asof": p.get("bases", {}).get("asof"), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),

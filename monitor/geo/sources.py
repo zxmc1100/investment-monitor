@@ -283,6 +283,37 @@ def _atlynx_zones() -> bytes:
     return json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode()
 
 
+ENERGY_MONTH = "2026-10"                # the energy layer's month when the Atlynx config names none
+ENERGY_Z = 4                            # the pipelines read at this zoom (~0.01°), merged per line
+PIPE_SHOWN = ("op", "con", "pro")       # operating, building, proposed (cancelled, shelved, retired, idle: not drawn)
+
+
+def _atlynx_energy() -> bytes:
+    """The Atlynx map's energy layer (Global Energy Monitor's pipeline and LNG terminal trackers, CC BY 4.0, as it
+    serves them; its own oil-terminal list): each pipeline's route merged per line, its facts (`parse.atlynx_energy`)."""
+    from monitor.geo import parse, pmtiles, world
+    month = ENERGY_MONTH
+    for js in _atlynx_scripts("energy_lines_"):
+        month = parse.atlynx_energy_month(js) or month
+        break
+    b = _get(f"{ATLYNX_ROOT}energy/energy_lines_{month}.pmtiles", timeout=300)
+    routes: dict[str, list] = {}
+    for z, x, y, t in pmtiles.tiles(b, min(pmtiles.header(b)["maxzoom"], ENERGY_Z)):
+        for f in pmtiles.decode(t, z, x, y):
+            if f["props"].get("id") and f["props"].get("s") in PIPE_SHOWN:
+                routes.setdefault(f["props"]["id"], []).append(f["geometry"])
+    got = {}
+    for name in ("lines", "lng", "oil-terminals"):
+        time.sleep(1)
+        got[name] = json.loads(_get(f"{ATLYNX}/data/energy-{name}-{month}.json", timeout=120))
+    out = parse.atlynx_energy(got["lines"], got["lng"], got["oil-terminals"])
+    out["pipes"] = [{**out["pipes"].get(i, {}), "id": i, "geometry": g} for i, parts in routes.items()
+                    if (g := world._geojson_lines(shapely.set_precision(
+                        shapely.line_merge(shapely.union_all(parts)).simplify(0.02), 0.01))) is not None]
+    out["month"] = month
+    return json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode()
+
+
 def _atlynx_scripts(marker: str):
     """The Atlynx /defacto page's scripts that carry `marker`, paced."""
     page = _get(f"{ATLYNX}/defacto").decode("utf-8", "replace")
@@ -538,6 +569,11 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("atlynx_bases", "Atlynx: foreign military bases", "the bases on the Atlynx de facto map — who runs each, "
            "its partners, where; facts only (their descriptions are not kept)", "https://atlynxmaps.com/defacto",
            "Atlynx (atlynxmaps.com) — the owner's reference map", 24 * 7, "json", _atlynx_bases),
+    Source("atlynx_energy", "Atlynx: pipelines and terminals", "oil and gas pipelines operating, being built or "
+           "proposed (route, capacity, length, start year, owners), LNG terminals, oil export terminals — as the Atlynx map "
+           "serves them", "https://atlynxmaps.com/defacto", "Global Energy Monitor's Global Oil and Gas Infrastructure "
+           "and LNG Terminals trackers (CC BY 4.0), via Atlynx (atlynxmaps.com); oil terminals: Atlynx", 24 * 30, "json",
+           _atlynx_energy),
     Source("atlynx_zones", "Atlynx: de facto zones", "the zones drawn on the Atlynx de facto map (Sahel, Mexico, Congo, "
            "Sudan, Ethiopia, the Middle East, Yemen, Myanmar, Somalia, Libya, CAR, Haiti, Colombia …) — who holds each; "
            "where it covers a country it replaces our own drawing there — and its disputed territories (who holds, who "
