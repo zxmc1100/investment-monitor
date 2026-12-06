@@ -33,6 +33,14 @@ PORTWATCH_DAYS = 400                       # a year back and its same weeks a ye
 COMTRADE = "https://comtradeapi.un.org"
 TRADE_ASKS: int | None = 12                # reporters asked per run; None = every one (`geo trade`)
 TRADE_PACE_S = 6                           # between asks: the keyless preview answers 429 to a faster client
+# Supply chains: the goods asked of Comtrade, every reporter at once (HS heading / subheading → our short label)
+GOODS = {
+    "8542": "Chips (integrated circuits)", "8486": "Chipmaking machines", "8541": "Semiconductors & solar cells",
+    "850760": "Lithium-ion batteries", "283691": "Lithium carbonate", "2846": "Rare-earth compounds",
+    "2603": "Copper ore", "7403": "Refined copper", "2601": "Iron ore", "2709": "Crude oil",
+    "2711": "Natural gas & LNG", "284420": "Enriched uranium", "3004": "Medicines", "8703": "Cars",
+    "8802": "Aircraft & spacecraft", "8517": "Phones & network gear", "1001": "Wheat", "31": "Fertilisers",
+}
 # FRED series (keyless CSV): what moves every market, then the strain gauges
 FRED = {
     "DGS10": "US 10Y YIELD", "DGS2": "US 2Y YIELD", "T10Y2Y": "US 10Y − 2Y", "DFF": "FED FUNDS",
@@ -89,6 +97,39 @@ def _comtrade() -> bytes:
         have[iso] = {"asked": today, "year": y if rows else None, **flows}
         asked += 1
     return json.dumps({"partners": partners, "reporters": have}).encode()
+
+
+def _supply() -> bytes:
+    """Who exports and who imports each of GOODS, every reporter in one ask a good (US$, partner = the world), the
+    year before last for every good (the latest year most countries have reported). Paced like _comtrade; a refused
+    ask stops the run and the goods not asked keep the last file's answer for that year."""
+    p = GEO_DIR / "supply.json"
+    year = datetime.now(timezone.utc).year - 2
+    old = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    have = dict(old.get("goods") or {}) if old.get("year") == year else {}
+    reps = {str(r["reporterCode"]): r["reporterCodeIsoAlpha3"]
+            for r in json.loads(_get(f"{COMTRADE}/files/v1/app/reference/Reporters.json"))["results"]
+            if not r.get("isGroup") and r.get("reporterCodeIsoAlpha3")}
+    asked, today = 0, datetime.now(timezone.utc).date().isoformat()
+    for hs in sorted(GOODS, key=lambda h: ((have.get(h) or {}).get("asked") or "", h)):
+        time.sleep(TRADE_PACE_S if asked else 0)
+        q = (f"{COMTRADE}/public/v1/preview/C/A/HS?period={year}&flowCode=X,M&cmdCode={hs}&partnerCode=0"
+             "&customsCode=C00&motCode=0&partner2Code=0")
+        try:
+            j = json.loads(_get(q, 120))
+        except (OSError, ValueError):
+            if not asked:
+                raise
+            break
+        flows: dict = {"X": {}, "M": {}}
+        for r in j.get("data") or []:
+            iso = reps.get(str(r.get("reporterCode")))
+            if iso and r.get("flowCode") in flows and r.get("primaryValue"):
+                flows[r["flowCode"]][iso] = r["primaryValue"]
+        have[hs] = {"label": GOODS[hs], "asked": today, "partial": (j.get("count") or 0) > len(j.get("data") or []),
+                    **flows}
+        asked += 1
+    return json.dumps({"year": year, "goods": {h: g for h, g in have.items() if h in GOODS}}).encode()
 
 
 def _portwatch_daily() -> bytes:
@@ -255,6 +296,16 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
            "public domain (US International Trade Commission)", 24, "json",
            lambda: _get("https://hts.usitc.gov/reststop/exportList?from=9903.01.01&to=9903.99.99&format=JSON"
                         "&styles=false", 180)),
+    Source("supply", "UN Comtrade, critical goods", "who exports and who imports chips, chipmaking machines, "
+           "batteries, lithium, rare earths, copper, iron ore, oil, gas, uranium, medicines, cars, aircraft, wheat, "
+           "fertilisers — shares of what reporting countries declare (Russia, Iran, the UAE, Taiwan and other "
+           "non-reporters absent; hubs' exports include re-exports)",
+           "https://comtradeplus.un.org", "free with attribution (United Nations Comtrade database)", 24 * 30, "json",
+           _supply),
+    Source("tpu", "Trade Policy Uncertainty index", "newspaper-counted trade-policy uncertainty (tariffs, trade "
+           "wars), monthly", "https://www.matteoiacoviello.com/tpu.htm",
+           "free with citation (Caldara, Iacoviello, Molligo, Prestipino & Raffo, JME 2020)", 24 * 7, "xlsx",
+           lambda: _get("https://www.matteoiacoviello.com/tpu_files/tpu_web_latest.xlsx", 120)),
     Source("trade", "UN Comtrade", "goods exports and imports of every country by partner, latest reported year",
            "https://comtradeplus.un.org", "free with attribution (United Nations Comtrade database)", 24, "json",
            _comtrade),

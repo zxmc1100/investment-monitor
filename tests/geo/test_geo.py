@@ -277,7 +277,7 @@ def test_country_facts_state_only_what_sources_say():
            {"id": 3, "where": ["GBR", "USA", "YEM"], "a": ["GBR", "USA"], "b": ["YEM"], "intensity": 1}]
     f = model.country_facts(nodes, found, {"ucdp_acd": "2025"}, acd, {3: ["YEM"]})
     assert f["countries"]["UKR"] == {"war": 2, "abroad": [], "deaths": 70000, "sanctions": ["a"], "us_sanctions": [], "gpr_pct": 88.0,
-                                     "contested": ["RUS", "Unknown status"], "top_minerals": [], "us_tariffs": None,
+                                     "contested": ["RUS", "Unknown status"], "top_minerals": [], "us_tariffs": None, "supply": [],
                                      "exports_to": [], "imports_from": []}
     assert f["countries"]["COD"]["top_minerals"] == ["Cobalt"] and "CHE" not in f["countries"]
     # a side abroad, and an interstate conflict UCDP locates in its parties' countries but fought in Yemen this year
@@ -410,3 +410,52 @@ def test_us_tariff_headings_by_the_origin_they_name():
     assert c["CHN"][0]["add"] == c["HKG"][0]["add"] == 7.5
     n = model.network({"us_tariffs": t})
     assert n["MEX"]["tariffs"] == {"n": 1, "add": [25.0, 25.0], "flat": None} and "tariffs" not in n["USA"]
+
+
+def test_supply_shares_of_what_reporters_declare_and_each_exporters_rank(monkeypatch, tmp_path):
+    ref = {"results": [{"reporterCode": 156, "reporterCodeIsoAlpha3": "CHN"},
+                       {"reporterCode": 410, "reporterCodeIsoAlpha3": "KOR"},
+                       {"reporterCode": 97, "reporterCodeIsoAlpha3": "EUR", "isGroup": True}]}
+    asked = []
+
+    def get(url, timeout=60):
+        asked.append(url)
+        if "Reporters.json" in url:
+            return json.dumps(ref).encode()
+        if "cmdCode=2846&" in url:                         # asked first (never asked: code order)
+            return json.dumps({"count": 4, "data": [
+                {"reporterCode": 156, "flowCode": "X", "primaryValue": 300}, {"reporterCode": 410, "flowCode": "X",
+                 "primaryValue": 100}, {"reporterCode": 97, "flowCode": "X", "primaryValue": 999},   # a group: never
+                {"reporterCode": 156, "flowCode": "M", "primaryValue": 400}]}).encode()
+        raise OSError("HTTP Error 429")                    # refused after the first good: the run stops, keeps it
+    monkeypatch.setattr(sources, "_get", get)
+    monkeypatch.setattr(sources, "GOODS", {"8542": "Chips", "2846": "Rare earths"})
+    monkeypatch.setattr(sources, "TRADE_PACE_S", 0)
+    p = parse.supply(sources._supply())
+    assert list(p["goods"]) == ["2846"]
+    ree = p["goods"]["2846"]
+    assert ree["x"] == [["CHN", 75.0], ["KOR", 25.0]] and ree["m"] == [["CHN", 100.0]] and ree["n"] == 2
+    n = model.network({"supply": p})
+    assert n["KOR"]["supply"] == [("Rare earths", 25.0, 2)] and "supply" not in n["USA"]
+
+
+def test_trade_policy_uncertainty_monthly_in_the_gpr_shape():
+    import io
+    import zipfile
+    rows = [("DATE", "N7", "TPU_RAW", "TPU_SHARE", "TPU")] + [(str(46000 + 30 * i), "1", "1", "0", str(v))
+                                                              for i, v in enumerate([10, 20, 30, 40])]
+    cells = "".join("<row>" + "".join(f'<c r="{"ABCDE"[j]}{i + 1}"' + (f' t="s"><v>{j}</v></c>' if i == 0 else f'><v>{v}</v></c>')
+                                      for j, v in enumerate(r)) + "</row>" for i, r in enumerate(rows))
+    shared = "".join(f"<si><t>{h}</t></si>" for h in rows[0])
+    sheet = f'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{cells}</sheetData></worksheet>'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("xl/workbook.xml", '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+                   '<sheet name="TPU_MONTHLY" sheetId="1" r:id="rId1"/></sheets></workbook>')
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+                   'relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr("xl/worksheets/sheet1.xml", sheet)
+        z.writestr("xl/sharedStrings.xml", f'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">{shared}</sst>')
+    t = parse.tpu(buf.getvalue())
+    assert t["now"] == 40 and t["pct"] == 100 and t["avg12"] == 20 and len(t["series"]) == 4

@@ -358,6 +358,35 @@ def gpr(raw: bytes, years: int = 10) -> dict:
     return out
 
 
+def tpu(raw: bytes, years: int = 10) -> dict:
+    """The Trade Policy Uncertainty index, monthly (sheet TPU_MONTHLY, column TPU), in gpr()'s shape for one line."""
+    rows = xlsx(raw)["TPU_MONTHLY"]
+    col = {v: k for k, v in rows[0].items()}["TPU"]
+    s = pd.Series({pd.Timestamp("1899-12-30") + pd.Timedelta(days=int(float(r["A"]))): float(r[col])
+                   for r in rows[1:] if r.get("A") and r.get(col)}).sort_index()
+    now, cut = float(s.iloc[-1]), s.index[-1] - pd.DateOffset(years=years)
+    return {"now": now, "month": s.index[-1].date().isoformat(), "avg12": float(s.iloc[-13:-1].mean()),
+            "pct": float((s <= now).mean() * 100),
+            "series": [[d.date().isoformat(), round(v, 2)] for d, v in s[s.index > cut].items()]}
+
+
+def supply(raw: bytes) -> dict:
+    """Per good: each reporter's share of the exports and of the imports all reporters declare (%, 2 dp), largest
+    first, with the totals (US$) and how many reporters answered."""
+    d = json.loads(raw)
+    goods = {}
+    for hs, g in d.get("goods", {}).items():
+        out = {"label": g["label"], "partial": g.get("partial", False)}
+        for f in ("X", "M"):
+            tot = sum(g[f].values())
+            out[f.lower()] = [[iso, round(v / tot * 100, 2)] for iso, v in sorted(g[f].items(), key=lambda x: -x[1])] \
+                if tot else []
+            out[f.lower() + "_total"] = tot
+        out["n"] = len(g["X"])
+        goods[hs] = out
+    return {"year": d.get("year"), "goods": goods, "unmatched": []}
+
+
 def gpr_daily(raw: bytes, days: int = 730) -> dict:
     df = _xls(raw)
     df["day"] = pd.to_datetime(pd.to_numeric(df["DAY"], errors="coerce").astype("Int64").astype(str), format="%Y%m%d",

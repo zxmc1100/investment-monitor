@@ -107,6 +107,8 @@ def fact_rows(g: dict, asof: dict) -> list[dict]:
             ("GPR VS ITS HISTORY", f"{g['gpr_pct']:.0f}TH %ILE" if g.get("gpr_pct") is not None else None,
              f"GPR {(asof.get('gpr') or '')[:7]}"),
             ("WORLD #1 PRODUCER OF", ", ".join(g.get("top_minerals") or []), f"WMD {asof.get('minerals') or ''}")]
+    rows += [(f"EXPORTS: {good.upper()}", f"{share:.1f} % OF REPORTED · #{rank}", f"COMTRADE {asof.get('supply') or ''}")
+             for good, share, rank in g.get("supply") or []]
     return [{"_i": i, "fact": k, "value": v, "src": s.strip()} for i, (k, v, s) in enumerate(rows) if v]
 
 

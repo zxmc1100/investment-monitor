@@ -50,3 +50,9 @@ def test_mine_marks_held_before_watched_by_ticker_or_the_same_company():
     out = univ.mark(rows, held={"ACM.F": "Acme Corp", "DUNE": "Dune Mining"}, watched={"BOLT": "", "DUNE": "Dune Mining"})
     assert [r.get("mine") for r in out] == ["HELD", "WATCHED", None, "HELD"]
     assert univ.mark(rows, {}, {}) == rows
+
+
+def test_each_critical_good_a_country_exports_is_one_fact_with_its_share_and_rank():
+    rows = univ.fact_rows({"supply": [("Chips (integrated circuits)", 12.34, 3)]}, {"supply": "2024"})
+    assert rows == [{"_i": 11, "fact": "EXPORTS: CHIPS (INTEGRATED CIRCUITS)", "value": "12.3 % OF REPORTED · #3",
+                     "src": "COMTRADE 2024"}]

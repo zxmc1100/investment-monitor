@@ -48,7 +48,12 @@ HELP = [
      "latest year each reported — countries that report nothing stay grey); the card names its three largest "
      "markets and suppliers. SHIPPING: "
      "ships a day through each chokepoint over 7 days against the same week a year before. EXPOSURE: your book by "
-     "home country (funds looked through)."},
+     "home country (funds looked through). Side views: SUPPLY = for each critical good (chips, chipmaking machines, "
+     "batteries, lithium, rare earths, copper, oil, gas, uranium, medicines, cars, aircraft, wheat, fertilisers) the "
+     "share of what reporting countries export that each one holds (UN Comtrade, the year before last; Taiwan "
+     "reports nothing to Comtrade, so its chips are missing); TENSION adds the Trade Policy Uncertainty index "
+     "(tariff and trade-war news, Fed Board) beside the GPR lines; UNIV <ISO> (Enter on COUNTRIES) lists every "
+     "broker name of a country beside every fact above."},
     {"h": "SOURCES", "vis": PRIV, "body": "Each source is taken from its origin, kept in local/geo/ and asked again "
      "only when its own age limit passes; a failed ask keeps the last good file (STALE). The SOURCES view lists "
      "each with its licence, fetch time, the date its data runs to, record count and every name that matched no "
@@ -255,8 +260,9 @@ def _macro(d: dict, q: dict | None = None) -> dict:
                       {"k": "trend", "label": "2Y", "fmt": "spark", "vis": PRIV},
                       {"k": "day", "label": "AS OF", "fmt": "date", "vis": PRIV}],
              "context": {"text": "FRED · WEEKLY CLOSES"}}
-    g = d["gpr"]
-    trows = [{"id": k, "name": k if k in ("WORLD", "THREATS", "ACTS") else world.countries().get(k, {}).get("name", k),
+    g = {**d["gpr"], **({"TPU": d["tpu"]} if d.get("tpu") else {})}
+    trows = [{"id": k, "name": "TRADE POLICY (TPU)" if k == "TPU" else k if k in ("WORLD", "THREATS", "ACTS")
+              else world.countries().get(k, {}).get("name", k),
               "now": _r(v["now"], 2), "pct": _r(v["pct"], 0), "vs12": _r(v["now"] / v["avg12"] * 100 - 100, 0)
               if v.get("avg12") else None, "trend": [x[1] for x in v["series"][-60:]], "month": v["month"]}
              for k, v in g.items()]
@@ -268,7 +274,7 @@ def _macro(d: dict, q: dict | None = None) -> dict:
                         {"k": "vs12", "label": "VS 12M", "fmt": "pct+:0", "vis": PRIV, "align": "r"},
                         {"k": "trend", "label": "5Y", "fmt": "spark", "vis": PRIV},
                         {"k": "month", "label": "MONTH", "fmt": "date", "vis": PRIV}],
-               "context": {"text": "CALDARA-IACOVIELLO GPR · %ILE = OWN HISTORY"}}
+               "context": {"text": "CALDARA-IACOVIELLO GPR · TRADE POLICY UNCERTAINTY (FED BOARD) · %ILE = OWN HISTORY"}}
     arows = [{"id": a["id"], "name": a["title"], "state": a["state"], "asof": a["asof"], "records": a["records"],
               "fetched": (a["fetched"] or "")[:16].replace("T", " ") or None,
               "unmatched": len(a["unmatched"]) or None,
@@ -305,9 +311,25 @@ def _macro(d: dict, q: dict | None = None) -> dict:
                      {"k": "who", "label": "LEADERS", "fmt": "text", "vis": PRIV},
                      {"k": "year", "label": "YEAR", "fmt": "text", "vis": PRIV}],
             "context": {"text": "WORLD MINING DATA · SHARE OF WORLD PRODUCTION"}}
+    su = d.get("supply") or {}
+    who = lambda xs: " · ".join(f"{iso} {s:.0f}%" for iso, s in xs[:5])      # display limit: the first 5, labelled
+    srows = [{"id": hs, "name": g["label"] + (" *" if g["partial"] else ""), "top": g["x"][0][1] if g["x"] else None,
+              "top3": round(sum(s for _, s in g["x"][:3]), 1) if g["x"] else None, "n": g["n"],
+              "x": who(g["x"]) or None, "m": who(g["m"]) or None} for hs, g in su.get("goods", {}).items()]
+    supply = {"id": "side", "n": 5, "title": "SUPPLY", "type": "table", "span": 4, "vis": PRIV, "fit": True,
+              "key": "id", "sort": ["top3", "desc"], "rows": srows,
+              "cols": [{"k": "name", "label": "GOOD", "fmt": "text", "vis": PRIV},
+                       {"k": "top", "label": "TOP %", "fmt": "num:0", "vis": PRIV, "align": "r"},
+                       {"k": "top3", "label": "TOP 3 %", "fmt": "num:0", "vis": PRIV, "align": "r"},
+                       {"k": "n", "label": "EXPORTERS", "fmt": "int", "vis": PRIV, "align": "r"},
+                       {"k": "x", "label": "TOP 5 EXPORTERS", "fmt": "text", "vis": PRIV},
+                       {"k": "m", "label": "TOP 5 IMPORTERS", "fmt": "text", "vis": PRIV}],
+              "context": {"text": f"UN COMTRADE {su.get('year') or ''} · SHARE OF WHAT REPORTING COUNTRIES DECLARE · "
+                                  "RUSSIA, IRAN, UAE, TAIWAN REPORT NOTHING · HUBS (HKG SGP NLD) INCLUDE RE-EXPORTS · "
+                                  "* = ANSWER CUT SHORT"}}
     return {"id": "side", "n": 5, "span": 4, "vis": PRIV,
-            "picks": ["MACRO", "TENSION", "MINERALS", "UNIVERSE", "SOURCES"], "pick": "MACRO",
-            "views": {"MACRO": macro, "TENSION": tension, "MINERALS": mins,
+            "picks": ["MACRO", "TENSION", "MINERALS", "SUPPLY", "UNIVERSE", "SOURCES"], "pick": "MACRO",
+            "views": {"MACRO": macro, "TENSION": tension, "MINERALS": mins, "SUPPLY": supply,
                       "UNIVERSE": _names((q or {}).get("universe") or {}), "SOURCES": audit}}
 
 
