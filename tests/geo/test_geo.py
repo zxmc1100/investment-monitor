@@ -200,7 +200,16 @@ def test_armed_groups_of_two_maps_that_meet_never_share_a_colour():
          {"holder": same, "module": "Chad", "kind": "held", "hmc": None, "towns": 1, "geometry": sq(40)}]
     out = model.faction_colours(a)
     assert out[0]["fc"] != out[1]["fc"]                                    # they touch: told apart
-    assert out[2]["fc"] == out[0]["fc"]                                    # far away: its own colour, shared or not
+    assert out[2]["fc"] == out[1]["fc"]                                    # far away too: one name, one colour
+
+
+def test_a_zone_cut_by_a_border_keeps_one_colour():
+    sq = lambda x: {"type": "Polygon", "coordinates": [[[x, 0], [x + 2, 0], [x + 2, 2], [x, 2], [x, 0]]]}
+    a = [{"name": "CNEB", "src": "atlynx", "kind": "held", "hmc": None, "towns": 0, "geometry": sq(0)},   # Colombia's piece
+         {"name": "CNEB", "src": "atlynx", "kind": "held", "hmc": None, "towns": 0, "geometry": sq(2)},   # Peru's, touching
+         {"name": "EMC", "src": "atlynx", "kind": "held", "hmc": None, "towns": 0, "geometry": sq(4)}]
+    out = model.faction_colours(a)
+    assert out[0]["fc"] == out[1]["fc"] != out[2]["fc"]
 
 
 def test_an_area_is_named_once_inside_its_largest_piece():

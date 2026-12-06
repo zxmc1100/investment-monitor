@@ -247,29 +247,35 @@ FACTION_NEAR = 0.5                      # ° within which two armed groups' colo
 
 
 def faction_colours(found: list[dict]) -> list[dict]:
-    """Each armed group's / self-ruled area's colour (`fc`, of the map's FACTIONS): the same name the same colour on
-    every map, two holders of one map never one colour, nor two that lie within FACTION_NEAR° of each other whatever
-    their maps (Sudan's RSF and Libya's Tobruk government meet at the border triangle) — the larger keeps its own."""
+    """Each armed group's / self-ruled area's colour (`fc`, of the map's FACTIONS): one name one colour, all its pieces
+    on every map (a zone cut by a border stays one colour); two holders of one map never one colour, nor two that lie
+    within FACTION_NEAR° of each other whatever their maps (Sudan's RSF and Libya's Tobruk government meet at the
+    border triangle) — the larger keeps its own."""
+    groups: dict[str, list] = {}
+    for a in sorted(found, key=lambda a: -(a.get("towns") or 0)):
+        if a.get("hmc") is None and a.get("kind") not in ("contested", "buffer"):
+            groups.setdefault((a.get("holder") or a.get("name") or "").lower(), []).append(a)
     taken: dict[str, set] = {}
     placed: list[tuple] = []                    # (shape, its bounds grown by FACTION_NEAR, colour)
-    for a in sorted(found, key=lambda a: -(a.get("towns") or 0)):
-        if a.get("hmc") is not None or a.get("kind") in ("contested", "buffer"):
-            continue
-        i = zlib.crc32((a.get("holder") or a.get("name") or "").lower().encode()) % FACTIONS
-        used = taken.setdefault(a.get("module") or a.get("src") or "", set())
-        g = shape(a["geometry"]) if a.get("geometry") else None
+    for key, members in groups.items():         # the largest piece's order
+        i = zlib.crc32(key.encode()) % FACTIONS
+        maps = {m.get("module") or m.get("src") or "" for m in members}
+        used = set().union(*(taken.setdefault(m, set()) for m in maps))
+        gs = [shape(m["geometry"]) for m in members if m.get("geometry")]
         near = set()
-        if g is not None:
+        for g in gs:
             x0, y0, x1, y1 = g.bounds
-            near = {c for s, (u0, v0, u1, v1), c in placed
-                    if u0 <= x1 and x0 <= u1 and v0 <= y1 and y0 <= v1 and s.distance(g) < FACTION_NEAR}
+            near |= {c for s, (u0, v0, u1, v1), c in placed
+                     if u0 <= x1 and x0 <= u1 and v0 <= y1 and y0 <= v1 and s.distance(g) < FACTION_NEAR}
         while (i in used or i in near) and len(used | near) < FACTIONS:
             i = (i + 1) % FACTIONS
-        used.add(i)
-        if g is not None:
+        for m in maps:
+            taken[m].add(i)
+        for g in gs:
             x0, y0, x1, y1 = g.bounds
             placed.append((g, (x0 - FACTION_NEAR, y0 - FACTION_NEAR, x1 + FACTION_NEAR, y1 + FACTION_NEAR), i))
-        a["fc"] = i
+        for m in members:
+            m["fc"] = i
     return found
 
 
