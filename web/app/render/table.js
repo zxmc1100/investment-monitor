@@ -1,6 +1,6 @@
 import { esc } from "../dom.js";
 import { fmt } from "../fmt.js";
-import { sortRows } from "../tablesort.js";
+import { sortBy, sortRows } from "../tablesort.js";
 import { spark } from "./spark.js";
 
 // A table that follows another table's cursor (`follows` + `rows_by_key`, e.g. OPT's TICKET
@@ -150,7 +150,7 @@ export function table(body, p, ui) {
   const cols = p.picks ? pickCols(p.cols, ui.pickOf(p)) : p.cols;
   const src = followed(p, ui.followKey(p));
   const closed = src.rows.filter((r) => r._closed).length;
-  const rows = sortRows(src.rows.filter((r) => st.showClosed || !r._closed), st.sort[0], st.sort[1]);
+  const rows = sortRows(src.rows.filter((r) => st.showClosed || !r._closed), sortBy(p.cols, st.sort[0]), st.sort[1]);
   st.cursor = startCursor(rows, p.key, st.cursor, p.cursor);
   if (!rows.length && (p.follows || p.empty)) { body.innerHTML = `<div class="empty">${esc((p.follows && src.context) || p.empty || "NO ROWS")}</div>`; return; }
 

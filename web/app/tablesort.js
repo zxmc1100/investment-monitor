@@ -14,6 +14,9 @@ export function sortRows(rows, col, dir = "desc") {
     .map(([r]) => r);
 }
 
+// A column may sort by another of the row's keys (`by`): RISK's words by their severity, not A → Z. Pure.
+export const sortBy = (cols, k) => cols?.find((c) => c.k === k)?.by ?? k;
+
 // Shift+←→ steps through the sortable columns the panel shows: sparklines never sort, and a column
 // hidden in a narrow panel (`lo`, passed in `hidden`) is skipped. Pure.
 export function nextSortCol(cols, current, step, hidden = new Set()) {

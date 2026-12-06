@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from itertools import accumulate
 
-from monitor.tui.cmd import sort_rows
+from monitor.tui.cmd import sort_by, sort_rows
 from monitor.tui.fmt import fmt, fmt_date, js_str
 from monitor.tui.plot import GAP_FMT, LEAD, MARK, chart_raster, color_of, scatter_raster
 from monitor.tui.ranges import (
@@ -317,7 +317,7 @@ def table_lines(p: dict, w: int, ui) -> list:
     st = ui.table_state(p)
     src, context = followed(p, ui.follow_key(p))
     closed = sum(1 for r in src if r.get("_closed"))
-    rows = sort_rows([r for r in src if st["show_closed"] or not r.get("_closed")], st["sort"][0], st["sort"][1])
+    rows = sort_rows([r for r in src if st["show_closed"] or not r.get("_closed")], sort_by(p.get("cols"), st["sort"][0]), st["sort"][1])
     st["cursor"] = start_cursor(rows, p["key"], st["cursor"], p.get("cursor"))
     st["rows"] = rows
     if not rows and (p.get("follows") or p.get("empty")):

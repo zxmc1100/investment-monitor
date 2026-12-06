@@ -445,6 +445,11 @@ def _missing(v) -> bool:
     return v is None or (isinstance(v, float) and v != v)
 
 
+def sort_by(cols: list | None, k: str) -> str:
+    """The row key a column sorts by: its `by` (RISK's words by severity, not A → Z), else itself (tablesort.sortBy)."""
+    return next((c.get("by") or k for c in cols or [] if c.get("k") == k), k)
+
+
 def sort_rows(rows: list, col: str, direction: str = "desc") -> list:
     """Stable, missing values last in both directions."""
     sgn = 1 if direction == "asc" else -1

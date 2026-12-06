@@ -32,8 +32,8 @@ CONFLICT_ROWS = 150                 # UCDP lists ~500 this year; the deadliest s
 HELP = [
     {"h": "COUNTRIES", "vis": PRIV, "body": "RISK = the worst that holds: WAR (a state's armed conflict on its soil, "
      "1,000+ battle deaths last year or so far this year, UCDP) · CONFLICT (a smaller one) · VIOLENCE (no such conflict, but 100+ killed this "
-     "year: cartels, militias, attacks on civilians) · SANCTIONED (EU or US sanctions on it) · TENSE (its geopolitical "
-     "risk index in the top 10 % of its own history). KILLED YTD = UCDP's count this year of deaths ON ITS SOIL, whoever died: Russian soldiers killed in "
+     "year: cartels, militias, attacks on civilians) · TENSE (its geopolitical "
+     "risk index in the top 10 % of its own history) · SANCTIONED (EU or US sanctions on it). KILLED YTD = UCDP's count this year of deaths ON ITS SOIL, whoever died: Russian soldiers killed in "
      "Ukraine count in Ukraine, Russia's own figure is the fighting inside Russia. UCDP counts deaths it can confirm "
      "(best estimate): far below other estimates for big wars. YOU HOLD = your money there. "
      "STOCKS = broker names listed there (Enter lists them). Sanctions, tariffs, blocs and trade are on the map's card."},
@@ -237,8 +237,8 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
 def _risk(n: dict) -> str | None:
     """One word, the worst that holds: WAR = a state's armed conflict on its soil with 1,000+ battle deaths, last
     year (UCDP/PRIO) or so far this year (UCDP's events), CONFLICT = a smaller one, VIOLENCE = no such conflict but 100+ killed this year in organised violence
-    (cartels, militias, attacks on civilians), SANCTIONED = EU or US sanctions on it, TENSE = its GPR index at or above
-    the 90th percentile of its own history. Fighting abroad (the US and UK over the Red Sea) is not its risk."""
+    (cartels, militias, attacks on civilians), TENSE = its GPR index at or above the 90th percentile of its own history,
+    SANCTIONED = EU or US sanctions on it (many are listings of a few persons: below an acute reading). Fighting abroad (the US and UK over the Red Sea) is not its risk."""
     now = n.get("sb") or 0                      # this year's deaths in fighting with a state, on its soil (UCDP events)
     if n.get("wh") == 2 or now >= 1000:
         return "WAR"
@@ -246,24 +246,24 @@ def _risk(n: dict) -> str | None:
         return "CONFLICT"
     if (n.get("deaths") or 0) >= 100:
         return "VIOLENCE"
-    if n.get("regimes") or n.get("us"):
-        return "SANCTIONED"
-    return "TENSE" if (n.get("gpr") or 0) >= 90 else None
+    if (n.get("gpr") or 0) >= 90:
+        return "TENSE"
+    return "SANCTIONED" if n.get("regimes") or n.get("us") else None
 
 
-RISKS = ("WAR", "CONFLICT", "VIOLENCE", "SANCTIONED", "TENSE", None)      # _risk's words, worst first
+RISKS = ("WAR", "CONFLICT", "VIOLENCE", "TENSE", "SANCTIONED", None)      # _risk's words, worst first
 
 
 def _countries(nodes: dict, held: bool) -> dict:
     # what an investor reads at a glance: how bad, how deadly, what you hold there, what you could buy there; the
     # detail (GPR, sanctions, tariffs, blocs, trade) is on the map's card. Every country keeps its row (a map click
     # moves the cursor there); after the deadliest, by risk, holding, stocks — the ones with nothing, last, A → Z
-    rows = sorted(({"iso": iso, "name": n["name"], "risk": _risk(n), "deaths": n["deaths"] or None,
+    rows = sorted(({"iso": iso, "name": n["name"], "risk": (rk := _risk(n)), "sev": len(RISKS) - 1 - RISKS.index(rk) if rk else None, "deaths": n["deaths"] or None,
                     "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()),
                   key=lambda r: (RISKS.index(r["risk"]), -(r["held"] or 0), -(r["univ"] or 0), r["name"]))
     cols = [{"k": "iso", "label": "ISO", "fmt": "tkr", "vis": PRIV},
             {"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
-            {"k": "risk", "label": "RISK", "fmt": "text", "vis": PRIV},
+            {"k": "risk", "label": "RISK", "fmt": "text", "vis": PRIV, "by": "sev"},      # sorts worst first, not A → Z
             {"k": "deaths", "label": "KILLED YTD", "fmt": "int", "vis": PRIV, "align": "r"},
             *([{"k": "held", "label": "YOU HOLD", "fmt": "pct:1", "vis": PRIV, "align": "r"}] if held else []),
             {"k": "univ", "label": "STOCKS", "fmt": "int", "vis": PRIV, "align": "r"}]

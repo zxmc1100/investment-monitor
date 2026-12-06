@@ -848,7 +848,7 @@ def test_a_countrys_risk_is_the_worst_that_holds():
     assert _risk({"war": 2, "wh": None, "deaths": 9, "regimes": [], "us": []}) is None      # it fights abroad only
     assert _risk({"wh": None, "deaths": 2578, "regimes": ["a"]}) == "VIOLENCE"
     assert _risk({"wh": None, "sb": 3859, "deaths": 23723}) == "WAR" and _risk({"wh": None, "sb": 30}) == "CONFLICT"
-    assert _risk({"war": None, "regimes": [], "us": [["X", 1]], "gpr": 95}) == "SANCTIONED"
+    assert _risk({"war": None, "regimes": [], "us": [["X", 1]], "gpr": 50}) == "SANCTIONED"
     assert _risk({"regimes": [], "us": [], "gpr": 90.0}) == "TENSE" and _risk({"regimes": [], "us": [], "gpr": 89.9}) is None
 
 

@@ -1,0 +1,22 @@
+"""GEO COUNTRIES: the RISK words rank WAR, CONFLICT, VIOLENCE, TENSE, SANCTIONED (the owner, 2026-12-07), and the RISK
+column sorts by that rank, never A → Z (CONFLICT had sorted last, under SANCTIONED)."""
+from monitor.screens import geo as screen
+from monitor.tui.cmd import sort_by, sort_rows
+
+
+def test_tense_outranks_sanctioned():
+    assert screen.RISKS == ("WAR", "CONFLICT", "VIOLENCE", "TENSE", "SANCTIONED", None)
+    assert screen._risk({"regimes": ["a"], "us": [], "gpr": 95}) == "TENSE"
+    assert screen._risk({"regimes": ["a"], "us": [], "gpr": 50}) == "SANCTIONED"
+    assert screen._risk({"regimes": [], "us": [], "deaths": 150, "gpr": 99}) == "VIOLENCE"
+
+
+def test_the_risk_column_sorts_by_severity_in_both_directions_and_no_risk_stays_last():
+    n = lambda name, **k: {"name": name, "deaths": None, "held": None, "univ": None, **k}
+    nodes = {"A": n("Sanc", regimes=["r"]), "B": n("Calm"), "C": n("Conf", wh=1), "D": n("Viol", deaths=200),
+             "E": n("Tense", gpr=95), "F": n("War", wh=2)}
+    p = screen._countries(nodes, held=False)
+    key = sort_by(p["cols"], "risk")
+    assert key == "sev"
+    assert [r["risk"] for r in sort_rows(p["rows"], key, "desc")] == ["WAR", "CONFLICT", "VIOLENCE", "TENSE", "SANCTIONED", None]
+    assert [r["risk"] for r in sort_rows(p["rows"], key, "asc")] == ["SANCTIONED", "TENSE", "VIOLENCE", "CONFLICT", "WAR", None]

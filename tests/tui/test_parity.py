@@ -437,6 +437,8 @@ def _misc_cases():
             lambda: F.time_ticks([1704067200, 1735689600], 366 * 86400),
         ),
         "sort next": (("tablesort", "nextSortCol", COLS, "t", -1), lambda: C.next_sort_col(COLS, "t", -1)),
+        "sort by": (("tablesort", "sortBy", [{"k": "r", "by": "sev"}, {"k": "n"}], "r"), lambda: C.sort_by([{"k": "r", "by": "sev"}, {"k": "n"}], "r")),
+        "sort by self": (("tablesort", "sortBy", [{"k": "r", "by": "sev"}, {"k": "n"}], "n"), lambda: C.sort_by([{"k": "r", "by": "sev"}, {"k": "n"}], "n")),
         "sort next hidden": (
             ("tablesort", "nextSortCol", COLS, "t", 1, {"__set__": ["v"]}),
             lambda: C.next_sort_col(COLS, "t", 1, {"v"}),
