@@ -42,15 +42,15 @@ export function factionsBeside(accent, near = 70) {
 }
 const ZONE_FILL = zoneFill();
 const NEVER = ["==", ["literal", 1], 0];      // no feature (["==", 1, 0] reads as a legacy filter and is refused)
-// a zone's fill: solid on the dark map, see-through over the satellite imagery
+// a zone's fill on the dark map; over the satellite imagery none (the owner: no colours there — outlines and names)
 // a group ACTIVE (cases, not a front): lighter — less so over a picked country's own strong colour, or it vanishes
-const ZONE_OPACITY = (sat, focus = false) => ["case", ["!=", ["get", "hmc"], null], sat ? 0.35 : 1,
-  ["==", ["get", "kind"], "presence"], focus ? (sat ? 0.45 : 0.7) : sat ? 0.3 : 0.45, ["!=", ["get", "fc"], null], sat ? 0.55 : 0.82, 0];
+const ZONE_OPACITY = (focus = false) => ["case", ["!=", ["get", "hmc"], null], 1,
+  ["==", ["get", "kind"], "presence"], focus ? 0.7 : 0.45, ["!=", ["get", "fc"], null], 0.82, 0];
 const mine = (cur) => ["any", ["==", ["get", "state"], cur], ["in", cur, ["to-string", ["get", "claimants"]]]];
 const lineOf = (cur) => ["any", ["==", ["get", "holder"], cur], ["==", ["get", "claimant"], cur]];   // a front: its two sides
 // with a country under the cursor: zones on its ground (or held by it) as above, the rest faint (named, not painted)
-const zoneOpacity = (sat, cur = null) => (cur ? ["case", mine(cur), ZONE_OPACITY(sat, true),
-  ["!=", ["get", "hmc"], null], sat ? 0.35 : 1, ["!=", ["get", "fc"], null], sat ? 0.15 : 0.22, 0] : ZONE_OPACITY(sat));
+const zoneOpacity = (sat, cur = null) => (sat ? 0 : cur ? ["case", mine(cur), ZONE_OPACITY(true),
+  ["!=", ["get", "hmc"], null], 1, ["!=", ["get", "fc"], null], 0.22, 0] : ZONE_OPACITY());
 const CAMP = { WESTERN: "#2f6fb3", EASTERN: "#b3402f", BOTH: "#8a55b3", NONE: "#3a3f47" };
 // CONTROL around the cursor's country: its colour (by its map-colour index), its allies' tints (one a tie)
 const ACCENT = ["#c0392b", "#2e7d4f", "#c99a2e", "#2f6fb3", "#8a55b3", "#d0703a", "#2f8f8f", "#b03a78", "#7d8f2f", "#5566c0"];
@@ -546,6 +546,8 @@ function paint(m, p, view, iso) {
   map.setPaintProperty("land", "fill-color", fill ? matchExpr(fill, NODATA) : f ? matchExpr(f.fill, controlColour()) : controlColour(pal));
   map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held, zoneFill(MC_HELD, factionsBeside(f.accent))] : zoneFill(pal));
   map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(m.sat, f ? iso : null));
+  m.data = Boolean(fill);                       // a view whose colours are its data keeps them thin over the imagery
+  map.setPaintProperty("land", "fill-opacity", landOpacity(m));
   if (map.getLayer("claim-hatch")) {
     map.setFilter("claim-hatch", f ? ["all", ZONE, ["!=", ["get", "kind"], "presence"], ["!=", ["get", "state"], iso],   // active ≠ held
       ["in", iso, ["to-string", ["get", "claimants"]]]] : ["==", ["get", "kind"], "-"]);
@@ -576,13 +578,15 @@ function paint(m, p, view, iso) {
     ...f.ties.map(([t, name, c, k]) => [`${t === "MNNA" ? name : t} · ${k}`, c])] : legend, world);
 }
 
-function satellite(m, on) {     // the imagery under thin country colours, or the dark map
+const landOpacity = (m) => (!m.sat ? 0.92 : m.data ? 0.22 : 0);
+
+function satellite(m, on) {     // the imagery bare (a data view's colours thin over it), or the dark map
   const map = m.map;
   if (!map.getLayer("sat")) return;
   map.setLayoutProperty("sat", "visibility", on ? "visible" : "none");
   map.setLayoutProperty("osm-water", "visibility", on ? "none" : "visible");
-  map.setPaintProperty("land", "fill-opacity", on ? 0.22 : 0.92);
   m.sat = on;
+  map.setPaintProperty("land", "fill-opacity", landOpacity(m));
   map.setPaintProperty("areas-fill", "fill-opacity", zoneOpacity(on, m.pick === "CONTROL" && m.sel ? m.sel : null));
   m.el.querySelector(".sat-toggle")?.classList.toggle("on", on);
 }
