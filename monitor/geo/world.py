@@ -25,6 +25,7 @@ SEA = 0.2                                  # how far a fill reaches past Natural
 CLAIMS_JSON = config.WEB_DIR / "app" / "geo" / "claims.json"     # claim lines at sea (the nine-dash line)
 COUNTRIES_JSON = Path(__file__).with_name("countries.json")
 TOL = 0.02                                 # simplifying tolerance in degrees (~2 km)
+BORDER_TOL = 0.005                         # the countries' own: ~500 m, under a pixel at zoom 7 (rivers stay rivers)
 ND = 3                                     # decimals kept (~100 m)
 
 
@@ -100,7 +101,7 @@ def build(countries_geojson: dict) -> tuple[dict, dict]:
     map colour."""
     src = [f for f in countries_geojson["features"] if f.get("geometry")]
     # simplified as one coverage: a border two countries share is simplified once, so they never gap or overlap
-    shapes = shapely.coverage_simplify([_poly(shapely.make_valid(shape(f["geometry"]))) for f in src], TOL)
+    shapes = shapely.coverage_simplify([_poly(shapely.make_valid(shape(f["geometry"]))) for f in src], BORDER_TOL)
     sovs = {f["properties"].get("SOV_A3"): _iso3(f["properties"]) for f in src
             if f["properties"].get("ADMIN") == f["properties"].get("SOVEREIGNT")}
     parts, table = {}, {}
@@ -211,11 +212,20 @@ def land_fill(world_geojson: dict) -> dict:
     pts = np.vstack(pts)
     _, inv, n = np.unique(np.round(pts, 7), axis=0, return_inverse=True, return_counts=True)
     coast = n[inv.ravel()] == 1                # a point two countries share is on a land border, not the coast
-    cells = shapely.voronoi_polygons(shapely.multipoints(pts[coast]), extend_to=shapely.box(-200, -100, 200, 100), ordered=True)
+    # one point a spot (near-twins break the Voronoi), its first owner
+    pts, first = np.unique(np.round(pts[coast], 5), axis=0, return_index=True)
+    who = who[coast][first]
+    cells = shapely.voronoi_polygons(shapely.multipoints(pts), extend_to=shapely.box(-200, -100, 200, 100))
     cells = shapely.make_valid(np.array(shapely.get_parts(cells)))
+    # each cell to the one point inside it (GEOS's `ordered` mismatches cells when points are collinear, and a
+    # degenerate cell made valid can swallow many: it is left out)
+    ci, pi = shapely.STRtree(shapely.points(pts)).query(cells, predicate="contains")
+    one = np.bincount(ci, minlength=len(cells))[ci] == 1
+    owner = np.full(len(cells), -1)
+    owner[ci[one]] = who[pi[one]]
     out = []
     for i, (f, g) in enumerate(zip(feats, geoms)):
-        mine = cells[who[coast] == i]
+        mine = cells[owner == i]
         strip = shapely.intersection(shapely.union_all(mine, grid_size=1e-6), sea) if len(mine) else None
         whole = g if strip is None or strip.is_empty else shapely.union(g, strip)
         out.append({**f, "geometry": _geojson(whole)})
@@ -223,8 +233,8 @@ def land_fill(world_geojson: dict) -> dict:
 
 
 def land(world_geojson: dict):
-    """Every country's shape as one geometry (they form a coverage: no overlaps to resolve)."""
-    return shapely.coverage_union_all([shape(f["geometry"]) for f in world_geojson["features"]])
+    """Every country's shape as one geometry (not coverage_union: Natural Earth's Bir Tawil and Halayib overlap)."""
+    return shapely.union_all([shape(f["geometry"]) for f in world_geojson["features"]])
 
 
 def build_disputed(geojson: dict, land=None, beside: list[dict] | None = None) -> list[dict]:

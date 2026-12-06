@@ -1023,3 +1023,13 @@ def test_ucdp_actors_give_each_short_name_its_full_english_one_the_newest_entry_
         z.writestr("Actor_v26_1.csv", rows.encode("cp1252"))
     assert parse.ucdp_actors(buf.getvalue()) == {"CPP": "Communist Party of the Philippines", "IS": "Islamic State",
                                                  "NRF": "National Resistance Front of Afghanistan"}   # same name, lost: none
+
+
+def test_a_strip_of_a_country_no_zone_covers_goes_to_the_zone_beside_it_only_when_thin(monkeypatch):
+    from shapely.geometry import box, mapping, shape
+    monkeypatch.setattr(model.control, "_shapes", lambda: {"AAA": box(0, 0, 10, 10)})
+    short = {"kind": "held", "holder": "X", "geometry": mapping(box(0, 0, 9.95, 10))}     # stops 0.05° short of the border
+    half = {"kind": "held", "holder": "Y", "geometry": mapping(box(0, 0, 5, 10))}         # half the country: the rest stays
+    got = model.absorb_slivers([short])[0]
+    assert shape(got["geometry"]).bounds == (0.0, 0.0, 10.0, 10.0)
+    assert shape(model.absorb_slivers([half])[0]["geometry"]).bounds == (0.0, 0.0, 5.0, 10.0)

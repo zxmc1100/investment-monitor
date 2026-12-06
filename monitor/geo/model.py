@@ -110,6 +110,7 @@ def areas(p: dict) -> list[dict]:
         theirs, ground = atlynx_zones(p["atlynx_zones"], (sources.meta().get("atlynx_zones", {}).get("fetched") or "")[:10])
         out = redrawn(out, theirs)
         out = [b for a in out for b in [_around(a, ground, theirs) if a.get("src") in OURS else a] if b] + theirs
+    out = absorb_slivers(out)
     mc = _map_colours()
     named = {c["name"].lower() for c in world.countries().values()}      # a country's own label says these
     actors = p.get("ucdp_actors") or {}                                    # CPP → Communist Party of the Philippines
@@ -120,6 +121,42 @@ def areas(p: dict) -> list[dict]:
             "lps": label_points(a["geometry"], GREY_KM2) if a.get("src") == "deepstate" and a.get("kind") == "contested" else None}
            for a in out for st in [a.get("state") or (a.get("holder") if a.get("holder") in mc else None)]]
     return faction_colours(out)
+
+
+SNAP = 0.04         # ° — a strip of a country no zone covers, thinner than twice this beside a zone, is that zone's
+
+
+def absorb_slivers(out: list[dict]) -> list[dict]:
+    """A zone drawn on its source's own borders stops a hair short of ours: the strip between (a country's colour and
+    a double line along the border) goes to the zone it touches most. Only strips thinner than 2 × SNAP, only beside
+    a zone — a country's own thin ground elsewhere stays."""
+    shapes = control._shapes()
+    geoms = [shapely.make_valid(shape(a["geometry"])) for a in out]
+    tree = shapely.STRtree(geoms)
+    grow: dict[int, list] = {}
+    for iso, c in shapes.items():
+        near, mine = [], []
+        for i in tree.query(c, predicate="intersects"):
+            if (g := world._poly(shapely.intersection(geoms[i], c))).area > 1e-9:   # not one only touching its border
+                near.append(int(i))
+                mine.append(g)
+        if not near:
+            continue
+        zones = shapely.union_all(mine)
+        # only near a zone's edge (3 × SNAP: a thick remainder stays thicker than the opening removes)
+        rest = shapely.difference(shapely.intersection(c, shapely.buffer(shapely.boundary(zones), 3 * SNAP, quad_segs=2)), zones)
+        if rest.is_empty:
+            continue
+        thin = shapely.difference(rest, shapely.buffer(shapely.buffer(rest, -SNAP, quad_segs=2), SNAP, quad_segs=2))
+        for part in shapely.get_parts(shapely.intersection(thin, rest)):
+            if part.area < SNAP * SNAP:         # the opening's corner crumbs, not a strip
+                continue
+            touch = shapely.buffer(part, SNAP / 8, quad_segs=2)
+            k = max(range(len(near)), key=lambda j: shapely.intersection(touch, mine[j]).area)
+            if shapely.intersection(touch, mine[k]).area > 0:
+                grow.setdefault(near[k], []).append(part)
+    return [a if i not in grow else {**a, "geometry": world._geojson(shapely.union_all([geoms[i], *grow[i]])) or a["geometry"]}
+            for i, a in enumerate(out)]
 
 
 OURS = ("wikipedia", "sievcac", "ucdp")      # our own drawing of who holds what (not DeepStateMap, not disputes)
