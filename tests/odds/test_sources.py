@@ -187,3 +187,15 @@ def test_a_discovery_that_follows_nothing_is_a_failure(monkeypatch):
     monkeypatch.setattr(sources, "_get", route([("/events", {}, {"events": [], "cursor": ""})]))
     with pytest.raises(OSError):
         sources.kalshi_discover()
+
+
+def test_a_discovery_newer_than_the_kept_prices_brings_the_prices(monkeypatch):
+    import os
+    sources.kept("kalshi_prices", 600, lambda: [k_market("OLD", "S")])
+    p = sources.ODDS_DIR / "kalshi_prices.json"
+    os.utime(p, (p.stat().st_mtime - 120, p.stat().st_mtime - 120))     # two minutes old: inside its ttl
+    disc = {"events": {}, "series": {}, "tickers": ["NEW"], "markets": [k_market("NEW", "S")]}
+    monkeypatch.setattr(sources, "polymarket", lambda: [])
+    monkeypatch.setattr(sources, "kalshi_discover", lambda: disc)
+    monkeypatch.setattr(sources, "kalshi_prices", lambda t: pytest.fail("asked"))
+    assert [m["ticker"] for m in sources.gather()["k_markets"]] == ["NEW"]

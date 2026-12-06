@@ -188,10 +188,11 @@ def gather(force: bool = False) -> dict:
     discovery's own answers until a price ask has come), and the audit."""
     pm = kept("polymarket", PRICES_MIN * 60, polymarket, force=force) or []
     disc = kept("kalshi_discovery", DISCOVER_H * 3600, kalshi_discover, force=force) or {}
-    f = ODDS_DIR / "kalshi_discovery.json"
-    fresh = f.exists() and time.time() - f.stat().st_mtime < PRICES_MIN * 60     # its own answers are prices enough
+    f, k = ODDS_DIR / "kalshi_discovery.json", ODDS_DIR / "kalshi_prices.json"
+    # a discovery newer than the kept prices brought prices of its own: they are the prices
+    newer = f.exists() and (not k.exists() or f.stat().st_mtime > k.stat().st_mtime)
     km = kept("kalshi_prices", PRICES_MIN * 60,
-              lambda: disc["markets"] if fresh else kalshi_prices(disc["tickers"]), force=force and not fresh) \
+              lambda: disc["markets"] if newer else kalshi_prices(disc["tickers"]), force=force or newer) \
         if disc.get("tickers") else None
     return {"pm": pm, "k_events": disc.get("events") or {}, "k_series": disc.get("series") or {},
             "k_markets": km or disc.get("markets") or [], "k_followed": len(disc.get("tickers") or []), "audit": audit()}
