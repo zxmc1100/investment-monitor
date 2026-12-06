@@ -168,10 +168,12 @@ test("an armed group is one across borders: a country's groups by name, a picked
   fc.features.push({ properties: { name: "Clan del Golfo / CNEB", kind: "contested", claimants: ["ECU"] } });
   assert.match(groupCard("CNEB", fc), /ECU<\/span><b>CONTESTED/);     // ground it fights another for
   assert.doesNotMatch(groupCard("ELN", fc), /ECU/);
-  const is = { features: [z("IS", ["PAK"], "presence", { org: "Islamic State", full: "Islamic State" }),
-    z("Islamic State in Somalia", ["SOM"], "held", { org: "Islamic State", label: "Islamic State in Somalia" })] };
-  assert.match(groupCard("Islamic State", is), /<h4>Islamic State<\/h4><h5>/);     // its branches under one name
-  assert.match(groupCard("Islamic State", is), /SOM<\/span><b>HELD/);
+  const mz = "Islamic State – Mozambique Province";
+  const is = { features: [z("IS", ["MOZ"], "presence", { org: mz, full: mz }),
+    z("Islamic State Mozambique", ["MOZ"], "held", { org: mz, label: "Islamic State Mozambique", full: mz }),
+    z("Islamic State in Somalia", ["SOM"], "held", { org: "Islamic State – Somalia Province" })] };
+  assert.match(groupCard(mz, is), new RegExp(`<h4>${mz}</h4>`));          // UCDP's IS and Atlynx's branch: one province
+  assert.doesNotMatch(groupCard(mz, is), /SOM/);                            // another province is another group
 });
 
 test("CONTROL's card names the bases a country serves in as a partner, and who runs them", async () => {

@@ -126,6 +126,8 @@ def areas(p: dict) -> list[dict]:
     for a in out:
         if a.get("hmc") is None and a.get("kind") not in ("contested", "buffer"):
             a["org"] = org(a)
+            if a["org"] != a["label"] and a["org"].startswith("Islamic State"):
+                a["full"] = a["org"]            # IS → Islamic State – Khorasan Province on the tip and the card
     return one_label(faction_colours(out))
 
 
@@ -287,11 +289,27 @@ FACTIONS = 10
 FACTION_NEAR = 0.5                      # ° within which two armed groups' colours must differ
 
 
+# Islamic State's provinces are separate groups: Atlynx names each; UCDP calls them all "IS" → the one in that country
+IS_BRANCH = {"islamic state in greater sahara": "Islamic State – Sahel Province",
+             "islamic state – west africa province": "Islamic State – West Africa Province",
+             "islamic state mozambique": "Islamic State – Mozambique Province",
+             "islamic state in somalia": "Islamic State – Somalia Province"}
+IS_WHERE = {"AFG": "Khorasan", "PAK": "Khorasan", "PHL": "East Asia", "IDN": "East Asia", "MOZ": "Mozambique",
+            "MLI": "Sahel", "BFA": "Sahel", "NER": "Sahel", "NGA": "West Africa", "TCD": "West Africa", "CMR": "West Africa",
+            "SOM": "Somalia", "COD": "Central Africa", "UGA": "Central Africa"}     # elsewhere (Iraq, Syria …): its core
+# shortcut: Niger's UCDP "IS" all go to the Sahel Province (Tillabéri); Diffa's are West Africa's — split by place if it matters
+
+
 def org(a: dict) -> str:
-    """The organisation an area's group belongs to: Islamic State's branches are one (UCDP says "IS", Atlynx names
-    each province); any other its own name."""
+    """The organisation an area's group belongs to: an Islamic State province is its own (Sahel ≠ West Africa ≠
+    Khorasan); UCDP's "IS" joins the province of its country; any other group its own name."""
     n = (a.get("holder") or a.get("name") or "").strip()
-    return "Islamic State" if n == "IS" or n.lower().startswith("islamic state") else n
+    if n.lower() in IS_BRANCH:
+        return IS_BRANCH[n.lower()]
+    if n in ("IS", "Islamic State"):
+        where = IS_WHERE.get((a.get("claimants") or [""])[0])
+        return f"Islamic State – {where} Province" if where else "Islamic State"
+    return n
 
 
 def one_label(found: list[dict]) -> list[dict]:

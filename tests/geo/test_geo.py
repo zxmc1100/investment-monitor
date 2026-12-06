@@ -1058,8 +1058,13 @@ def test_a_groups_touching_pieces_are_named_once_a_far_one_keeps_its_name():
     assert [x["lp"] for x in out] == [None, [2, 1], [20, 1]]
 
 
-def test_islamic_states_branches_are_one_organisation():
-    assert {model.org({"holder": n}) for n in ("IS", "Islamic State in Greater Sahara", "Islamic State – West Africa Province")} == {"Islamic State"}
+def test_islamic_states_provinces_are_separate_and_ucdps_is_joins_its_countrys():
+    org = lambda n, c=None: model.org({"holder": n, "claimants": [c] if c else []})
+    assert org("Islamic State in Greater Sahara", "MLI") == org("IS", "BFA") == "Islamic State – Sahel Province"
+    assert org("Islamic State Mozambique", "MOZ") == org("IS", "MOZ") == "Islamic State – Mozambique Province"
+    assert org("IS", "AFG") == org("IS", "PAK") == "Islamic State – Khorasan Province"
+    assert org("Islamic State – West Africa Province", "NGA") != org("Islamic State in Somalia", "SOM")
+    assert org("Islamic State", "IRQ") == org("IS", "SYR") == "Islamic State"
     assert model.org({"name": "JNIM (al-Qaeda)"}) == "JNIM (al-Qaeda)"
 
 
