@@ -1059,3 +1059,12 @@ def test_a_groups_touching_pieces_are_named_once_a_far_one_keeps_its_name():
 def test_islamic_states_branches_are_one_organisation():
     assert {model.org({"holder": n}) for n in ("IS", "Islamic State in Greater Sahara", "Islamic State – West Africa Province")} == {"Islamic State"}
     assert model.org({"name": "JNIM (al-Qaeda)"}) == "JNIM (al-Qaeda)"
+
+
+def test_sea_borders_keep_borders_and_limits_not_baselines():
+    line = lambda t, a="Japan", b=None: {"properties": {"line_type": t, "sovereign1": a, "sovereign2": b},
+                                         "geometry": {"type": "LineString", "coordinates": [[130, 30], [131, 31]]}}
+    raw = json.dumps({"features": [line("Treaty", "Japan", "South Korea"), line("200 NM"), line("Straight baseline"),
+                                   line("Unsettled (maritime)", "China", "Japan"), line("Archipelagic baseline")]}).encode()
+    assert [(x["k"], x["a"], x["b"]) for x in parse.eez(raw)] == [("s", "Japan", "South Korea"), ("o", "Japan", None),
+                                                                  ("d", "China", "Japan")]

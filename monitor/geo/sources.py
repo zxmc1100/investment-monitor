@@ -179,6 +179,22 @@ def _portwatch_ports() -> bytes:
         time.sleep(1)
 
 
+EEZ_WFS = "https://geo.vliz.be/geoserver/MarineRegions/wfs"
+
+
+def _eez() -> bytes:
+    """Marine Regions' maritime boundaries (~2,350 lines: EEZ borders, 200 NM limits, baselines), 500 an ask."""
+    out = []
+    while True:
+        q = {"service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": "MarineRegions:eez_boundaries",
+             "outputFormat": "application/json", "count": 500, "startIndex": len(out), "sortBy": "line_id"}
+        feats = json.loads(_get(f"{EEZ_WFS}?{urlencode(q)}")).get("features") or []
+        out += feats
+        if len(feats) < 500:
+            return json.dumps({"type": "FeatureCollection", "features": out}).encode()
+        time.sleep(1)
+
+
 SHIP_DENSITY = ("https://tiledimageservices.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/"
                 "Global_Ship_Density_Commercial/ImageServer")
 DENSITY_LEVEL = 4                         # its 0.08° level: ~160 tiles of 256 × 256 cover the world; each cell is ONE
@@ -543,6 +559,9 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
            "https://ucdp.uu.se/downloads/", "CC BY 4.0 (Uppsala Conflict Data Program)", 72, "csv", _ucdp_events),
     Source("ucdp_acd", "UCDP/PRIO armed conflicts", "active armed conflicts, their sides and outside backers",
            "https://ucdp.uu.se/downloads/", "CC BY 4.0 (UCDP/PRIO)", 24 * 14, "zip", _ucdp_acd),
+    Source("eez", "Marine Regions maritime boundaries", "where one country's sea ends: EEZ borders (treaty, court "
+           "ruling, median line, unsettled) and the 200 NM limits", "https://www.marineregions.org",
+           "CC BY 4.0 (Flanders Marine Institute, VLIZ)", 24 * 90, "json", _eez),
     Source("ucdp_actors", "UCDP actors", "armed groups' full names (UCDP's events give the short one)",
            "https://ucdp.uu.se/downloads/", "CC BY 4.0 (Uppsala Conflict Data Program)", 24 * 30, "zip", _ucdp_actors),
     Source("eu_sanctions", "EU sanctions map", "EU and UN restrictive measures in force in the EU, by country",

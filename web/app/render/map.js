@@ -32,7 +32,7 @@ const LINES = { "areas-edge": ["all", ZONE, ["==", ["get", "hmc"], null], ["!=",
   "areas-line": ["all", ZONE, ["any", ["!=", ["get", "hmc"], null], ["==", ["get", "kind"], "contested"]]],
   "areas-pattern": ["==", ["get", "kind"], "contested"] };
 const BORDER = "#8b919a";                          // one line colour for every border: a country's, a zone's
-const BUFFER = "#c8ccd2", CLAIM = "#ff8a65";
+const BUFFER = "#c8ccd2", CLAIM = "#ff8a65", SEA_LINE = "#6f8fae";
 const PIPE = { o: "#ff4d4d", g: "#4fc3f7", n: "#b39ddb" }, LNG = "#7fe6ff", OILT = "#ffb000";   // oil · gas · NGL pipelines; terminals
 const PIPE_S = { op: "OPERATING", con: "BEING BUILT", pro: "PROPOSED" }, PIPE_F = { o: "OIL", g: "GAS", n: "NGL" };      // a buffer zone (Korea's DMZ) · a claim line at sea (the nine-dash line)
 const zoneFill = (pal = MC_HELD, fac = FACTION) => ["case", ["==", ["get", "kind"], "buffer"], BUFFER,
@@ -277,7 +277,7 @@ function style(world, src) {
   return {
     version: 8, glyphs: GLYPHS,
     sources: { osm: { type: "vector", url: OSM },
-      sat: { type: "raster", tiles: [SAT], tileSize: 256, maxzoom: 14 }, world: geo(world), claims: geo("app/geo/claims.json"), pipes: geo({ type: "FeatureCollection", features: [] }),
+      sat: { type: "raster", tiles: [SAT], tileSize: 256, maxzoom: 14 }, world: geo(world), claims: geo("app/geo/claims.json"), pipes: geo({ type: "FeatureCollection", features: [] }), eez: geo({ type: "FeatureCollection", features: [] }),
       energypts: geo({ type: "FeatureCollection", features: [] }), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), "trade-lines": geo({ type: "FeatureCollection", features: [] }), plants: geo({ type: "FeatureCollection", features: [] }), ports: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
     layers: [
       { id: "bg", type: "background", paint: { "background-color": "#06080b" } },
@@ -299,6 +299,10 @@ function style(world, src) {
       { id: "group-line", type: "line", source: "areas", filter: NEVER, paint: { "line-color": "#ffb000", "line-width": 2, "line-blur": 0.5 } },
       // Natural Earth's coast is coarse: the fills reach past it (land.json) and OpenStreetMap's water, over them, is the coast
       { id: "osm-water", type: "fill", source: "osm", "source-layer": "water", paint: { "fill-color": "#06080b" } },
+      // where one country's sea meets another's (solid; unsettled in the claim colour) and the 200 NM limit (dashed)
+      { id: "eez", type: "line", source: "eez", paint: { "line-color": ["match", ["get", "k"], "d", CLAIM, SEA_LINE],
+        "line-opacity": ["interpolate", ["linear"], ["zoom"], 1, 0.35, 5, 0.7], "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 1],
+        "line-dasharray": ["match", ["get", "k"], "s", ["literal", [1, 0]], ["literal", [3, 2]]] } },
       { id: "osm-rivers", type: "line", source: "osm", "source-layer": "waterway", minzoom: 5, filter: ["==", ["get", "class"], "river"],
         paint: { "line-color": "#0b1622", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.6, 10, 2] } },
       { id: "osm-roads", type: "line", source: "osm", "source-layer": "transportation", minzoom: 5,
@@ -589,7 +593,7 @@ export function cardHtml(iso, n, view, p = {}, bases = []) {
 }
 
 function legendHtml(view, legend, world = false) {
-  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER, DOTTED)", "active"], ["CONTESTED · GREY ZONE", "hatch"], ["BUFFER ZONE", BUFFER], ["CLAIM AT SEA (NINE-DASH LINE)", CLAIM], ["FLAG: WHOSE BASE (ITS OWN · ON ITS SOIL · SHARED)", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
+  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER, DOTTED)", "active"], ["CONTESTED · GREY ZONE", "hatch"], ["BUFFER ZONE", BUFFER], ["CLAIM AT SEA (NINE-DASH LINE) · UNSETTLED SEA BORDER", CLAIM], ["SEA BORDER (EEZ) · 200 NM LIMIT DASHED", SEA_LINE], ["FLAG: WHOSE BASE (ITS OWN · ON ITS SOIL · SHARED)", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
     ENERGY: [["PIPELINE: OIL", PIPE.o], ["GAS", PIPE.g], ["NGL", PIPE.n], ["DASHED: BEING BUILT · PROPOSED", "#e8eaed"],
       ["LNG TERMINAL", LNG], ["OIL EXPORT TERMINAL", OILT], ["PLANT: COAL", FUEL.Coal], ["GAS", FUEL.Gas], ["OIL", FUEL.Oil], ["NUCLEAR", FUEL.Nuclear], ["HYDRO", FUEL.Hydro], ["WIND · SOLAR", FUEL.Wind]] }[view] ?? [];
   const sw = (c) => (c.startsWith("claim:") ? `class="pat claim" style="--c:${c.slice(6)}"`      // hatched in a colour
@@ -839,6 +843,12 @@ async function create(p, ui) {
     });
     m.map.on("mouseleave", id, () => { m.tip.hidden = true; });
   }
+  m.map.on("mousemove", "eez", (e) => {          // a sea border: whose seas, what kind of line
+    const t = e.features?.[0]?.properties;
+    if (t) tipAt(e, `<b>${esc(t.k === "o" ? "200 NM LIMIT" : t.k === "d" ? "SEA BORDER · UNSETTLED" : "SEA BORDER")}</b>`
+      + `<span>${esc([t.a, t.b].filter(Boolean).join(" · "))}</span><span>${esc((t.t ?? "").toUpperCase())}</span>`);
+  });
+  m.map.on("mouseleave", "eez", () => { m.tip.hidden = true; });
   m.map.on("mousemove", "energy-pts", (e) => {   // a terminal: LNG (export / import, Mt a year) or oil export
     const t = e.features?.[0]?.properties;
     if (!t) return;
@@ -934,6 +944,7 @@ async function apply(m, p, ui) {
     m.cardFor = null;                          // the card names the bases it shares
     apply(m, m.p, m.ui);
   });
+  loadOnce(m, "eez", p.eez_url, (t) => m.map.getSource("eez")?.setData(t));
   loadOnce(m, "cells", p.cells_url, (c) => m.map.getSource("cells")?.setData(pts(c.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: c.names?.[r[4]] ?? "" }))));
   if (view === "TRADE") loadOnce(m, "trade", p.trade_url, (t) => { m.trade = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
   if (view === "SHIPPING") loadOnce(m, "density", p.density_url, (t) => {    // where ships sailed: one picture

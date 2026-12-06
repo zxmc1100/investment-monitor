@@ -29,6 +29,7 @@ STEPS = {
     "ucdp_events": lambda raw: parse.ucdp_events(raw),
     "ucdp_acd": lambda raw: parse.ucdp_acd(raw),
     "ucdp_actors": lambda raw: parse.ucdp_actors(raw),
+    "eez": lambda raw: parse.eez(raw),
     "eu_sanctions": lambda raw: parse.eu_sanctions(raw),
     "ofac": lambda raw: parse.ofac(raw),
     "gpr": lambda raw: parse.gpr(raw),
@@ -64,6 +65,7 @@ SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), 
           "bases": ("bases_map.json", {"bases": []}), "sea": ("sea_map.json", {}),
           "plants": ("plants_map.json", {"fuels": [], "plants": []}), "ports": ("ports_map.json", {"types": [], "ports": []}),
           "density": ("density_map.json", {}), "flags": ("flags_map.json", {}),
+          "eez": ("eez_map.json", {"type": "FeatureCollection", "features": []}),
           "energy": ("energy_map.json", {"pipes": {"type": "FeatureCollection", "features": []},
                                          "points": {"type": "FeatureCollection", "features": []}})}
 DENSITY_PX = 2048                       # the density picture's side, Web Mercator (the data: ~2,250 cells round)
@@ -424,6 +426,16 @@ def energy(nodes: dict, e: dict) -> None:
             nodes[t["cc"]].setdefault("lng", [0, 0])[0 if t["t"] == "e" else 1] += 1
 
 
+def write_eez(p: dict) -> str:
+    """eez_map.json: the sea borders, simplified like the land's lines, {k, t, a, b} each (parse.eez)."""
+    feats = []
+    for x in p.get("eez") or []:
+        g = world._geojson_lines(shape(x["geometry"])) if x.get("geometry") else None
+        if g:
+            feats.append({"type": "Feature", "geometry": g, "properties": {k: x[k] for k in ("k", "t", "a", "b") if x.get(k)}})
+    return _write(SERVED["eez"][0], json.dumps({"type": "FeatureCollection", "features": feats}, separators=(",", ":"), ensure_ascii=False))
+
+
 def write_energy(p: dict) -> str:
     """energy_map.json: the pipelines (lines, their facts as properties) and the terminals (points)."""
     e = p.get("atlynx_energy") or {}
@@ -737,7 +749,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "ports": len(p.get("ports", {}).get("ports", [])), "flags": len(p.get("flags", {})), "atlynx_bases": len(p.get("atlynx_bases") or []),
              "atlynx_zones": sum(len(v) for v in (p.get("atlynx_zones") or {}).values()),
              "atlynx_energy": len((p.get("atlynx_energy") or {}).get("pipes", [])),
-             "ucdp_actors": len(p.get("ucdp_actors") or {}),
+             "ucdp_actors": len(p.get("ucdp_actors") or {}), "eez": len(p.get("eez") or []),
              "density": int(np.isfinite(p["density"]["grid"]).sum()) if "grid" in p.get("density", {}) else 0}
     out = []
     for sid, s in sources.SOURCES.items():
@@ -827,7 +839,7 @@ def gather(*, force: bool = False) -> dict:
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
             "minerals": p.get("minerals", {}), "trade_v": write_trade(p), "cells_v": write_cells(p),
-            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "density_v": write_density(p), "energy_v": write_energy(p), "flags_v": _write(SERVED["flags"][0], json.dumps(
+            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "density_v": write_density(p), "energy_v": write_energy(p), "eez_v": write_eez(p), "flags_v": _write(SERVED["flags"][0], json.dumps(
                 {k: f"data:image/png;base64,{v}" for k, v in sorted(p.get("flags", {}).items())}, separators=(",", ":"))), "ports_v": _write(SERVED["ports"][0], json.dumps(p.get("ports") or SERVED["ports"][1],
                 separators=(",", ":"), ensure_ascii=False)), "plants_v": _write(SERVED["plants"][0], json.dumps(
                 {k: p.get("plants", {}).get(k, []) for k in ("fuels", "plants")}, separators=(",", ":"), ensure_ascii=False)), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),

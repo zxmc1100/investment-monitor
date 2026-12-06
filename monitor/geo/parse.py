@@ -935,3 +935,20 @@ def density(raw: bytes) -> dict:
         a = lerc.decode(base64.b64decode(d["tiles"][k]))
         grid[r * n:(r + 1) * n, c * n:(c + 1) * n] = a.filled(np.nan)
     return {"origin": d["origin"], "res": d["res"], "grid": grid}
+
+
+EEZ_SKIP = ("baseline", "12 NM")          # baselines (where a sea is measured from) and a lone 12 NM line: no border
+
+
+def eez(raw: bytes) -> list[dict]:
+    """Marine Regions' boundary lines → [{k, a, b, geometry}]: k = "o" a 200 NM limit (open sea beyond), "d" unsettled
+    (a dispute), "s" any other (treaty, court ruling, median, joint regime, connection); a, b = the two sovereigns."""
+    out = []
+    for f in json.loads(raw).get("features") or []:
+        p, g = f.get("properties") or {}, f.get("geometry")
+        t = p.get("line_type") or ""
+        if not g or any(x in t for x in EEZ_SKIP):
+            continue
+        k = "o" if t == "200 NM" else "d" if t.startswith("Unsettled") else "s"
+        out.append({"k": k, "t": t, "a": p.get("sovereign1"), "b": p.get("sovereign2"), "geometry": g})
+    return out

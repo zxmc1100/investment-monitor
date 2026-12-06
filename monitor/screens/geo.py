@@ -221,6 +221,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "bases_url": f"api/geo/bases?v={d.get('bases_v', '')}",
             "sea_url": f"api/geo/sea?v={d.get('sea_v', '')}", "plants_url": f"api/geo/plants?v={d.get('plants_v', '')}",
             "energy_url": f"api/geo/energy?v={d.get('energy_v', '')}",
+            "eez_url": f"api/geo/eez?v={d.get('eez_v', '')}" if d.get("eez_v") else None,
             "ports_url": f"api/geo/ports?v={d.get('ports_v', '')}",
             "flags_url": f"api/geo/flags?v={d.get('flags_v', '')}" if d.get("flags_v") else None,
             "density_url": f"api/geo/density?v={d.get('density_v', '')}" if d.get("density_v") else None,
