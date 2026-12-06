@@ -650,7 +650,8 @@ async function apply(m, p, ui) {
     if (m.map.getSource("density")) m.map.getSource("density").updateImage({ url: t.png, coordinates: corners });
     else {
       m.map.addSource("density", { type: "image", url: t.png, coordinates: corners });
-      m.map.addLayer({ id: "density", type: "raster", source: "density", paint: { "raster-opacity": 0.9, "raster-fade-duration": 0 },
+      m.map.addLayer({ id: "density", type: "raster", source: "density", paint: { "raster-resampling": "linear", "raster-fade-duration": 0,     // 0.16° cells: a haze that fades as cells grow
+          "raster-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0.9, 4, 0.55, 6, 0.3] },
         layout: { visibility: m.pick === "SHIPPING" ? "visible" : "none" } }, "ports");
     }
   });
