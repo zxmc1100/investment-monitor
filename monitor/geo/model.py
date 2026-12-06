@@ -173,8 +173,9 @@ MEXICO = {"mexico_zone": "contested", "mexico_influence": "presence", "zapatista
 
 def redrawn(out: list[dict], theirs: list[dict]) -> list[dict]:
     """Natural Earth's disputed areas less those an Atlynx dispute archive redraws (a fifth or more of one under
-    theirs: their Kashmir in sectors, Sabah for North Borneo); self-ruled areas stay."""
-    drawn = shapely.union_all([shape(t["geometry"]) for t in theirs if "disputes" in t["module"]])
+    theirs: their Kashmir in sectors, Sabah for North Borneo — within ZONE_SEA: their Juan de Nova sits a few km off
+    Natural Earth's); self-ruled areas stay."""
+    drawn = shapely.buffer(shapely.union_all([shape(t["geometry"]) for t in theirs if "disputes" in t["module"]]), ZONE_SEA, quad_segs=2)
     keep = lambda g: shapely.intersection(g, drawn).area < 0.2 * g.area
     return [a for a in out if a.get("src") != "naturalearth" or a.get("kind") == "self"
             or keep(shapely.make_valid(shape(a["geometry"])))]

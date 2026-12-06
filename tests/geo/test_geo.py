@@ -1090,3 +1090,12 @@ def test_borders_are_the_lines_two_countries_share_not_coasts_nor_the_antimeridi
     b = world.land_borders(w)["features"]
     assert [(f["properties"]["a"], f["properties"]["b"]) for f in b] == [("RUS", "USA")]
     assert shape(b[0]["geometry"]).bounds == (-175.0, 60.0, -175.0, 70.0)       # the shared edge only, no 180° seam
+
+
+def test_a_natural_earth_island_their_dispute_archive_draws_a_little_off_is_theirs():
+    from shapely.geometry import box, mapping
+    sq = lambda name, g, **k: {"name": name, "kind": "held", "geometry": mapping(g), **k}
+    out = [sq("Juan De Nova I.", box(42.70, -17.07, 42.74, -17.04), src="naturalearth"),
+           sq("Far away", box(10, 10, 10.1, 10.1), src="naturalearth")]
+    theirs = [sq("Juan de Nova Island", box(42.75, -17.06, 42.78, -17.03), module="world_disputes_v3", claimants=["MDG"])]
+    assert [a["name"] for a in model.redrawn(out, theirs)] == ["Far away"]
