@@ -687,6 +687,10 @@ function free(m, on) {
   if (m.p && m.ui) apply(m, m.p, m.ui);
 }
 
+// a picked country or group fills the view however small: Monaco (2 km²) needs ~z14, France ~z5 (fitBounds
+// takes the lower of the two)
+const FIT_MAX = 14;
+
 function select(m, p, iso, fly) {
   m.map.setFilter("selected", ["any", ["==", ["get", "a"], iso ?? ""], ["==", ["get", "b"], iso ?? ""]]);
   m.map.setFilter("selected-held", ["all", ZONE, ["==", ["get", "state"], iso ?? ""]]);   // its border around the ground it holds
@@ -696,7 +700,7 @@ function select(m, p, iso, fly) {
   if (!n || !fly) return;
   const box = m.boxes?.[iso];                  // the whole country in view, clear of the card; across the antimeridian: its label point
   if (box && box[2] - box[0] < 180) {
-    m.map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: { top: 50, bottom: 50, left: m.card.offsetWidth + 40, right: 70 }, maxZoom: 6.5, duration: 1600, essential: true });
+    m.map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: { top: 50, bottom: 50, left: m.card.offsetWidth + 40, right: 70 }, maxZoom: FIT_MAX, duration: 1600, essential: true });
   } else m.map.flyTo({ center: [n.lon, n.lat], zoom: 2.4, speed: 1.2, curve: 1.6, essential: true });
 }
 
@@ -908,7 +912,7 @@ async function create(p, ui) {
       apply(m, m.p, m.ui);
       const box = boxes({ features: (m.areasFc?.features ?? []).filter((f) => f.properties.fc != null && (f.properties.org ?? f.properties.holder ?? f.properties.name) === key)
         .map((f) => ({ ...f, properties: { iso: "g" } })) }).g;
-      if (box) m.map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: { top: 50, bottom: 50, left: m.card.offsetWidth + 40, right: 70 }, maxZoom: 7, duration: 1200, essential: true });
+      if (box) m.map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: { top: 50, bottom: 50, left: m.card.offsetWidth + 40, right: 70 }, maxZoom: FIT_MAX, duration: 1200, essential: true });
       return;
     }
     const iso = m.map.queryRenderedFeatures(e.point, { layers: ["land"] })[0]?.properties?.iso;
