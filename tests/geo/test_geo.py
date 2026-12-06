@@ -955,3 +955,13 @@ def test_the_longer_disputed_list_adds_what_the_curated_one_lacks_and_korea_s_dm
                                             {"properties": {}, "geometry": {"type": "LineString", "coordinates": [[117, 10], [119, 13]]}}]})
     (line,) = nine["features"]
     assert line["properties"] == {"name": "China's nine-dash line", "by": "CHN"} and line["geometry"]["type"] == "MultiLineString"
+
+
+def test_countries_after_the_deadliest_go_by_risk_holding_stocks_and_the_empty_ones_last_by_name():
+    from monitor.screens import geo as screen
+    n = lambda name, **k: {"name": name, "deaths": k.get("deaths"), "held": k.get("held"), "univ": k.get("univ"), **k}
+    nodes = {"ZZZ": n("Zed"), "AAA": n("Alpha", univ=3), "BBB": n("Bravo", us=[["X", 1]]), "CCC": n("Charlie"),
+             "DDD": n("Delta", deaths=0, univ=40), "EEE": n("Echo", deaths=500, wh=1)}
+    rows = screen._countries(nodes, held=True)["rows"]
+    assert [r["name"] for r in rows] == ["Echo", "Bravo", "Delta", "Alpha", "Charlie", "Zed"]
+    assert rows[2]["deaths"] is None                         # none killed reads as none, not as a 0 among the deadly

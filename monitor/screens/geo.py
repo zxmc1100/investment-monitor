@@ -240,11 +240,16 @@ def _risk(n: dict) -> str | None:
     return "TENSE" if (n.get("gpr") or 0) >= 90 else None
 
 
+RISKS = ("WAR", "CONFLICT", "VIOLENCE", "SANCTIONED", "TENSE", None)      # _risk's words, worst first
+
+
 def _countries(nodes: dict, held: bool) -> dict:
     # what an investor reads at a glance: how bad, how deadly, what you hold there, what you could buy there; the
-    # detail (GPR, sanctions, tariffs, blocs, trade) is on the map's card
-    rows = [{"iso": iso, "name": n["name"], "risk": _risk(n),
-             "deaths": n["deaths"], "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()]
+    # detail (GPR, sanctions, tariffs, blocs, trade) is on the map's card. Every country keeps its row (a map click
+    # moves the cursor there); after the deadliest, by risk, holding, stocks — the ones with nothing, last, A → Z
+    rows = sorted(({"iso": iso, "name": n["name"], "risk": _risk(n), "deaths": n["deaths"] or None,
+                    "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()),
+                  key=lambda r: (RISKS.index(r["risk"]), -(r["held"] or 0), -(r["univ"] or 0), r["name"]))
     cols = [{"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
             {"k": "risk", "label": "RISK", "fmt": "text", "vis": PRIV},
             {"k": "deaths", "label": "KILLED YTD", "fmt": "int", "vis": PRIV, "align": "r"},
