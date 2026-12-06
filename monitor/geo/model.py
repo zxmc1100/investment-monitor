@@ -28,6 +28,7 @@ STEPS = {
     "deepstate": lambda raw: parse.deepstate(raw),
     "ucdp_events": lambda raw: parse.ucdp_events(raw),
     "ucdp_acd": lambda raw: parse.ucdp_acd(raw),
+    "ucdp_actors": lambda raw: parse.ucdp_actors(raw),
     "eu_sanctions": lambda raw: parse.eu_sanctions(raw),
     "ofac": lambda raw: parse.ofac(raw),
     "gpr": lambda raw: parse.gpr(raw),
@@ -70,7 +71,8 @@ DENSITY_BLUR = 0.4                      # ° a cell's value is averaged over (it
 DENSITY_SEEN = 3                        # samples with ships a window needs to be drawn (fewer: a stray ship)
 COAST_DEG = 0.5                         # a lane end this near a country's main piece is on its coast
 FACTS_FILE = "facts.json"              # per country what the sources state, for screens that only need to read it
-LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "lp", "lps", "hmc", "state", "fc")
+LIGHT = ("name", "label", "kind", "holder", "claimants", "backer", "src", "module", "rev", "towns", "edges", "lp", "lps", "hmc", "state", "fc",
+         "full")
 GREY_KM2 = 25                           # a grey-zone piece this large is named where it lies (Kherson's bank, each front)
 CARD = ("name", "label", "kind", "holder", "claimants", "backer", "src", "rev", "towns", "state")   # the payload's: card + TUI
 
@@ -110,8 +112,10 @@ def areas(p: dict) -> list[dict]:
         out = [b for a in out for b in [_around(a, ground, theirs) if a.get("src") in OURS else a] if b] + theirs
     mc = _map_colours()
     named = {c["name"].lower() for c in world.countries().values()}      # a country's own label says these
+    actors = p.get("ucdp_actors") or {}                                    # CPP → Communist Party of the Philippines
     out = [{**a, "state": st, "hmc": mc[st] if st and a.get("kind") == "held" else None,
             "label": label(a.get("name") or a.get("holder") or "", a.get("src")),
+            "full": actors.get(a.get("holder") or a.get("name") or "") if not st else None,
             "lp": None if (a.get("name") or "").lower() in named else label_point(a["geometry"]),
             "lps": label_points(a["geometry"], GREY_KM2) if a.get("src") == "deepstate" and a.get("kind") == "contested" else None}
            for a in out for st in [a.get("state") or (a.get("holder") if a.get("holder") in mc else None)]]
@@ -648,6 +652,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "ports": len(p.get("ports", {}).get("ports", [])), "flags": len(p.get("flags", {})), "atlynx_bases": len(p.get("atlynx_bases") or []),
              "atlynx_zones": sum(len(v) for v in (p.get("atlynx_zones") or {}).values()),
              "atlynx_energy": len((p.get("atlynx_energy") or {}).get("pipes", [])),
+             "ucdp_actors": len(p.get("ucdp_actors") or {}),
              "density": int(np.isfinite(p["density"]["grid"]).sum()) if "grid" in p.get("density", {}) else 0}
     out = []
     for sid, s in sources.SOURCES.items():

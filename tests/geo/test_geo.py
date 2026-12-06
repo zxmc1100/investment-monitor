@@ -1007,3 +1007,19 @@ def test_the_maps_fills_reach_into_the_sea_each_strip_to_the_nearest_coast_land_
     assert not a.contains(Point(1.5, -0.1)) and not a.contains(Point(0.5, -0.5))   # not its neighbour's, not beyond SEA
     assert shapely.intersection(a, b).area < 1e-6                                  # no overlap: one colour a spot
     assert a.contains(Point(0.99, 0.5)) and b.contains(Point(1.01, 0.5))           # the land border where it was
+
+
+def test_ucdp_actors_give_each_short_name_its_full_english_one_the_newest_entry_winning():
+    import zipfile
+    rows = ("ActorId,NameData,NameOrigFull,NameOrigFullEng,NameChange,NewNameFullEng\n"
+            "169,CPP,Partido,Communist Party of the Philippines,0,\n"
+            "234,IS,x,The Monotheism and Jihad Group,1,\"Islamic State of Iraq, Islamic State\"\n"
+            "470,NRF,n/a,National Redemption Front,0,\n"
+            "8114,NRF,???,National Resistance Front of Afghanistan,0,\n"
+            "772,Comando Vermelho,Comando Vermelho,Comando Vermelho,0,\n"
+            "9000,AFF,? ??,,0,\n")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("Actor_v26_1.csv", rows.encode("cp1252"))
+    assert parse.ucdp_actors(buf.getvalue()) == {"CPP": "Communist Party of the Philippines", "IS": "Islamic State",
+                                                 "NRF": "National Resistance Front of Afghanistan"}   # same name, lost: none

@@ -730,6 +730,7 @@ async function create(p, ui) {
     if (!a) return;
     const claim = (() => { try { return JSON.parse(a.claimants ?? "[]").join(" "); } catch { return ""; } })();
     m.tip.innerHTML = `<b>${esc(a.holder || (a.kind === "contested" ? "CONTESTED" : "SELF-RULED"))}</b>`
+      + (a.full ? `<span>${esc(a.full)}</span>` : "")       // UCDP's short name above, its full name here
       + `<span>${esc([a.kind?.toUpperCase(), claim && `IN / CLAIMED BY ${claim}`].filter(Boolean).join(" · "))}</span>`;
     m.tip.style.left = `${e.point.x + 14}px`;
     m.tip.style.top = `${e.point.y + 14}px`;

@@ -340,7 +340,8 @@ def ucdp_links(page: str) -> dict[str, list[str]]:
     """The downloads page's current files: candidate GED (monthly, this year) and UCDP/PRIO armed conflicts. Pure."""
     hrefs = re.findall(r'href="(https://ucdp\.uu\.se/downloads/[^"]+)"', page)
     return {"candidate": sorted({h for h in hrefs if "/candidateged/" in h and h.endswith(".csv")}),
-            "acd": [h for h in hrefs if "/ucdpprio/" in h and h.endswith("-csv.zip")][:1]}
+            "acd": [h for h in hrefs if "/ucdpprio/" in h and h.endswith("-csv.zip")][:1],
+            "actor": [h for h in hrefs if "/actor/" in h and h.endswith("-csv.zip")][:1]}
 
 
 def _ucdp_page() -> dict[str, list[str]]:
@@ -384,6 +385,13 @@ def _ucdp_acd() -> bytes:
     if not acd:
         raise OSError("UCDP: no armed-conflict file listed")
     return _get(acd[0], timeout=120)
+
+
+def _ucdp_actors() -> bytes:
+    actor = _ucdp_page()["actor"]
+    if not actor:
+        raise OSError("UCDP: no actor file listed")
+    return _get(actor[0], timeout=120)
 
 
 def _fred() -> bytes:
@@ -535,6 +543,8 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
            "https://ucdp.uu.se/downloads/", "CC BY 4.0 (Uppsala Conflict Data Program)", 72, "csv", _ucdp_events),
     Source("ucdp_acd", "UCDP/PRIO armed conflicts", "active armed conflicts, their sides and outside backers",
            "https://ucdp.uu.se/downloads/", "CC BY 4.0 (UCDP/PRIO)", 24 * 14, "zip", _ucdp_acd),
+    Source("ucdp_actors", "UCDP actors", "armed groups' full names (UCDP's events give the short one)",
+           "https://ucdp.uu.se/downloads/", "CC BY 4.0 (Uppsala Conflict Data Program)", 24 * 30, "zip", _ucdp_actors),
     Source("eu_sanctions", "EU sanctions map", "EU and UN restrictive measures in force in the EU, by country",
            "https://www.sanctionsmap.eu", "© European Union, reuse authorised with acknowledgement", 24, "json",
            lambda: _get("https://www.sanctionsmap.eu/api/v1/regime")),

@@ -150,6 +150,31 @@ def groups(df: pd.DataFrame) -> list[list]:
             if n and n != "Civilians" and not n.startswith(("Government of", "XXX"))]
 
 
+def ucdp_actors(raw: bytes) -> dict[str, str]:
+    """UCDP's actor list: the short name its events use → the full name in English (a renamed group: its latest,
+    IS → Islamic State). The newest entry of a name wins; a full name that is the short one, or lost to the file's
+    code page, is left out."""
+    z = zipfile.ZipFile(io.BytesIO(raw))
+    data = z.read(next(n for n in z.namelist() if n.endswith(".csv")))
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("cp1252")            # the 2026 file is Windows-1252
+    out, seen = {}, {}
+    for r in csv.DictReader(io.StringIO(text)):
+        short, aid = (r.get("NameData") or "").strip(), int(r.get("ActorId") or 0)
+        full = ((r.get("NewNameFullEng") or "").split(", ")[-1] if r.get("NameChange") == "1" else "") \
+            or r.get("NameOrigFullEng") or r.get("NameOrigFull") or ""
+        full = full.strip()
+        if short and aid >= seen.get(short, -1):
+            seen[short] = aid
+            if full and full.lower() not in ("n/a", short.lower()) and "?" not in full:
+                out[short] = full
+            else:
+                out.pop(short, None)
+    return out
+
+
 def _governments(text: str, unmatched: set) -> list[str]:
     """'Government of Russia (Soviet Union), Government of Iran' → ['RUS', 'IRN']; rebel groups are not states."""
     out = []
