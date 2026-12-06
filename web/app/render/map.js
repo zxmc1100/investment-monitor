@@ -550,7 +550,7 @@ function select(m, p, iso, fly) {
   m.map.setFilter("selected-held", ["all", ZONE, ["==", ["get", "state"], iso ?? ""]]);   // its border around the ground it holds
   m.map.setFilter("edges", ["any", ["==", ["get", "a"], iso ?? ""], ["==", ["get", "b"], iso ?? ""]]);
   const n = iso ? p.nodes?.[iso] : null;
-  if (!iso && fly) { m.map.flyTo({ center: [20, 25], zoom: 1.3, speed: 1.4, essential: true }); return; }
+  // no country: the view stays where it is (that region in the world's colours, as Atlynx)
   if (!n || !fly) return;
   const box = m.boxes?.[iso];                  // the whole country in view, clear of the card; across the antimeridian: its label point
   if (box && box[2] - box[0] < 180) {
