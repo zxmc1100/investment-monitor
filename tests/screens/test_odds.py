@@ -120,3 +120,19 @@ def test_a_theme_lists_its_most_traded_events_up_to_a_cap_and_says_so(payload, m
                     for i in range(5)])
     view = panel(p, "events")["views"]["POLITICS"]
     assert view["title"] == "POLITICS · 3 OF 5" and [r["t"] for r in view["rows"]] == ["Q4?", "Q3?", "Q2?"]
+
+
+def test_every_compute_keeps_the_days_markets_in_the_archive_clean_or_not(payload):
+    import gzip
+    payload(pm=[FED, DEAD])
+    days = list((sources.ODDS_DIR / "archive").glob("*.jsonl.gz"))
+    assert len(days) == 1
+    rows = [json.loads(x) for x in gzip.decompress(days[0].read_bytes()).decode("utf-8").splitlines()[1:]]
+    assert {r["id"]: r["clean"] for r in rows} == {"f1": True, "f2": True, "d1": False}
+
+
+def test_sources_say_when_the_archive_last_kept_the_day_or_why_not():
+    assert odds._kept({}) == "NONE YET"
+    assert odds._kept({"fetched": "2026-12-07T21:00:00+00:00", "n": 9, "s": 1.0}) == "LAST KEPT 2026-12-07 21:00 UTC"
+    failed = odds._kept({"fetched": "2026-12-07T21:00:00+00:00", "error": "OSError: disk full", "error_at": "2026-12-08T09:00:00+00:00"})
+    assert failed.endswith("OSError: disk full") and failed.startswith("KEPT FROM")

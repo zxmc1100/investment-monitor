@@ -110,6 +110,7 @@ def compute(tier: str, ctx: Ctx) -> dict:
     kr, kout = model.kalshi(g["k_events"], g["k_series"], g["k_markets"], now)
     evs = model.events(pr + kr)
     clean = {e["key"] for e in evs if e["signal"]}
+    sources.keep_day(pr + kr, clean, g["audit"], now)
     movers = sorted((r for r in pr + kr if r["ev"] in clean and not r["fl"] and r["d1"]), key=lambda r: -abs(r["d1"]))
     qc = {v: Counter(f for r in recs for f in (r["fl"] or ["OK"])) for v, recs in (("PM", pr), ("K", kr))}
     for e in evs:
@@ -218,6 +219,13 @@ def _state(a: dict) -> str:
     return "OK"
 
 
+def _kept(a: dict) -> str:
+    """The daily archive's state (sources.keep_day): when it last kept the day, or why not."""
+    if not a:
+        return "NONE YET"
+    return f"LAST KEPT {_ago(a['fetched'])} UTC" if _state(a) == "OK" else _state(a)
+
+
 def _sources(d: dict) -> dict:
     rows = []
     for i, (sid, label) in enumerate(SOURCES):
@@ -233,7 +241,7 @@ def _sources(d: dict) -> dict:
     return {"id": "sources", "n": 7, "title": "SOURCES · QC", "type": "table", "span": 12, "vis": PRIV, "key": "src",
             "sort": ["_i", "asc"], "cols": SRC_COLS, "rows": rows,
             "context": {"text": "MARKETS READ (KALSHI'S LIST: THE MARKETS IT FOLLOWS), HOW MANY PASS QC AND WHY THE REST "
-                                "DO NOT; WHAT WAS LEFT OUT OF SCOPE",
+                                "DO NOT; WHAT WAS LEFT OUT OF SCOPE · DAILY ARCHIVE: " + _kept(d["audit"].get("archive") or {}),
                         "vis": PRIV}}
 
 

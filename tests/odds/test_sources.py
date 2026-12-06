@@ -199,3 +199,51 @@ def test_a_discovery_newer_than_the_kept_prices_brings_the_prices(monkeypatch):
     monkeypatch.setattr(sources, "kalshi_discover", lambda: disc)
     monkeypatch.setattr(sources, "kalshi_prices", lambda t: pytest.fail("asked"))
     assert [m["ticker"] for m in sources.gather()["k_markets"]] == ["NEW"]
+
+
+def _rec(i, fl=()):
+    return {"v": "PM", "ev": f"PM:{i}", "et": "E", "id": str(i), "q": "Q", "p": 0.4, "bid": 0.39, "ask": 0.41, "d1": 1.0,
+            "vol": 5000.0, "oi": 20000.0, "end": "2027-03-01", "th": "MACRO", "x": False, "fl": list(fl),
+            "url": "https://polymarket.com/event/x"}
+
+
+def _day(p):
+    import gzip
+    lines = [json.loads(x) for x in gzip.decompress(p.read_bytes()).decode("utf-8").splitlines()]
+    return lines[0], lines[1:]
+
+
+def test_each_utc_day_keeps_every_market_with_its_flags_and_whether_its_event_was_clean():
+    from datetime import datetime, timezone
+    now = datetime(2026, 12, 7, 21, 0, tzinfo=timezone.utc)
+    p = sources.keep_day([_rec(1), _rec(2, ["WIDE"])], {"PM:1"}, {"polymarket": {"fetched": "2026-12-07T20:55:00+00:00", "n": 2}}, now)
+    assert p == sources.ODDS_DIR / "archive" / "2026-12-07.jsonl.gz"
+    head, rows = _day(p)
+    assert head == {"at": "2026-12-07T21:00:00+00:00", "fetched": {"polymarket": "2026-12-07T20:55:00+00:00"}}
+    assert [(r["id"], r["clean"], r["fl"]) for r in rows] == [("1", True, []), ("2", False, ["WIDE"])]
+    assert "url" not in rows[0] and rows[0]["p"] == 0.4
+    assert sources.audit()["archive"]["n"] == 2
+
+
+def test_the_days_file_is_its_last_snapshot_with_new_prices_and_a_new_day_starts_a_new_file():
+    from datetime import datetime, timedelta, timezone
+    t = datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc)
+    p = sources.keep_day([_rec(1)], set(), {}, t)
+    assert sources.keep_day([_rec(2)], set(), {}, t + timedelta(minutes=5)) is None        # no newer prices: kept
+    assert [r["id"] for r in _day(p)[1]] == ["1"]
+    sources.keep_day([_rec(3)], set(), {}, t + timedelta(minutes=sources.PRICES_MIN))
+    assert [r["id"] for r in _day(p)[1]] == ["3"]
+    q = sources.keep_day([_rec(4)], set(), {}, t + timedelta(days=1))
+    assert q.name == "2026-12-08.jsonl.gz" and [r["id"] for r in _day(p)[1]] == ["3"]
+
+
+def test_nothing_to_keep_or_a_failed_write_never_replaces_a_day_nor_raises(monkeypatch):
+    from datetime import datetime, timezone
+    t = datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc)
+    assert sources.keep_day([], set(), {}, t) is None and not (sources.ODDS_DIR / "archive").exists()
+
+    def full(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(sources, "write_bytes_durable", full)
+    assert sources.keep_day([_rec(1)], set(), {}, t) is None
+    assert sources.audit()["archive"]["error"] == "OSError: disk full"

@@ -14,10 +14,11 @@ import json
 import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from monitor import config
-from monitor.data.files import write_text_atomic
+from monitor.data.files import write_bytes_durable, write_text_atomic
 from monitor.odds.model import _f, _when
 
 ODDS_DIR = config.LOCAL_DIR / "odds"
@@ -97,10 +98,37 @@ def kept(name: str, ttl_s: float, ask, *, force: bool = False, now: float | None
     except Exception as e:                  # noqa: BLE001 — any failure keeps the last good answer
         rec = {**rec, "error": f"{type(e).__name__}: {e}"[:200], "error_at": _iso(now), "error_s": now}
         data = _read(p)
+    _record(name, rec)
+    return data
+
+
+def _record(name: str, rec: dict) -> None:
     m = audit()
     m[name] = rec
     write_text_atomic(ODDS_DIR / "meta.json", json.dumps(m, indent=1, sort_keys=True))
-    return data
+
+
+def keep_day(records: list[dict], clean: set, asked: dict, now: datetime) -> Path | None:
+    """Every market read (price, QC flags, whether its event was clean) into ODDS_DIR/archive/<UTC day>.jsonl.gz: the
+    day's LAST snapshot, rewritten once prices can be PRICES_MIN newer — a history of what the venues said and how far to
+    trust it, which cannot be asked for later. Line 1 = {at, fetched per source}. Nothing to keep or a failed write leaves
+    the day's file as it was; either way the outcome is recorded under "archive" in the audit."""
+    if not records:
+        return None
+    s = now.timestamp()
+    p = ODDS_DIR / "archive" / f"{now.astimezone(timezone.utc):%Y-%m-%d}.jsonl.gz"
+    rec = audit().get("archive", {})
+    if p.exists() and 0 <= s - rec.get("s", -1e18) < PRICES_MIN * 60:
+        return None
+    lines = [{"at": _iso(s), "fetched": {k: v["fetched"] for k, v in asked.items() if v.get("fetched")}}]
+    lines += [{**{k: v for k, v in r.items() if k != "url"}, "clean": r["ev"] in clean} for r in records]
+    try:
+        write_bytes_durable(p, gzip.compress("\n".join(json.dumps(x, separators=(",", ":")) for x in lines).encode("utf-8"), mtime=0))
+    except OSError as e:
+        _record("archive", {**rec, "error": f"{type(e).__name__}: {e}"[:200], "error_at": _iso(s)})
+        return None
+    _record("archive", {"fetched": _iso(s), "n": len(records), "s": s})
+    return p
 
 
 def _trim(d: dict, keys) -> dict:
