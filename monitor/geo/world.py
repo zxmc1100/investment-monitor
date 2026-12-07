@@ -6,8 +6,10 @@ the country table every source is matched against (monitor/geo/countries.json, t
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import re
+import sqlite3
 
 import numpy as np
 import unicodedata
@@ -278,11 +280,11 @@ def land_fill(world_geojson: dict, islands: list | None = None, sov: dict | None
     return {**world_geojson, "features": [f for f in out if f["geometry"]]}
 
 
-def land_borders(world_geojson: dict) -> dict:
-    """The lines two countries share — not their coasts, not the antimeridian's cut through Chukotka or Fiji (a ring's
-    own edge, shared with no one), which a map that wraps round the world drew as a line. Pure."""
-    feats = world_geojson["features"]
-    geoms = [shape(f["geometry"]) for f in feats]
+def shared_lines(shapes: dict) -> list[tuple]:
+    """(a, b, line) for every two countries (iso → shape) sharing a border: the line they share — not their coasts,
+    not the antimeridian's cut through Chukotka or Fiji (a ring's own edge, shared with no one). Pure."""
+    isos = list(shapes)
+    geoms = [shapes[i] for i in isos]
     tree, out = shapely.STRtree(geoms), []
     for i, g in enumerate(geoms):
         for j in tree.query(g, predicate="intersects"):
@@ -291,10 +293,137 @@ def land_borders(world_geojson: dict) -> dict:
             shared = shapely.intersection(shapely.boundary(g), shapely.boundary(geoms[j]))
             parts = [p for p in shapely.get_parts(shared) if p.geom_type == "LineString"]
             if parts:
-                line = shapely.line_merge(shapely.multilinestrings(parts))
-                out.append({"type": "Feature", "properties": {"a": feats[i]["properties"]["iso"], "b": feats[j]["properties"]["iso"]},
-                            "geometry": json.loads(json.dumps(mapping(shapely.transform(line, lambda a: a.round(ND)))))})
-    return {"type": "FeatureCollection", "features": out}
+                out.append((isos[i], isos[j], shapely.line_merge(shapely.multilinestrings(parts))))
+    return out
+
+
+def land_borders(world_geojson: dict) -> dict:
+    """The lines two countries share, as the map's GeoJSON (a wrapping map drew the 180° cut as a line). Pure."""
+    shapes = {f["properties"]["iso"]: shape(f["geometry"]) for f in world_geojson["features"]}
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"a": a, "b": b},
+         "geometry": json.loads(json.dumps(mapping(shapely.transform(line, lambda x: x.round(ND)))))}
+        for a, b, line in shared_lines(shapes)]}
+
+
+def _nearest(rest, cands: dict) -> dict:
+    """`rest` shared out to the nearest of `cands` (key → shape): Voronoi cells of their outlines' points."""
+    env = shapely.buffer(shapely.envelope(rest), 1)
+    pts, who = [], []
+    for k, g in cands.items():
+        c = shapely.get_coordinates(shapely.segmentize(shapely.intersection(shapely.boundary(g), env), 0.01))
+        pts.append(c)
+        who += [k] * len(c)
+    if not who:
+        return {min(cands, key=lambda k: shapely.distance(rest, cands[k])): rest}
+    pts, first = np.unique(np.round(np.vstack(pts), 6), axis=0, return_index=True)
+    who = [who[i] for i in first]
+    if len(set(who)) == 1:
+        return {who[0]: rest}
+    cells = shapely.make_valid(np.array(shapely.get_parts(shapely.voronoi_polygons(shapely.multipoints(pts), extend_to=env))))
+    ci, pi = shapely.STRtree(shapely.points(pts)).query(cells, predicate="contains")
+    one = np.bincount(ci, minlength=len(cells))[ci] == 1          # a cell with its one point (as land_fill: collinear
+    mine: dict = {}                                               # points leave degenerate cells, those go below)
+    for c, i in zip(ci[one], pi[one]):
+        mine.setdefault(who[i], []).append(cells[c])
+    got = {k: g for k, v in mine.items() if not (g := _poly(shapely.intersection(rest, shapely.union_all(v)))).is_empty}
+    left = _poly(shapely.difference(rest, shapely.union_all(list(got.values())))) if got else rest
+    for part in shapely.get_parts(left):
+        k = min(cands, key=lambda k: shapely.distance(part, cands[k]))
+        got[k] = shapely.union(got[k], part) if k in got else part
+    return got
+
+
+THIN = 0.03        # ° — Natural Earth's ground in another country of the precise source counts only thicker than twice this
+
+
+def precise(units: dict, groups: dict) -> dict:
+    """Our countries (`units`: iso → Natural Earth shape) drawn with a precise source's outlines (`groups`: its
+    countries, which tile the land with no gap). Each of its pieces of land is cut along Natural Earth's lines between
+    the units of ours on it: a unit of ours whose most ground is in that country takes its share whatever its shape
+    (Cyprus: the north, the thin UN buffer zone, the British bases); another takes ground there only thicker than 2 ×
+    THIN, or most of the piece — what Natural Earth holds de facto (Crimea, the southern Kurils, Halayib) — while a
+    thin strip is its error on a border (France–Italy drawn 2 km into Menton) and goes to whoever is nearest. A
+    country of ours the source lacks keeps Natural Earth's shape. Pure."""
+    keys = list(groups)
+    groups = {k: _poly(shapely.make_valid(groups[k])) for k in keys}          # geoBoundaries' rings touch themselves
+    rough = shapely.make_valid(shapely.simplify(np.array([groups[k] for k in keys]), 0.01))
+    tree, isos = shapely.STRtree(rough), list(units)
+    utree = shapely.STRtree([units[i] for i in isos])
+    owner = {}
+    for iso, u in units.items():
+        best = [(shapely.intersection(u, rough[j] if u.area > 1 else groups[keys[j]]).area, keys[j])   # small: exact (the
+                for j in tree.query(u, predicate="intersects")]                                      # Vatican is 0.007°)
+        if best and max(best)[0] > 0:
+            owner[iso] = max(best)[1]
+    out: dict = {}
+    for k in keys:
+        mine = [iso for iso, o in owner.items() if o == k]
+        for part in shapely.get_parts(groups[k]):
+            on = {iso: _poly(shapely.intersection(part, units[iso])) for iso in (isos[j] for j in utree.query(part, predicate="intersects"))}
+            real = {iso: g for iso, g in on.items() if iso in mine and not g.is_empty}
+            for iso, g in on.items():           # most of the piece: only where none of its country's own is on it (Kurils)
+                if iso not in mine and not (g := _poly([c for c in shapely.get_parts(g) if (not real and c.area >= part.area / 2)
+                                                        or not shapely.buffer(c, -THIN, quad_segs=1).is_empty])).is_empty:
+                    real[iso] = g
+            if not real:                        # land Natural Earth leaves out: to the nearest of that country's
+                iso = (min(mine, key=lambda i: shapely.distance(part, units[i])) if mine
+                       else isos[utree.query_nearest(part)[0]])
+                out.setdefault(iso, []).append(part)
+                continue
+            rest = shapely.difference(part, shapely.union_all(list(real.values())))
+            for iso, g in (_nearest(rest, real) if len(real) > 1 and not rest.is_empty else
+                           {next(iter(real)): rest} if not rest.is_empty else {}).items():
+                real[iso] = shapely.union(real[iso], g)
+            for iso, g in real.items():
+                out.setdefault(iso, []).append(g)
+    res = {iso: _poly(shapely.make_valid(shapely.union_all(v))) for iso, v in out.items()}
+    for iso, u in units.items():                # Natural Earth's own (an atoll the source leaves out)
+        if iso not in res:
+            near = [groups[keys[j]] for j in tree.query(u, predicate="intersects")]
+            if not (g := _poly(shapely.difference(u, shapely.union_all(near)) if near else u)).is_empty:
+                res[iso] = g
+    return res
+
+
+def cgaz(path: Path) -> dict:
+    """geoBoundaries' CGAZ countries (a GeoPackage: sqlite rows, each a small header then WKB) → shapeGroup → shape."""
+    with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
+        rows = db.execute("SELECT shapeGroup, geom FROM globalADM0").fetchall()
+    out: dict = {}
+    for k, b in rows:
+        g = shapely.from_wkb(bytes(b[8 + {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[(b[3] >> 1) & 7]:]))   # envelope by its flag
+        out[k] = shapely.union(out[k], g) if k in out else g
+    return out
+
+
+SKERRY = 1e-4      # ° ² (~1 km²): world.json leaves out a country's smaller islands but its largest (the tiles keep all)
+
+
+def coarse(world_geojson: dict, precise_shapes: dict) -> dict:
+    """world.json from the precise outlines, simplified as before (BORDER_TOL, every shared edge once), without the
+    precise source's thousands of skerries: the shapes the gathering cuts zones with then meet the tiles' borders."""
+    feats = [f for f in world_geojson["features"] if f["properties"]["iso"] in precise_shapes]
+    def big(g):
+        parts = shapely.get_parts(g)
+        top = max(parts, key=lambda x: x.area)
+        return _poly([x for x in parts if x.area >= SKERRY or x is top])
+    shapes = shapely.coverage_simplify([big(precise_shapes[f["properties"]["iso"]]) for f in feats], BORDER_TOL)
+    out = [{**f, "geometry": geom} for f, s in zip(feats, shapes) if (geom := _geojson(_poly(shapely.make_valid(s))))]
+    return {**world_geojson, "features": out}
+
+
+def precise_fill(shapes: dict, fills_geojson: dict) -> dict:
+    """The map's fills at full precision (iso → shape): each country's precise ground, and of its coarse fill (the sea
+    beside it, small islands) what no country's precise ground covers. Pure."""
+    isos = list(shapes)
+    tree, out = shapely.STRtree([shapes[i] for i in isos]), {}
+    for f in fills_geojson["features"]:
+        iso, g = f["properties"]["iso"], shape(f["geometry"])
+        for j in tree.query(g, predicate="intersects"):
+            g = shapely.difference(g, shapes[isos[j]])
+        out[iso] = _poly(shapely.union(shapes[iso], g) if iso in shapes else g)
+    return out
 
 
 def land(world_geojson: dict):
@@ -302,9 +431,11 @@ def land(world_geojson: dict):
     return shapely.union_all([shape(f["geometry"]) for f in world_geojson["features"]])
 
 
-def build_disputed(geojson: dict, land=None, beside: list[dict] | None = None) -> list[dict]:
+def build_disputed(geojson: dict, land=None, beside: list[dict] | None = None, countries: list | None = None) -> list[dict]:
     """Natural Earth's breakaway and disputed areas as map features: who holds the ground, who claims it — cut to
-    `land` (the map's countries) so an area's edge on a border is that border; an island off it kept whole. Pure.
+    `land` (the map's countries) so an area's edge on a border is that border; an island off it kept whole. An area
+    that is one of `countries` (shapes), nine tenths each way, is that country's own outline (1:50m's N. Cyprus spilt
+    over the UN buffer zone and Dhekelia). Pure.
     `beside` (the curated 1:50m set): read 1:10m's longer list for what that lacks — a claim its note names (the
     South China Sea's islands, Dokdo, Halayib …) or a buffer (Korea's DMZ, each half on its side's soil); not a lease,
     not a whole state listed without a note (Israel, Kosovo), not an area the set already draws."""
@@ -322,7 +453,8 @@ def build_disputed(geojson: dict, land=None, beside: list[dict] | None = None) -
         g = _poly(shapely.make_valid(shape(f["geometry"])))
         if any(shapely.intersection(g, h).area > 0.5 * g.area for h in have if g.area):
             continue
-        cut = g if land is None else g.intersection(land)
+        same = next((c for c in countries or [] if (x := shapely.intersection(g, c).area) > 0.9 * g.area and x > 0.9 * c.area), None)
+        cut = same if same is not None else g if land is None else g.intersection(land)
         geom = _geojson(shapely.simplify(cut if not cut.is_empty else g, TOL / 4, preserve_topology=True))
         if geom is None:
             continue

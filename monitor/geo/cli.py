@@ -1,7 +1,7 @@
 """`python -m monitor geo refresh [--force]` — fetch every GEO source that is due (all with --force) and say per
 source what came in; `python -m monitor geo trade` — ask UN Comtrade for every reporter now (a run asks
 sources.TRADE_ASKS of them; all ~220 take ~30 min at its pace); `python -m monitor geo map` — rebuild the tracked
-map files from Natural Earth."""
+map files from Natural Earth, drawn with geoBoundaries' precise outlines, and the map's vector tiles (local/geo)."""
 from __future__ import annotations
 
 import json
@@ -10,11 +10,15 @@ import sys
 import shapely
 from shapely.geometry import mapping, shape
 
-from monitor.data.files import write_text_atomic
-from monitor.geo import model, parse, sources, world
+from monitor.data.files import write_bytes_durable, write_text_atomic
+from monitor.geo import model, parse, sources, tiles, world
 
 NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_{}_admin_0_{}.geojson"
 NE_ISLANDS = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_minor_islands.geojson"
+# geoBoundaries' Comprehensive Global Administrative Zones: every country's full-resolution outline, gap-free (~160 MB,
+# kept in local/geo: delete it to fetch it again)
+CGAZ = "https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/main/releaseData/CGAZ/geoBoundariesCGAZ_ADM0.gpkg"
+CGAZ_FILE = "cgaz_adm0.gpkg"
 
 
 def build_map() -> None:
@@ -22,9 +26,15 @@ def build_map() -> None:
         sources.GEOBOUNDARIES.format(iso, 0)))["simplifiedGeometryGeoJSON"], timeout=120))["features"]]) for iso in world.FINER}
     w, table = world.build(world.finer(json.loads(sources._get(NE.format("10m", "countries"), timeout=300)),
                                        {iso: mapping(g) for iso, g in finer.items()}))
+    gpkg = sources.GEO_DIR / CGAZ_FILE
+    if not gpkg.is_file():
+        write_bytes_durable(gpkg, sources._get(CGAZ, timeout=1800))
+    fine = world.precise({f["properties"]["iso"]: shape(f["geometry"]) for f in w["features"]}, world.cgaz(gpkg))
+    w = world.coarse(w, fine)
     # the curated 1:50m breakaway set (1:10m's "disputed areas" lists whole countries any claim touches)
+    shapes = [shape(f["geometry"]) for f in w["features"]]
     disputed = world.build_disputed(json.loads(sources._get(NE.format("50m", "breakaway_disputed_areas"), timeout=120)),
-                                    land=world.land(w))
+                                    land=world.land(w), countries=shapes)
     disputed += world.build_disputed(json.loads(sources._get(NE.format("10m", "disputed_areas"), timeout=120)),
                                      land=world.land(w), beside=disputed)
     claims = world.build_claims(json.loads(sources._get(NE.format("10m", "boundary_lines_maritime_indicator_chn"), timeout=120)))
@@ -35,10 +45,16 @@ def build_map() -> None:
     islands = [g for f in json.loads(sources._get(NE_ISLANDS, timeout=120))["features"] if f.get("geometry")
                for g in [shape(f["geometry"])] if not g.intersects(contested)]
     sov = {iso: r.get("sov") or iso for iso, r in table.items()}
-    write_text_atomic(world.LAND_JSON, json.dumps(world.land_fill(w, islands, sov), separators=(",", ":")))
+    fills = world.land_fill(w, islands, sov)
+    write_text_atomic(world.LAND_JSON, json.dumps(fills, separators=(",", ":")))
     write_text_atomic(world.COUNTRIES_JSON, json.dumps(table, indent=0, ensure_ascii=False))
     write_text_atomic(world.DISPUTED_JSON, json.dumps(disputed, separators=(",", ":"), ensure_ascii=False))
-    print(f"{len(w['features'])} shapes, {len(table)} countries, {len(disputed)} disputed areas")
+    exact = world.precise_fill(fine, fills)
+    ids = {f["properties"]["iso"]: (f["id"], f["properties"].get("mc")) for f in fills["features"]}
+    n = tiles.write(sources.GEO_DIR / tiles.FILE, tiles.pyramid({
+        "land": [(tiles.mercator(g), {"iso": iso, "mc": ids[iso][1]}, ids[iso][0]) for iso, g in exact.items() if iso in ids],
+        "borders": [(tiles.mercator(line), {"a": a, "b": b}, None) for a, b, line in world.shared_lines(fine)]}))
+    print(f"{len(w['features'])} shapes, {len(table)} countries, {len(disputed)} disputed areas, {n} tiles")
 
 
 def main(argv: list[str]) -> int:

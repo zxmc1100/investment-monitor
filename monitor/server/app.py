@@ -14,7 +14,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from monitor import config
@@ -318,6 +318,17 @@ def create_app(engine: Engine | None = None, *, web_dir: Path = config.WEB_DIR,
     @app.get("/api/lookup")
     def lookup_route(q: str = ""):
         return lookup.search(q)
+
+    @app.get("/api/geo/tiles/{z}/{x}/{y}")
+    def geo_tile(z: int, x: int, y: int):
+        """GEO's precise countries as vector tiles (gzipped as kept; none where the open sea is)."""
+        from monitor.geo import sources as geo_sources, tiles
+        f = geo_sources.GEO_DIR / tiles.FILE
+        data = tiles.read(f, z, x, y) if f.is_file() else None
+        if data is None:
+            return Response(status_code=204)
+        return Response(data, media_type="application/x-protobuf",
+                        headers={"Content-Encoding": "gzip", "Cache-Control": "max-age=604800"})   # the URL carries ?v=
 
     @app.get("/api/geo/{name}")
     def geo_file(name: str):

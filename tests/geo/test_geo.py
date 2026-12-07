@@ -975,6 +975,15 @@ def test_the_longer_disputed_list_adds_what_the_curated_one_lacks_and_korea_s_dm
     assert line["properties"] == {"name": "China's nine-dash line", "by": "CHN"} and line["geometry"]["type"] == "MultiLineString"
 
 
+def test_a_breakaway_area_that_is_one_of_our_countries_takes_its_outline_not_the_coarser_one():
+    from shapely.geometry import box, mapping, shape
+    north, buffer = box(0, 1, 2, 2), box(0, 0.95, 2, 1)             # N. Cyprus and the thin UN buffer zone beside it
+    coarse = {"geometry": mapping(box(0, 0.9, 2, 2)), "properties": {"BRK_NAME": "N. Cyprus", "TYPE": "Breakaway",
+                                                                     "NOTE_BRK": "Self admin.; Claimed by Cyprus"}}
+    (a,) = world.build_disputed({"features": [coarse]}, countries=[north, buffer, box(-5, -5, 5, 0.95)])
+    assert shape(a["geometry"]).bounds == (0.0, 1.0, 2.0, 2.0) and a["kind"] == "self"
+
+
 def test_countries_after_the_deadliest_go_by_risk_holding_stocks_and_the_empty_ones_last_by_name():
     from monitor.screens import geo as screen
     n = lambda name, **k: {"name": name, "deaths": k.get("deaths"), "held": k.get("held"), "univ": k.get("univ"), **k}

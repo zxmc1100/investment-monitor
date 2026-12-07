@@ -273,30 +273,35 @@ function sourcesOf(p) {
   return { labels, chokes, edges };      // areas, cells and trade come from p.*_url (too big for the payload)
 }
 
-function style(world, src) {
+// the precise countries as vector tiles once `geo map` built them (Natural Earth's land.json / borders.json else)
+const tileSource = (v) => ({ type: "vector", tiles: [`${new URL("api/geo/tiles/", document.baseURI).href}{z}/{x}/{y}?v=${v}`], maxzoom: 9 });
+
+function style(world, src, tilesV) {
   const geo = (data) => ({ type: "geojson", data });
+  const W = tilesV ? { source: "world", "source-layer": "land" } : { source: "world" };
+  const B = tilesV ? { source: "world", "source-layer": "borders" } : { source: "borders" };
   return {
     version: 8, glyphs: GLYPHS,
     sources: { osm: { type: "vector", url: OSM },
-      sat: { type: "raster", tiles: [SAT], tileSize: 256, maxzoom: 14 }, world: geo(world), claims: geo("app/geo/claims.json"), borders: geo("app/geo/borders.json"), pipes: geo({ type: "FeatureCollection", features: [] }), eez: geo({ type: "FeatureCollection", features: [] }),
+      sat: { type: "raster", tiles: [SAT], tileSize: 256, maxzoom: 14 }, world: tilesV ? tileSource(tilesV) : geo(world), claims: geo("app/geo/claims.json"), borders: geo("app/geo/borders.json"), pipes: geo({ type: "FeatureCollection", features: [] }), eez: geo({ type: "FeatureCollection", features: [] }),
       energypts: geo({ type: "FeatureCollection", features: [] }), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), "trade-lines": geo({ type: "FeatureCollection", features: [] }), plants: geo({ type: "FeatureCollection", features: [] }), ports: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
     layers: [
       { id: "bg", type: "background", paint: { "background-color": "#06080b" } },
       { id: "sat", type: "raster", source: "sat", layout: { visibility: "none" }, paint: { "raster-saturation": -0.2, "raster-brightness-max": 0.85 } },
-      { id: "land", type: "fill", source: "world", paint: { "fill-color": controlColour(), "fill-opacity": 0.92, "fill-color-transition": { duration: 400 } } },
-      { id: "land-hover", type: "fill", source: "world", paint: { "fill-color": "#ffffff", "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.12, 0] } },
+      { id: "land", type: "fill", ...W, paint: { "fill-color": controlColour(), "fill-opacity": 0.92, "fill-color-transition": { duration: 400 } } },
+      { id: "land-hover", type: "fill", ...W, paint: { "fill-color": "#ffffff", "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.12, 0] } },
       // a state's ground: its colour, the claim line dashed, the front solid · an armed group's / self-ruled: its own
       // colour, solid edge · contested: hatched, dashed
       { id: "areas-fill", type: "fill", source: "areas", filter: ZONE, paint: {
         "fill-color": ZONE_FILL, "fill-opacity": zoneOpacity(false) } },
       { id: "areas-edge", type: "line", source: "areas", filter: LINES["areas-edge"],
         paint: { "line-color": BORDER, "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.3, 6, 0.7] } },
-      { id: "borders", type: "line", source: "borders", paint: { "line-color": BORDER, "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 1] } },
+      { id: "borders", type: "line", ...B, paint: { "line-color": BORDER, "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 1] } },
       { id: "areas-line", type: "line", source: "areas", filter: LINES["areas-line"],
         paint: { "line-color": "#e8eaed", "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.6, 6, 1.1], "line-dasharray": [3, 2],
           "line-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0.3, 5, 0.75] } },
       // its land borders: the sea hides a coast anyway, and a polygon's outline drew the 180° cut through Chukotka
-      { id: "selected", type: "line", source: "borders", filter: NEVER, paint: { "line-color": "#ffb000", "line-width": 2.2, "line-blur": 0.6 } },
+      { id: "selected", type: "line", ...B, filter: NEVER, paint: { "line-color": "#ffb000", "line-width": 2.2, "line-blur": 0.6 } },
       { id: "selected-held", type: "line", source: "areas", filter: ["==", ["get", "holder"], ""], paint: { "line-color": "#ffb000", "line-width": 1.6, "line-blur": 0.6 } },
       { id: "group-line", type: "line", source: "areas", filter: NEVER, paint: { "line-color": "#ffb000", "line-width": 2, "line-blur": 0.5 } },
       // Natural Earth's coast is coarse: the fills reach past it (land.json) and OpenStreetMap's water, over them, is the coast
@@ -738,10 +743,10 @@ async function create(p, ui) {
   const el = document.createElement("div");
   el.className = "geomap";
   el.innerHTML = `<div class="mapbox"></div><div class="legend"></div><div class="card" hidden></div><div class="tip" hidden></div>`;
-  const m = { el, card: el.querySelector(".card"), legend: el.querySelector(".legend"), tip: el.querySelector(".tip"), p, sel: null, pick: null, hover: null, areas: null };
+  const m = { wl: p.tiles_v ? "land" : undefined, el, card: el.querySelector(".card"), legend: el.querySelector(".legend"), tip: el.querySelector(".tip"), p, sel: null, pick: null, hover: null, areas: null };
   m.boxes = boxes(await WORLD);
   m.mc = Object.fromEntries((await WORLD).features.map((f) => [f.properties.iso, f.properties.mc]));
-  m.map = new ML.Map({ container: el.querySelector(".mapbox"), style: style(await WORLD, sourcesOf(p)), center: [20, 25], zoom: 1.3,
+  m.map = new ML.Map({ container: el.querySelector(".mapbox"), style: style(await WORLD, sourcesOf(p), p.tiles_v), center: [20, 25], zoom: 1.3,
     attributionControl: false, renderWorldCopies: true, dragRotate: false, maxPitch: 0 });
   m.map.addControl(new ML.NavigationControl({ showCompass: false }), "top-right");
   m.map.addControl(new ML.GlobeControl(), "top-right");
@@ -792,13 +797,13 @@ async function create(p, ui) {
   m.map.on("mousemove", "land", (e) => {
     const f = e.features?.[0];
     if (!f || f.id === m.hover) return;
-    if (m.hover !== null) m.map.setFeatureState({ source: "world", id: m.hover }, { hover: false });
+    if (m.hover !== null) m.map.setFeatureState({ source: "world", sourceLayer: m.wl, id: m.hover }, { hover: false });
     m.hover = f.id;
-    m.map.setFeatureState({ source: "world", id: f.id }, { hover: true });
+    m.map.setFeatureState({ source: "world", sourceLayer: m.wl, id: f.id }, { hover: true });
     m.map.getCanvas().style.cursor = "pointer";
   });
   m.map.on("mouseleave", "land", () => {
-    if (m.hover !== null) m.map.setFeatureState({ source: "world", id: m.hover }, { hover: false });
+    if (m.hover !== null) m.map.setFeatureState({ source: "world", sourceLayer: m.wl, id: m.hover }, { hover: false });
     m.hover = null;
     m.map.getCanvas().style.cursor = "";
   });

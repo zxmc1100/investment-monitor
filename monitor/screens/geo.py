@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 
-from monitor.geo import blocs, model, sources, world
+from monitor.geo import blocs, model, sources, tiles, world
 from monitor.portfolio import meta, snapshot
 from monitor.portfolio.meta import exposure_breakdown
 from monitor.screens.base import Ctx, Screen
@@ -226,6 +226,8 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "eez_url": f"api/geo/eez?v={d.get('eez_v', '')}" if d.get("eez_v") else None,
             "ports_url": f"api/geo/ports?v={d.get('ports_v', '')}",
             "flags_url": f"api/geo/flags?v={d.get('flags_v', '')}" if d.get("flags_v") else None,
+            # the precise countries as vector tiles once `geo map` wrote them (else the map draws land.json)
+            "tiles_v": (f := sources.GEO_DIR / tiles.FILE).is_file() and f.stat().st_mtime_ns // 1_000_000 or None,
             "density_url": f"api/geo/density?v={d.get('density_v', '')}" if d.get("density_v") else None,
             "edges": [[e["a"], e["b"], e["kind"]] for e in d["edges"]], "acd_year": d["acd"].get("year"),
             "mineral_names": list(d.get("minerals", {}).get("minerals", {})), "mineral_year": d.get("minerals", {}).get("year"),
