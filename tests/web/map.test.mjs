@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fan, focus, groupCard, groupsOn, viewPaint } from "../../web/app/render/map.js";
+import { fan, featureKeys, focus, groupCard, groupsOn, legendRows, viewPaint } from "../../web/app/render/map.js";
 
 const nodes = { UKR: { align: "NONE", deaths: 70000, gpr: 88, regimes: ["a", "b"], held: null },
   DEU: { align: "WESTERN", deaths: null, gpr: 40, regimes: [], held: 12.5 }, RUS: { align: "EASTERN", deaths: 9000, gpr: null, regimes: ["a"], held: null } };
@@ -182,4 +182,27 @@ test("CONTROL's card names the bases a country serves in as a partner, and who r
   const card = cardHtml("MDA", p.nodes.MDA, "CONTROL", p, [{ name: "Camp Villaggio Italia", op: "ITA", host: "KOS", partners: ["AUT", "MDA"] }]);
   assert.match(card, /Camp Villaggio Italia<\/span><b>KOS · ITA/);
   assert.match(cardHtml("MDA", p.nodes.MDA, "CONTROL", p), /SHARED, AS A PARTNER<\/span><b>1 SITE/);   // before the bases load
+});
+
+test("legend: a row with a probe shows only while something it names is drawn (Lesotho: no fronts, no groups, no flags)", () => {
+  const rows = [["LESOTHO", "#f00"], ["FRONT · AT WAR", "#ff3d3d", "front"], ["FLAG: WHOSE BASE", "#0b0d10", "flag"],
+    ["WIND · SOLAR", "#80cbc4", ["fuel:Wind", "fuel:Solar"]], ["CAMP: WESTERN", "#2f6fb3", "c:#2f6fb3"]];
+  assert.deepEqual(legendRows(rows, new Set()).map((r) => r[0]), ["LESOTHO"]);
+  assert.deepEqual(legendRows(rows, new Set(["front", "fuel:Solar", "c:#2f6fb3"])).map((r) => r[0]),
+    ["LESOTHO", "FRONT · AT WAR", "WIND · SOLAR", "CAMP: WESTERN"]);
+});
+
+test("legend: what each drawn feature stands for", () => {
+  assert.deepEqual(featureKeys("areas-fill", { kind: "held", fc: 2 }), ["group"]);                    // an armed group's ground
+  assert.deepEqual(featureKeys("areas-fill", { kind: "presence", fc: 2 }), []);                       // ACTIVE: the dots say it
+  assert.deepEqual(featureKeys("areas-fill", { kind: "held", hmc: 1, state: "RUS" }, "RUS"), ["beyond"]);
+  assert.deepEqual(featureKeys("areas-fill", { kind: "held", hmc: 1, state: "RUS" }, "UKR"), []);
+  assert.deepEqual(featureKeys("areas-fill", { kind: "buffer" }), ["buffer"]);
+  assert.deepEqual(featureKeys("eez", { k: "d" }), ["unsettled"]);
+  assert.deepEqual(featureKeys("eez", { k: "s" }), ["eez"]);
+  assert.deepEqual(featureKeys("chokes", { chg: null }), ["fewer"]);                                  // drawn red, as the layer does
+  assert.deepEqual(featureKeys("chokes", { chg: 0 }), ["more"]);
+  assert.deepEqual(featureKeys("pipes-plan", { f: "x" }), ["pipe:n", "planned"]);
+  assert.deepEqual(featureKeys("land", { iso: "LSO" }, "LSO", (i) => (i === "LSO" ? "#abc" : null)), ["c:#abc"]);
+  assert.deepEqual(featureKeys("osm-water", {}), []);
 });

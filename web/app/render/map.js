@@ -600,14 +600,71 @@ export function cardHtml(iso, n, view, p = {}, bases = []) {
     + body;
 }
 
-function legendHtml(view, legend, world = false) {
-  const extra = { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed"], ["FRONT · AT WAR", "#ff3d3d"], ["ARMED GROUP · SELF-RULED", "#8e6c3a"], ["ARMED GROUP ACTIVE (LIGHTER, DOTTED)", "active"], ["CONTESTED · GREY ZONE", "hatch"], ["BUFFER ZONE", BUFFER], ["UNSETTLED SEA BORDER", CLAIM], ["SEA BORDER (EEZ) · 200 NM LIMIT DASHED", SEA_LINE], ["FLAG: WHOSE BASE (ITS OWN · ON ITS SOIL · SHARED)", "#0b0d10"]], WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b"], ["AT WAR WITH (CURSOR)", "#ff3d3d"], ["BACKER", "#ffb000"]], SHIPPING: [["MORE THAN A YEAR AGO", "#00e676"], ["FEWER", "#ff3d3d"], ["SHIP DENSITY 2015–21", "#7fe6ff"], ["PORT: CONTAINER", SHIP[0]], ["BULK", SHIP[1]], ["TANKER", SHIP[4]]], TRADE: [["LINE: ITS EXPORTS TO", "#ffb000"], ["LINE: ITS IMPORTS FROM", "#4fc3f7"]],
-    ENERGY: [["PIPELINE: OIL", PIPE.o], ["GAS", PIPE.g], ["NGL", PIPE.n], ["DASHED: BEING BUILT · PROPOSED", "#e8eaed"],
-      ["LNG TERMINAL", LNG], ["OIL EXPORT TERMINAL", OILT], ["PLANT: COAL", FUEL.Coal], ["GAS", FUEL.Gas], ["OIL", FUEL.Oil], ["NUCLEAR", FUEL.Nuclear], ["HYDRO", FUEL.Hydro], ["WIND · SOLAR", FUEL.Wind]] }[view] ?? [];
+// a view's own legend rows [label, colour, probe]: the probe names what must be drawn in view for the row to show
+function legendExtra(view) {
+  return { CONTROL: [["CLAIM LINE (DASHED)", "#e8eaed", "claimline"], ["FRONT · AT WAR", "#ff3d3d", "front"], ["ARMED GROUP · SELF-RULED", "#8e6c3a", "group"],
+    ["ARMED GROUP ACTIVE (LIGHTER, DOTTED)", "active", "active"], ["CONTESTED · GREY ZONE", "hatch", "contested"], ["BUFFER ZONE", BUFFER, "buffer"],
+    ["UNSETTLED SEA BORDER", CLAIM, "unsettled"], ["SEA BORDER (EEZ) · 200 NM LIMIT DASHED", SEA_LINE, "eez"], ["FLAG: WHOSE BASE (ITS OWN · ON ITS SOIL · SHARED)", "#0b0d10", "flag"]],
+  WAR: [["DEATHS (CIRCLES, 1° CELLS)", "#ff6b5b", "deaths"], ["AT WAR WITH (CURSOR)", "#ff3d3d", "atwar"], ["BACKER", "#ffb000", "backer"]],
+  SHIPPING: [["MORE THAN A YEAR AGO", "#00e676", "more"], ["FEWER", "#ff3d3d", "fewer"], ["SHIP DENSITY 2015–21", "#7fe6ff", "density"], ["PORT: CONTAINER", SHIP[0], "port:0"], ["BULK", SHIP[1], "port:1"], ["TANKER", SHIP[4], "port:4"]],
+  TRADE: [["LINE: ITS EXPORTS TO", "#ffb000", "exports"], ["LINE: ITS IMPORTS FROM", "#4fc3f7", "imports"]],
+  ENERGY: [["PIPELINE: OIL", PIPE.o, "pipe:o"], ["GAS", PIPE.g, "pipe:g"], ["NGL", PIPE.n, "pipe:n"], ["DASHED: BEING BUILT · PROPOSED", "#e8eaed", "planned"],
+    ["LNG TERMINAL", LNG, "lng"], ["OIL EXPORT TERMINAL", OILT, "oilt"], ["PLANT: COAL", FUEL.Coal, "fuel:Coal"], ["GAS", FUEL.Gas, "fuel:Gas"], ["OIL", FUEL.Oil, "fuel:Oil"],
+    ["NUCLEAR", FUEL.Nuclear, "fuel:Nuclear"], ["HYDRO", FUEL.Hydro, "fuel:Hydro"], ["WIND · SOLAR", FUEL.Wind, ["fuel:Wind", "fuel:Solar"]]] }[view] ?? [];
+}
+
+// rows whose probe (a key, or keys any of which will do) was seen drawn; a row without one always (the owner: "legend
+// features that are not on display should be removed"). Pure.
+export function legendRows(rows, seen) {
+  return rows.filter(([, , k]) => !k || [k].flat().some((x) => seen.has(x)));
+}
+
+// the legend keys one drawn feature stands for: its layer, its properties, the picked country, the land's colour by
+// iso. Pure.
+export function featureKeys(id, p, iso = null, landOf = () => null) {
+  switch (id) {
+    case "land": return [`c:${landOf(p.iso)}`];
+    case "areas-fill": return [p.kind === "buffer" ? "buffer" : p.hmc == null && p.fc != null && p.kind !== "presence" ? "group" : null,
+      iso && p.state === iso && p.kind === "held" ? "beyond" : null].filter(Boolean);
+    case "areas-pattern": return ["contested"];
+    case "active-dots": return ["active"];
+    case "claim-hatch": return ["claim"];
+    case "areas-line": case "claims-line": return ["claimline"];
+    case "fronts": return ["front"];
+    case "eez": return [p.k === "d" ? "unsettled" : "eez"];
+    case "bases": return ["flag"];
+    case "cells": return ["deaths"];
+    case "edges": return [p.kind === "war" ? "atwar" : "backer"];
+    case "chokes": return [typeof p.chg === "number" && p.chg >= 0 ? "more" : "fewer"];
+    case "ports": return [`port:${p.k}`];
+    case "trade-lines": return [p.dir === "x" ? "exports" : "imports"];
+    case "pipes": return [`pipe:${p.f === "o" || p.f === "g" ? p.f : "n"}`];
+    case "pipes-plan": return [`pipe:${p.f === "o" || p.f === "g" ? p.f : "n"}`, "planned"];
+    case "energy-pts": return [p.k === "lng" ? "lng" : "oilt"];
+    case "plants": return [`fuel:${p.fuel}`];
+    default: return [];
+  }
+}
+
+const LEGEND_LAYERS = ["land", "areas-fill", "areas-pattern", "active-dots", "claim-hatch", "areas-line", "claims-line", "fronts", "eez", "bases",
+  "cells", "edges", "chokes", "ports", "trade-lines", "pipes", "pipes-plan", "energy-pts", "plants"];
+
+function legendHtml(rows) {
   const sw = (c) => (c.startsWith("claim:") ? `class="pat claim" style="--c:${c.slice(6)}"`      // hatched in a colour
     : c.startsWith("#") || c.startsWith("rgb") ? `style="background:${c}"` : `class="pat ${c}"`);
-  const drawn = world ? extra.filter(([k]) => !/^(CLAIM|FRONT|FLAG)/.test(k)) : extra;   // the whole world: no lines, no flags
-  return [...legend, ...drawn].map(([k, c]) => `<span><i ${sw(c)}></i>${esc(k)}</span>`).join("");
+  return rows.map(([k, c]) => `<span><i ${sw(c)}></i>${esc(k)}</span>`).join("");
+}
+
+// the legend as drawn now: every shown layer's features in view → keys (once the map is idle, and on each paint)
+function showLegend(m) {
+  if (!m.rows || !m.map.loaded()) return;
+  const map = m.map, on = (id) => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none", seen = new Set();
+  for (const ft of map.queryRenderedFeatures({ layers: LEGEND_LAYERS.filter((id) => on(id) && !(id === "areas-fill" && m.zonesBare)) })) {   // zones see-through: no fill colour drawn
+    for (const k of featureKeys(ft.layer.id, ft.properties, m.rowsIso, m.landOf)) seen.add(k);
+  }
+  if (on("density")) seen.add("density");      // an image: no features to ask
+  const html = legendHtml(legendRows(m.rows, seen));
+  if (html !== m.legendShown) m.legend.innerHTML = m.legendShown = html;
 }
 
 function paint(m, p, view, iso) {
@@ -661,8 +718,14 @@ function paint(m, p, view, iso) {
   show("density", view === "SHIPPING");
   if (view === "TRADE") map.getSource("trade-lines")?.setData(tradeLines(iso, p.nodes, m.trade, 10, m.sea));
   for (const id of ["chokes", "chokes-label"]) show(id, view === "SHIPPING");
-  m.legend.innerHTML = legendHtml(view, f ? [[(p.nodes[iso]?.name ?? iso).toUpperCase(), f.accent], ["ITS GROUND BEYOND ITS BORDER", f.held], ["ITS CLAIM, HELD BY ANOTHER", `claim:${f.accent}`],
-    ...f.ties.map(([t, name, c, k]) => [`${t === "MNNA" ? name : t} · ${k}`, c])] : legend.map(([k, c]) => [k, nd(c)]), world);
+  // the land's colour by iso as painted above, for the rows that name a colour (a tie, a camp, NO DATA)
+  m.landOf = fill ? (i) => fill[i] ?? NODATA : night ? (i) => (f && i === iso ? f.accent : DARK_LAND) : f ? (i) => f.fill[i] : () => null;
+  m.rowsIso = f ? iso : null;
+  m.zonesBare = view === "WAR" || m.sat || (night && world);
+  m.rows = [...(f ? [[(p.nodes[iso]?.name ?? iso).toUpperCase(), f.accent], ["ITS GROUND BEYOND ITS BORDER", f.held, "beyond"], ["ITS CLAIM, HELD BY ANOTHER", `claim:${f.accent}`, "claim"],
+    ...f.ties.map(([t, name, c, k]) => [`${t === "MNNA" ? name : t} · ${k}`, c, `c:${c}`])]
+    : legend.map(([k, c]) => [k, nd(c), view === "BLOCS" || c === NODATA ? `c:${c}` : null])), ...legendExtra(view)];   // a ramp's ends: the scale, kept
+  showLegend(m);
 }
 
 const landOpacity = (m) => (!m.sat ? 0.92 : m.data ? 0.22 : 0);
@@ -778,6 +841,7 @@ async function create(p, ui) {
       return box;
     }, onRemove() {},
   }, "top-right");
+  m.map.on("idle", () => showLegend(m));
   m.ready = new Promise((res) => m.map.on("load", () => {   // the area patterns exist before the layer using them
     for (const k of ["stripes", "dots", "hatch"]) m.map.addImage(k, pattern(k), { pixelRatio: 2 });
     m.map.addImage("dot-capital", dot(5, 1.6), { pixelRatio: 2 });
