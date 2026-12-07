@@ -1,7 +1,8 @@
 """`python -m monitor geo refresh [--force]` — fetch every GEO source that is due (all with --force) and say per
 source what came in; `python -m monitor geo trade` — ask UN Comtrade for every reporter now (a run asks
 sources.TRADE_ASKS of them; all ~220 take ~30 min at its pace); `python -m monitor geo map` — rebuild the tracked
-map files from Natural Earth, drawn with geoBoundaries' precise outlines, and the map's vector tiles (local/geo)."""
+map files from Natural Earth, drawn with geoBoundaries' precise outlines, and the map's vector tiles (local/geo);
+`python -m monitor geo tiles` — only the tiles again, from what the last `geo map` wrote."""
 from __future__ import annotations
 
 import json
@@ -77,18 +78,31 @@ def build_map() -> None:
     write_text_atomic(world.COUNTRIES_JSON, json.dumps(table, indent=0, ensure_ascii=False))
     write_text_atomic(world.DISPUTED_JSON, json.dumps(disputed, separators=(",", ":"), ensure_ascii=False))
     world.save_precise(sources.GEO_DIR / world.PRECISE_FILE, fine)      # the zones meet these borders (model._fit)
+    print(f"{len(w['features'])} shapes, {len(table)} countries, {len(disputed)} disputed areas")
+    build_tiles(fine, fills)
+
+
+def build_tiles(fine: dict | None = None, fills: dict | None = None) -> None:
+    """The map's vector tiles from the precise ground and the fills (by default what the last `geo map` wrote)."""
+    fine = world.load_precise(sources.GEO_DIR / world.PRECISE_FILE) if fine is None else fine
+    fills = json.loads(world.LAND_JSON.read_text(encoding="utf-8")) if fills is None else fills
+    if not fine:
+        raise SystemExit("no precise ground: run `python -m monitor geo map`")
     lines = world.shared_lines(fine)
     exact = world.precise_fill(fine, fills, lines)
     ids = {f["properties"]["iso"]: (f["id"], f["properties"].get("mc")) for f in fills["features"]}
     n = tiles.write(sources.GEO_DIR / tiles.FILE, tiles.pyramid({
         "land": [(tiles.mercator(g), {"iso": iso, "mc": ids[iso][1]}, ids[iso][0]) for iso, g in exact.items() if iso in ids],
         "borders": [(tiles.mercator(line), {"a": a, "b": b}, None) for a, b, line in lines]}))
-    print(f"{len(w['features'])} shapes, {len(table)} countries, {len(disputed)} disputed areas, {n} tiles")
+    print(f"{n} tiles")
 
 
 def main(argv: list[str]) -> int:
     if argv[:1] == ["map"]:
         build_map()
+        return 0
+    if argv[:1] == ["tiles"]:
+        build_tiles()
         return 0
     if argv[:1] == ["trade"]:
         sources.TRADE_ASKS = None

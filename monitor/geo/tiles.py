@@ -65,6 +65,8 @@ def _paths(g, kind: int) -> list[np.ndarray]:
     positive by the surveyor's formula (clockwise, y down), holes negative; what rounds to nothing left out."""
     out = []
     for part in shapely.get_parts(g):
+        if part.is_empty:                        # snapping to whole units emptied it
+            continue
         if kind == 2 and part.geom_type == "LineString":
             p = np.round(shapely.get_coordinates(part)).astype(np.int64)
             p = p[np.r_[True, (np.diff(p, axis=0) != 0).any(axis=1)]]

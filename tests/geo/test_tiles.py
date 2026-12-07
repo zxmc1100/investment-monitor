@@ -175,3 +175,20 @@ def test_the_coast_by_a_border_is_shared_out_alike_when_the_fast_cut_refuses_a_s
     monkeypatch.setattr(shapely, "clip_by_rect", refuse)
     got = world.precise_fill({"AAA": aaa, "BBB": bbb}, fills)
     assert all(got[k].symmetric_difference(want[k]).area < 1e-12 for k in want)
+
+
+def test_a_part_rounding_emptied_is_left_out_of_a_tile():
+    # geo map failed at z9: snapping a tile to whole units left an empty polygon / line among the parts
+    # ("boolean index did not match indexed array along axis 0; size of axis is 0")
+    polys = shapely.GeometryCollection([shapely.Polygon(), box(0, 0, 10, 10)])
+    lines = shapely.GeometryCollection([shapely.LineString(), shapely.LineString([(0, 0), (5, 5)])])
+    assert len(tiles._paths(polys, 3)) == 1
+    assert len(tiles._paths(lines, 2)) == 1
+
+
+def test_the_precise_ground_reads_back_whole_or_by_country(tmp_path):
+    f = tmp_path / "precise.sqlite"
+    world.save_precise(f, {"AAA": box(0, 0, 1, 1), "BBB": box(1, 0, 2, 1)})
+    assert set(world.load_precise(f)) == {"AAA", "BBB"}                # `geo tiles` reads it all
+    assert set(world.load_precise(f, ["BBB", "CCC"])) == {"BBB"}
+    assert world.load_precise(f, []) == {} and world.load_precise(tmp_path / "none.sqlite") == {}

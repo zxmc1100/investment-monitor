@@ -586,13 +586,15 @@ def save_precise(path: Path, shapes: dict) -> None:
     os.replace(tmp, path)
 
 
-def load_precise(path: Path, isos) -> dict:
-    """The precise ground of those countries the file has (iso → shape); none without the file."""
-    isos = list(isos)
-    if not path.is_file() or not isos:
+def load_precise(path: Path, isos=None) -> dict:
+    """The precise ground of those countries the file has (iso → shape; every one when isos is None); none without
+    the file."""
+    isos = None if isos is None else list(isos)
+    if not path.is_file() or isos == []:
         return {}
     with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
-        rows = db.execute(f"SELECT iso, wkb FROM ground WHERE iso IN ({','.join('?' * len(isos))})", isos).fetchall()
+        rows = (db.execute("SELECT iso, wkb FROM ground") if isos is None else
+                db.execute(f"SELECT iso, wkb FROM ground WHERE iso IN ({','.join('?' * len(isos))})", isos)).fetchall()
     return {k: shapely.from_wkb(b) for k, b in rows}
 
 
