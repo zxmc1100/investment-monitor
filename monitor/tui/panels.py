@@ -837,8 +837,9 @@ def map_lines(p: dict, w: int, ui) -> list:
                             AMBER if iso == cur else TEXT)))
         if key == "held" and iso == cur:     # what makes up the share (web map.js card), a fund with how much of it is there
             for nm, pct, there in n.get("hp") or []:
-                etf = f" · ETF, {there:.1f} % of it in {n['name']}" if there is not None else ""
-                out.append(line(seg(" " + clip(f"    {nm:<28} {pct:>5.1f} %{etf}", w - 1), AMBER)))
+                out.append(line(seg(" " + clip(f"    {nm:<28} {pct:>5.1f} %", w - 1), AMBER)))
+                if there is not None:
+                    out.append(line(seg(" " + clip(f"      ↳ ETF · {there:.1f} % of it is in {n['name']}", w - 1), DIM)))
     return out
 
 

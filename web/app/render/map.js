@@ -642,9 +642,9 @@ export function cardHtml(iso, n, view, p = {}, bases = []) {
       break;
     case "EXPOSURE":
       body = row("HELD", n.held != null ? `${n.held.toFixed(1)} % OF YOUR BOOK` : "NOTHING")
-        + list(n.hp ?? [], ([nm, pct, there]) => row(nm, `${pct.toFixed(1)} %`
-          + (there != null ? ` · ETF, ${there.toFixed(1)} % OF IT IN ${(n.name ?? iso).toUpperCase()}` : "")))   // a fund looked through
-        + row("BROKER NAMES", n.univ ? `${n.univ} · ENTER → UNIV` : "NONE");
+        + list(n.hp ?? [], ([nm, pct, there]) => row(nm, `${pct.toFixed(1)} %`)   // a fund looked through: what of it lies here
+          + (there != null ? `<div class="kv note"><span>↳ ETF · ${there.toFixed(1)} % OF IT IS IN ${esc((n.name ?? iso).toUpperCase())}</span></div>` : ""))
+        + row("STOCKS HERE", n.univ ? `${n.univ} · ENTER LISTS THEM` : "NONE");
       break;
     default:
       body = row("ARMED CONFLICT", war);

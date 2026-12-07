@@ -335,6 +335,7 @@ tr.dn td { color: var(--dn); }
 /* the card never cuts a word: a long name wraps, its figure stays whole on the right */
 .geomap .card .kv { align-items: baseline; }
 .geomap .card .kv span { color: var(--dim); flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: break-word; }
+.geomap .card .kv.note span { padding-left: 1ch; font-size: .9em; }
 .geomap .card .kv b { flex: 0 1 auto; max-width: 62%; white-space: normal; text-align: right; }
 .geomap .card .sub, .geomap .card .line, .geomap .card h5, .geomap .card small { white-space: normal; }
 .geomap .card .sub { color: var(--dim); margin-bottom: 4px; } .geomap .card .line { color: #cfd3da; line-height: 1.5; } .geomap .card .dim { color: var(--dim); }

@@ -34,10 +34,10 @@ HELP = [
     {"h": "COUNTRIES", "vis": PRIV, "body": "RISK = the worst that holds: WAR (a state's armed conflict on its soil, "
      "1,000+ battle deaths last year or so far this year, UCDP) · CONFLICT (a smaller one) · VIOLENCE (no such conflict, but 100+ killed this "
      "year: cartels, militias, attacks on civilians) · TENSE (its geopolitical "
-     "risk index in the top 10 % of its own history) · SANCTIONED (EU or US sanctions on it). KILLED YTD = UCDP's count this year of deaths ON ITS SOIL, whoever died: Russian soldiers killed in "
+     "risk index in the top 10 % of its own history) · SANCTIONED (EU or US sanctions on it). KILLED = UCDP's count this year of deaths ON ITS SOIL, whoever died: Russian soldiers killed in "
      "Ukraine count in Ukraine, Russia's own figure is the fighting inside Russia. UCDP counts deaths it can confirm "
-     "(best estimate): far below other estimates for big wars. YOU HOLD = your money there. "
-     "STOCKS = broker names listed there (Enter lists them). Sanctions, tariffs, blocs and trade are on the map's card."},
+     "(best estimate): far below other estimates for big wars. HELD = your money there. "
+     "Ω = broker names listed there (Enter lists them). Sanctions, tariffs, blocs and trade are on the map's card."},
     {"h": "MAP", "vis": PRIV, "body": "Drag to pan, wheel or pinch to zoom, G toggles the globe. Hover a country for "
      "its card, click it to move the COUNTRIES cursor there (and the cursor flies the map). The title's chips pick "
      "what paints it. Solid = who holds the ground; stripes = ground held against another state's claim (holder's "
@@ -221,7 +221,7 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
               for c in d["chokepoints"].get("chokepoints", [])]
     picks = [v for v in VIEWS if v != "EXPOSURE" or q.get("exposure")]
     ev = d["events"]
-    return {"id": "map", "n": 1, "title": "WORLD · {key}", "type": "map", "span": 8, "vis": PRIV, "follows": "countries",
+    return {"id": "map", "n": 1, "title": "WORLD · {key}", "type": "map", "span": 9, "vis": PRIV, "follows": "countries",
             "picks": picks, "pick": "CONTROL",
             "nodes": {iso: _lean(n, "measures") for iso, n in nodes.items()},
             # lean: a name or holder the label already says, a source date only where the card shows it (ACTIVE)
@@ -300,10 +300,10 @@ def _countries(nodes: dict, held: bool) -> dict:
     cols = [{"k": "iso", "label": "ISO", "fmt": "tkr", "vis": PRIV},
             {"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
             {"k": "risk", "label": "RISK", "fmt": "text", "vis": PRIV, "by": "sev"},      # sorts worst first, not A → Z
-            {"k": "deaths", "label": "KILLED YTD", "fmt": "int", "vis": PRIV, "align": "r"},
-            *([{"k": "held", "label": "YOU HOLD", "fmt": "pct:1", "vis": PRIV, "align": "r"}] if held else []),
-            {"k": "univ", "label": "STOCKS", "fmt": "int", "vis": PRIV, "align": "r"}]
-    return {"id": "countries", "n": 2, "title": "COUNTRIES", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
+            {"k": "deaths", "label": "KILLED", "fmt": "int", "vis": PRIV, "align": "r"},
+            *([{"k": "held", "label": "HELD", "fmt": "pct:1", "vis": PRIV, "align": "r"}] if held else []),
+            {"k": "univ", "label": "Ω", "fmt": "int", "vis": PRIV, "align": "r"}]
+    return {"id": "countries", "n": 2, "title": "COUNTRIES", "type": "table", "span": 3, "vis": PRIV, "fit": True, "whole": True,
             "key": "iso", "sort": ["deaths", "desc"], "cols": cols, "rows": rows, "enter": "UNIV {key}",
             "find": "FIND A COUNTRY · ISO OR NAME",          # a field over the table: 250 rows on 7 pages (the owner)
             "context": {"text": "ENTER → ITS STOCKS"}}

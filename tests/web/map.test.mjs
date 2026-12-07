@@ -219,7 +219,9 @@ test("EXPOSURE's card names what makes up the share held, a fund with how much o
   const card = cardHtml("ITA", { name: "Italy", held: 6.5, hp: [["Alpha Bank", 6.0, null], ["World Index ETF", 0.5, 1.0]] }, "EXPOSURE", { nodes: {} });
   assert.match(card, /HELD<\/span><b>6\.5 % OF YOUR BOOK/);
   assert.match(card, /Alpha Bank<\/span><b>6\.0 %<\/b>/);
-  assert.match(card, /World Index ETF<\/span><b>0\.5 % · ETF, 1\.0 % OF IT IN ITALY/);
+  assert.match(card, /World Index ETF<\/span><b>0\.5 %<\/b>/);
+  assert.match(card, /class="kv note"><span>↳ ETF · 1\.0 % OF IT IS IN ITALY/);           // its own line, under the fund
+  assert.doesNotMatch(cardHtml("ITA", { name: "Italy", univ: 3 }, "CONTROL", { nodes: {} }), /UNIV|BROKER/);
 });
 
 const REACH = { inf: { ARE: [["influence", ["KEN", "TCD", "Libyan National Army"]], ["minor influence", ["MAR"]]],

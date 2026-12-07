@@ -327,7 +327,8 @@ def test_the_tuis_exposure_names_the_cursors_lines_a_fund_with_how_much_of_it_is
     text = ["".join(s[0] for s in ln) for ln in panels.map_lines(m, 100, Ui())]
     i = next(k for k, t in enumerate(text) if t.startswith(" ITA"))
     assert "Alpha Bank" in text[i + 1] and "6.0 %" in text[i + 1]
-    assert "World Index ETF" in text[i + 2] and "ETF, 1.0 % of it in Italy" in text[i + 2]
+    assert "World Index ETF" in text[i + 2] and "0.5 %" in text[i + 2]
+    assert "ETF · 1.0 % of it is in Italy" in text[i + 3]
     assert not any("Bravo" in t for t in text)                                   # only the cursor's lines
 
 def _xlsx(sheets: dict[str, list[list]]) -> bytes:
