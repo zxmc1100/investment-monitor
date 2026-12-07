@@ -69,15 +69,16 @@ def build_map() -> None:
     if not gpkg.is_file():
         write_bytes_durable(gpkg, sources._get(CGAZ, timeout=1800))
     units = world.with_osm({f["properties"]["iso"]: shape(f["geometry"]) for f in w["features"]}, osm_units())
+    brk = json.loads(sources._get(NE.format("50m", "breakaway_disputed_areas"), timeout=120))
+    dsp = json.loads(sources._get(NE.format("10m", "disputed_areas"), timeout=120))
     osm = osm_countries()                                                # OpenStreetMap's borders follow the rivers
-    fine = world.precise(units, world.fill_gaps(osm, world.cgaz(gpkg)) if osm else world.cgaz(gpkg))
+    fine = world.precise(units, world.fill_gaps(osm, world.cgaz(gpkg)) if osm else world.cgaz(gpkg),
+                         held=world.held_areas(brk, dsp))                # de facto: Natural Earth beyond the line only where it holds
     w = world.coarse(w, fine)
     # the curated 1:50m breakaway set (1:10m's "disputed areas" lists whole countries any claim touches)
     shapes = [shape(f["geometry"]) for f in w["features"]]
-    disputed = world.build_disputed(json.loads(sources._get(NE.format("50m", "breakaway_disputed_areas"), timeout=120)),
-                                    land=world.land(w), countries=shapes)
-    disputed += world.build_disputed(json.loads(sources._get(NE.format("10m", "disputed_areas"), timeout=120)),
-                                     land=world.land(w), beside=disputed)
+    disputed = world.build_disputed(brk, land=world.land(w), countries=shapes)
+    disputed += world.build_disputed(dsp, land=world.land(w), beside=disputed)
     claims = world.build_claims(json.loads(sources._get(NE.format("10m", "boundary_lines_maritime_indicator_chn"), timeout=120)))
     write_text_atomic(world.CLAIMS_JSON, json.dumps(claims, separators=(",", ":")))
     write_text_atomic(world.WORLD_JSON, json.dumps(w, separators=(",", ":")))

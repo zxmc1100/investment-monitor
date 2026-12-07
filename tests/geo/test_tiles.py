@@ -14,7 +14,7 @@ def test_a_precise_source_keeps_its_borders_and_natural_earths_lines_only_split_
              "XXX": box(9, 9, 9.1, 9.1)}
     groups = {"A": box(0, 0, 2, 3.05).union(box(0.5, -1, 0.6, -0.9)),      # A and N together, and an island
               "B": box(2, 0, 4, 3), "R": box(4, 0, 6, 3)}
-    out = world.precise(units, groups)
+    out = world.precise(units, groups, held=[("RRR", box(2, 2.5, 4, 3))])       # a dispute: R holds it
     assert out["BBB"].contains(Point(2.02, 1)) and out["BBB"].bounds[0] == 2     # the source's border, not Natural Earth's
     assert out["RRR"].contains(Point(3, 2.75))                             # de facto: Natural Earth's
     assert out["AAA"].contains(Point(1, 1)) and out["AAA"].contains(Point(0.55, -0.95))   # its island whole
@@ -379,12 +379,38 @@ def test_a_tiny_country_inside_the_source_keeps_its_ground_though_the_rough_outl
     assert res["VAT"].symmetric_difference(va).area < 1e-12 and res["ITA"].intersection(va).area < 1e-12
 
 
-def test_natural_earth_keeps_only_the_thick_part_of_ground_beyond_the_precise_line():
-    # the Danube: Natural Earth's Bulgaria runs a strip ~3 km into the source's Romania for 300 km, 6 km wide in a few
-    # places — the whole strip passed as a de facto call (thick somewhere); only the thick part is one
+def test_beyond_the_precise_line_natural_earth_keeps_only_ground_a_dispute_says_it_holds_and_only_its_thick_part():
+    # de facto borders: where the precise source draws a country of ours, Natural Earth's other unit takes ground there
+    # only inside a dispute area it holds (Crimea: Russia), and only the thick part (the Danube: a 3 km strip with a few
+    # 6 km spots is no call); outside any dispute the precise line is the de facto one (Libya–Chad, 9 km off the treaty
+    # line Chad holds to; China's treaty gains from Tajikistan)
     strip, bulge = box(0, 1, 3, 1.02), box(1, 1, 1.1, 1.1)                       # 0.02° along the line, 0.1° square
-    res = world.precise({"AAA": box(0, 1, 3, 2).difference(strip).difference(bulge), "BBB": box(0, 0, 3, 1).union(strip).union(bulge)},
-                        {"A": box(0, 1, 3, 2), "B": box(0, 0, 3, 1)})
-    assert res["BBB"].contains(Point(1.05, 1.08))                                  # the thick part: Natural Earth's call
-    assert res["AAA"].contains(Point(2.5, 1.01)) and not res["BBB"].contains(Point(2.5, 1.01))   # the strip: its error
-    assert res["AAA"].intersection(res["BBB"]).area < 1e-12
+    units = {"AAA": box(0, 1, 3, 2).difference(strip).difference(bulge), "BBB": box(0, 0, 3, 1).union(strip).union(bulge)}
+    groups = {"A": box(0, 1, 3, 2), "B": box(0, 0, 3, 1)}
+    res = world.precise(units, groups)
+    assert res["AAA"].contains(Point(1.05, 1.08)) and res["AAA"].contains(Point(2.5, 1.01))   # no dispute: the precise line
+    held = world.precise(units, groups, held=[("BBB", box(0.9, 0.9, 1.2, 1.2)), ("AAA", box(0, 0, 0.5, 0.5))])
+    assert held["BBB"].contains(Point(1.05, 1.08))                                # held by it: its call
+    assert held["AAA"].contains(Point(1.15, 1.01)) and not held["BBB"].contains(Point(2.5, 1.01))   # the thin rest: the line
+    assert not held["AAA"].contains(Point(0.2, 0.2))                              # a holder Natural Earth does not draw there: nothing
+    for r in (res, held):
+        assert r["AAA"].intersection(r["BBB"]).area < 1e-12 and abs(r["AAA"].area + r["BBB"].area - 6) < 1e-9
+
+
+def test_a_de_facto_call_the_precise_source_draws_by_law_keeps_natural_earths_holder():
+    # Kafia Kingi: Sudan holds it, OpenStreetMap draws South Sudan's legal line — no Natural Earth dispute says so, a
+    # point of the hand-kept list does; a piece without one follows the precise line
+    a, b = box(1, 0.8, 1.2, 1), box(2, 0.8, 2.2, 1)
+    units = {"AAA": box(0, 1, 3, 2).union(a).union(b), "BBB": box(0, 0, 3, 1).difference(a).difference(b)}
+    res = world.precise(units, {"A": box(0, 1, 3, 2), "B": box(0, 0, 3, 1)}, de_facto={"AAA": [(1.1, 0.9)]})
+    assert res["AAA"].contains(Point(1.1, 0.9)) and res["BBB"].contains(Point(2.1, 0.9))
+    assert len(world.DE_FACTO["SDN"]) == 3        # Kafia Kingi, Heglig, the Wadi Halfa salient
+
+
+def test_natural_earths_disputes_say_who_holds_each():
+    from shapely.geometry import mapping
+    gj = {"features": [{"properties": {"BRK_NAME": "Crimea", "NOTE_BRK": "Admin. by Russia; Claimed by Ukraine"}, "geometry": mapping(box(0, 0, 1, 1))},
+                       {"properties": {"BRK_NAME": "Somaliland", "NOTE_BRK": "Self admin.; Claimed by Somalia"}, "geometry": mapping(box(2, 0, 3, 1))},
+                       {"properties": {"NAME": "Bir Tawil", "NOTE_BRK": "Between Egypt and Sudan"}, "geometry": mapping(box(4, 0, 5, 1))},
+                       {"properties": {"BRK_NAME": "Empty", "NOTE_BRK": "Admin. by Russia"}, "geometry": None}]}
+    assert [(h, g.bounds) for h, g in world.held_areas(gj)] == [("RUS", (0, 0, 1, 1)), ("SOL", (2, 0, 3, 1))]   # nobody's: none

@@ -18,7 +18,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import shapely
-from shapely.geometry import MultiPolygon, Polygon, mapping, shape
+from shapely.geometry import MultiPolygon, Point, Polygon, mapping, shape
 
 from monitor import config
 
@@ -412,14 +412,41 @@ def with_osm(units: dict, osm: dict, which: dict = OSM_UNITS, first=None) -> dic
     return out
 
 
-def precise(units: dict, groups: dict) -> dict:
+# where the precise source draws the legal line, not who holds the ground, and no Natural Earth dispute says so: a
+# point in each piece Natural Earth's unit keeps (Kafia Kingi, Heglig, the Wadi Halfa salient — all administered by Sudan)
+DE_FACTO = {"SDN": [(24.14, 9.25), (29.58, 9.99), (31.39, 22.1)]}
+
+
+def held_areas(*geojsons: dict) -> list[tuple[str, object]]:
+    """Natural Earth's breakaway / disputed areas with the holder their note names ('Admin. by India' → IND, 'Self
+    admin.' → the area as a country of ours: Somaliland): [(holder, shape)]; one nobody is said to hold, none. Pure."""
+    out = []
+    for gj in geojsons:
+        for f in gj["features"]:
+            p = f["properties"]
+            name = (p.get("BRK_NAME") or p.get("NAME") or "").strip("\ufeff ")
+            holder = (FIX.get(name) or _note(p.get("NOTE_BRK"), "SELF"))[0]
+            holder = iso3(name) if holder == "SELF" else holder
+            if holder and f.get("geometry"):
+                out.append((holder, _poly(shapely.make_valid(shape(f["geometry"])))))
+    return out
+
+
+def precise(units: dict, groups: dict, held: list = (), de_facto: dict | None = None) -> dict:
     """Our countries (`units`: iso → Natural Earth shape) drawn with a precise source's outlines (`groups`: its
-    countries, which tile the land with no gap). Each of its pieces of land is cut along Natural Earth's lines between
-    the units of ours on it: a unit of ours whose most ground is in that country takes its share whatever its shape
-    (Cyprus: the north, the thin UN buffer zone, the British bases); another takes ground there only thicker than 2 ×
-    THIN, or most of the piece — what Natural Earth holds de facto (Crimea, the southern Kurils, Halayib) — while a
-    thin strip is its error on a border (France–Italy drawn 2 km into Menton) and goes to whoever is nearest. A
-    country of ours the source lacks keeps Natural Earth's shape. Pure."""
+    countries, which tile the land with no gap) — de facto borders. Each of its pieces of land is cut along Natural
+    Earth's lines between the units of ours on it: a unit of ours whose most ground is in that country takes its share
+    whatever its shape (Cyprus: the north, the thin UN buffer zone, the British bases). Another takes ground there only
+    where a dispute area says it holds it (`held` [(iso, shape)]: Crimea, Ilemi, Abyei) or a `de_facto` point (DE_FACTO)
+    marks the piece — elsewhere the precise line is the de facto one, Natural Earth's the error (Libya–Chad 9 km off the
+    treaty line, China's treaty gains) — and only thicker than 2 × THIN (a thin strip goes to whoever is nearest:
+    Menton). In the source's own disputed areas, which no country of ours owns (the southern Kurils, Aksai Chin), Natural
+    Earth decides: its thick ground, or most of a piece none of that area's own is on. A country of ours the source
+    lacks keeps Natural Earth's shape. Pure."""
+    de_facto = DE_FACTO if de_facto is None else de_facto
+    holds: dict[str, list] = {}
+    for iso, g in held:
+        holds.setdefault(iso, []).append(g)
     keys = list(groups)
     groups = {k: _poly(shapely.make_valid(groups[k])) for k in keys}          # geoBoundaries' rings touch themselves
     rough = shapely.make_valid(shapely.simplify(np.array([groups[k] for k in keys]), 0.01))
@@ -443,6 +470,10 @@ def precise(units: dict, groups: dict) -> dict:
                 if iso in mine:
                     continue
                 most = [c for c in shapely.get_parts(g) if not real and c.area >= part.area / 2]
+                if mine:                        # a country of ours: what a dispute says it holds, or a known de facto piece
+                    keep = [_poly(safe(shapely.intersection, g, h)) for h in holds.get(iso, []) if shapely.intersects(h, part)]
+                    keep += [c for c in shapely.get_parts(g) if any(c.contains(Point(x)) for x in de_facto.get(iso, ()))]
+                    g = _poly(union_all(keep)) if keep else shapely.Polygon()
                 # else only what is thicker than 2 × THIN — not a whole strip one wide spot passes (the Danube)
                 thick = _poly(shapely.intersection(shapely.buffer(shapely.buffer(g, -THIN, quad_segs=1), THIN, quad_segs=1), g))
                 if not (g := _poly(union_all([*most, thick]))).is_empty:
