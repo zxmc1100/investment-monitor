@@ -340,6 +340,60 @@ def _nearest(rest, cands: dict) -> dict:
 THIN = 0.03        # ° — Natural Earth's ground in another country of the precise source counts only thicker than twice this
 
 
+# OpenStreetMap's outlines where Natural Earth's lines inside one precise country are ~1 km coarse: our iso →
+# (relation, the longitudes it is cut to) — Cyprus's north, the UN buffer zone, the British bases (one relation); in
+# this order where two overlap
+OSM_UNITS = {"WSB": (3263728, (32.0, 33.3)), "ESB": (3263728, (33.3, 34.6)), "CNM": (3263909, None), "CYN": (2514541, None)}
+
+
+def osm_relations(overpass: dict) -> dict:
+    """{relation id: its area} from an Overpass answer (`out geom`): the rings its outer ways close — in any order, any
+    direction — less those of its inner ways. Pure."""
+    def area(lines):
+        if not lines:
+            return Polygon()
+        return shapely.union_all(list(shapely.get_parts(shapely.polygonize(list(shapely.get_parts(shapely.union_all(lines)))))))
+    out = {}
+    for e in overpass.get("elements", []):
+        if e.get("type") != "relation":
+            continue
+        ways = {"outer": [], "inner": []}
+        for m in e.get("members", []):
+            if m.get("type") == "way" and m.get("role") in ways and len(m.get("geometry") or []) > 1:
+                ways[m["role"]].append(shapely.LineString([(p["lon"], p["lat"]) for p in m["geometry"]]))
+        g = _poly(shapely.make_valid(shapely.difference(area(ways["outer"]), area(ways["inner"]))))
+        if not g.is_empty:
+            out[e["id"]] = g
+    return out
+
+
+def with_osm(units: dict, osm: dict, which: dict = OSM_UNITS, first=None) -> dict:
+    """Our units (iso → shape) drawn with OpenStreetMap's outlines (`osm`: relation → area; `which`: iso → (relation,
+    longitudes or None)), each taking what an earlier one (`first`, else `which`'s order) leaves; what Natural Earth
+    gave them beyond that goes to the unit beside it that is not redrawn (the south of Cyprus). A unit whose relation
+    is missing keeps Natural Earth's. Pure."""
+    new, taken = {}, Polygon()
+    for iso in first or which:
+        rel, lons = which[iso]
+        if iso not in units or rel not in osm:
+            continue
+        g = osm[rel] if lons is None else shapely.clip_by_rect(osm[rel], lons[0], -90, lons[1], 90)
+        if not (g := _poly(shapely.difference(g, taken))).is_empty:
+            new[iso], taken = g, shapely.union(taken, g)
+    if not new:
+        return units
+    old = shapely.union_all([units[k] for k in new])
+    out = {k: new.get(k, v) for k, v in units.items()}
+    heirs = [k for k, v in units.items() if k not in new and shapely.intersects(v, shapely.union(old, taken))]
+    for k in heirs:
+        out[k] = _poly(shapely.difference(units[k], taken))
+    for part in shapely.get_parts(shapely.difference(old, taken)) if heirs else []:
+        touch = shapely.buffer(part, 1e-6)
+        k = max(heirs, key=lambda h: shapely.intersection(touch, out[h]).area)
+        out[k] = _poly(shapely.union(out[k], part))
+    return out
+
+
 def precise(units: dict, groups: dict) -> dict:
     """Our countries (`units`: iso → Natural Earth shape) drawn with a precise source's outlines (`groups`: its
     countries, which tile the land with no gap). Each of its pieces of land is cut along Natural Earth's lines between

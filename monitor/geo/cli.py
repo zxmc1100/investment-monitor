@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import sys
+import time
+import urllib.parse
 
 import shapely
 from shapely.geometry import mapping, shape
@@ -19,6 +21,30 @@ NE_ISLANDS = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/mas
 # kept in local/geo: delete it to fetch it again)
 CGAZ = "https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/main/releaseData/CGAZ/geoBoundariesCGAZ_ADM0.gpkg"
 CGAZ_FILE = "cgaz_adm0.gpkg"
+# OpenStreetMap (ODbL) through Overpass: the outlines of world.OSM_UNITS, kept in local/geo (delete it to ask again)
+OVERPASS = "https://overpass-api.de/api/interpreter?data="
+OSM_FILE = "osm_units.json"
+
+
+def osm_units() -> dict:
+    """world.OSM_UNITS' relations from local/geo, else asked once (Overpass refuses when busy: three tries, 30 s then
+    60 s apart); none when it never answers — Natural Earth's lines stay."""
+    f = sources.GEO_DIR / OSM_FILE
+    if not f.is_file():
+        ids = ",".join(str(r) for r in sorted({r for r, _ in world.OSM_UNITS.values()}))
+        q = urllib.parse.quote(f"[out:json][timeout:180];rel(id:{ids});out geom;")
+        for wait in (30, 60, None):
+            try:
+                data = sources._get(OVERPASS + q, timeout=240)
+                json.loads(data)
+                write_bytes_durable(f, data)
+                break
+            except (OSError, ValueError) as e:
+                print(f"OpenStreetMap: {type(e).__name__}" + (f", again in {wait} s" if wait else ": Natural Earth's lines kept"),
+                      file=sys.stderr)
+                if wait:
+                    time.sleep(wait)
+    return world.osm_relations(json.loads(f.read_text(encoding="utf-8"))) if f.is_file() else {}
 
 
 def build_map() -> None:
@@ -29,7 +55,8 @@ def build_map() -> None:
     gpkg = sources.GEO_DIR / CGAZ_FILE
     if not gpkg.is_file():
         write_bytes_durable(gpkg, sources._get(CGAZ, timeout=1800))
-    fine = world.precise({f["properties"]["iso"]: shape(f["geometry"]) for f in w["features"]}, world.cgaz(gpkg))
+    units = world.with_osm({f["properties"]["iso"]: shape(f["geometry"]) for f in w["features"]}, osm_units())
+    fine = world.precise(units, world.cgaz(gpkg))
     w = world.coarse(w, fine)
     # the curated 1:50m breakaway set (1:10m's "disputed areas" lists whole countries any claim touches)
     shapes = [shape(f["geometry"]) for f in w["features"]]

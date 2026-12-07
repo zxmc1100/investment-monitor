@@ -1,4 +1,5 @@
 """The map's precise countries: shared out from a precise source, then cut into vector tiles."""
+import pytest
 import shapely
 import shapely.affinity
 from shapely.geometry import Point, box
@@ -119,3 +120,27 @@ def test_the_sea_and_coast_by_a_land_border_go_to_the_nearer_precise_coast():
     assert out["AAA"].contains(Point(0.005, -0.001)) and out["AAA"].contains(Point(-0.005, -0.005))   # its own sea stays
     assert out["AAA"].intersection(out["BBB"]).area < 1e-12
     assert abs(shapely.union_all(list(out.values())).area - box(-0.01, -0.01, 0.06, 0.01).area) < 1e-9   # nothing lost
+
+
+def test_an_osm_relation_is_its_outer_rings_less_its_inner_ones_from_ways_in_any_order():
+    way = lambda role, pts: {"type": "way", "role": role, "geometry": [{"lon": x, "lat": y} for x, y in pts]}
+    rel = {"type": "relation", "id": 7, "members": [
+        way("outer", [(0, 0), (4, 0), (4, 4)]), way("outer", [(0, 0), (0, 4), (4, 4)]),        # one ring, two ways
+        way("inner", [(1, 1), (2, 1), (2, 2), (1, 2), (1, 1)]),
+        {"type": "node", "role": "admin_centre", "lat": 3, "lon": 3}]}
+    got = world.osm_relations({"elements": [rel]})
+    assert set(got) == {7} and got[7].area == pytest.approx(16 - 1)
+
+
+def test_osm_outlines_replace_natural_earths_units_on_one_island_the_rest_its_remaining_unit():
+    # Cyprus is one country in the precise source; Natural Earth's lines between the north, the UN buffer zone and the
+    # British bases are ~1 km coarse: OpenStreetMap's are drawn on the ground
+    units = {"CYP": box(0, 0, 10, 5), "CYN": box(0, 5.5, 10, 10), "CNM": box(0, 5, 10, 5.5), "TUR": box(20, 0, 30, 10)}
+    osm = {1: box(0, 5.8, 10, 12),           # the north (its sea too)
+           2: box(0, 5.2, 10, 5.9)}          # the buffer zone, overlapping the north's line a little: the zone's
+    got = world.with_osm(units, osm, {"CYN": (1, None), "CNM": (2, None)}, first=("CNM", "CYN"))
+    assert got["CNM"].equals(box(0, 5.2, 10, 5.9)) and got["CYN"].equals(box(0, 5.9, 10, 12))
+    assert got["CYP"].equals(box(0, 0, 10, 5.2))           # Natural Earth's buffer zone below OSM's: the south's
+    assert got["TUR"] is units["TUR"]
+    split = world.with_osm(units, {3: shapely.union(box(0, 6, 2, 7), box(8, 6, 10, 7))}, {"CYN": (3, (-1, 5))})
+    assert split["CYN"].equals(box(0, 6, 2, 7))                                        # one relation, two units by longitude
