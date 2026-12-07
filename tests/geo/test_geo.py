@@ -943,6 +943,21 @@ def test_atlynx_zones_draw_who_holds_ground_never_a_state_on_its_own_and_replace
     assert by["CJNG"]["rev"] == "ATLYNX 2026-12-06" and by["CJNG"]["src"] == "atlynx"
 
 
+def test_a_states_own_ground_drawn_in_another_of_our_countries_is_held_by_that_state(monkeypatch):
+    # Atlynx's Somalia reaches over Sool and SSC-Khatumo, which Natural Earth gives Somaliland (ours: SOL): there it is
+    # Somalia-held ground, not left in Somaliland's colour
+    from shapely.geometry import box
+    monkeypatch.setattr(model.control, "_shapes", lambda: {"SOM": box(0, -5, 10, 0), "SOL": box(0, 0, 10, 5)})
+    monkeypatch.setattr(model.world, "countries", lambda: {"SOM": {"name": "Somalia"}, "SOL": {"name": "Somaliland"}})
+    files = {"s": [{"layer": "somalia_polygons", "props": {"WP_Name": "Somalia", "MapTint_3": "SOM", "GENC_3": "SOM"},
+                    "geometry": mapping(box(0, -5, 10, 0).union(box(6, 0, 10, 5)))},
+                   {"layer": "somalia_polygons", "props": {"WP_Name": "Somaliland", "MapTint_3": "SOL", "GENC_3": "SOM"},
+                    "geometry": mapping(box(0, 0, 6, 5))}]}
+    out, _ = model.atlynx_zones(files)
+    assert [(a["holder"], a["state"], a["claimants"], a["kind"]) for a in out] == [("Somalia", "SOM", ["SOL"], "held")]
+    assert shape(out[0]["geometry"]).equals(box(6, 0, 10, 5))
+
+
 def test_an_atlynx_code_that_is_also_a_far_countrys_never_makes_it_the_holder():
     sq = {"type": "Polygon", "coordinates": [[[45, 2], [45.5, 2], [45.5, 2.5], [45, 2.5], [45, 2]]]}
     out, _ = model.atlynx_zones({"s": [
@@ -1122,6 +1137,43 @@ def test_a_zone_follows_its_countrys_precise_border_neither_short_of_it_nor_over
     assert inner.equals(box(3, 3, 7, 7))
 
 
+def test_a_zone_takes_only_the_sea_nearer_it_than_its_countrys_other_ground(monkeypatch):
+    # the Dahieh's sea reached 5 km along Beirut's coast: the port's docks (land to the map's water) were Hezbollah's
+    from shapely.geometry import Point, box
+    monkeypatch.setattr(model.control, "_shapes", lambda: {"AAA": box(0, 0, 0.1, 0.1)})
+    got = shape(model.seaward([mapping(box(0, 0, 0.05, 0.1))])[0])              # the west half; sea to the north
+    assert got.contains(Point(0.02, 0.11)) and got.contains(Point(0.045, 0.104))   # off its own coast
+    assert not got.contains(Point(0.08, 0.105))                                   # off the east half's coast
+
+
+def test_a_zone_stops_at_its_countrys_border(monkeypatch):
+    # the Houthis' zone went 140 km² into Saudi Arabia, the KNLA's into Thailand: Atlynx draws on its own borders, and
+    # a zone's outline crossed ours; only a dispute drawn across countries (Western Sahara) keeps both sides
+    from shapely.geometry import Point, box
+    monkeypatch.setattr(model.control, "_shapes", lambda: {"AAA": box(0, 0, 10, 10), "BBB": box(10, 0, 20, 10)})
+    z = mapping(box(5, 2, 10.5, 8))                                  # 0.5° into BBB: no strip
+    cut = shape(model.seaward([z])[0])
+    assert cut.contains(Point(9.9, 5)) and not cut.contains(Point(10.2, 5))
+    both = shape(model.seaward([z], free=[True])[0])
+    assert both.contains(Point(10.2, 5))
+
+
+def test_no_two_areas_share_ground():
+    # 190 pairs overlapped (UCDP's ACTIVE ground on Atlynx's held zones, Colombia's held and shared zones, Crimea in
+    # DeepStateMap's occupied ground): every point of the map has one fill — the smaller area wins, ACTIVE gives way
+    from shapely.geometry import Point, box
+    found = [{"kind": "held"}, {"kind": "contested"}, {"kind": "presence"}]
+    gs = [mapping(box(0, 0, 10, 10)), mapping(box(2, 2, 4, 4)), mapping(box(3, 3, 12, 12))]
+    out = [shape(g) for g in model.exclusive(found, gs)]
+    for i in range(3):
+        for j in range(i + 1, 3):
+            assert out[i].intersection(out[j]).area < 1e-9
+    assert out[1].equals(box(2, 2, 4, 4)) and out[0].contains(Point(5, 5)) and not out[2].contains(Point(5, 5))
+    assert out[2].contains(Point(11, 11))
+    assert model._kept_on([5, 5], gs[0]) == [5, 5]
+    assert shape(gs[2]).difference(box(0, 0, 10, 10)).contains(Point(model._kept_on([5, 5], model.exclusive(found, gs)[2])))
+
+
 def test_a_breakaway_takes_openstreetmaps_outline_on_its_claimants_ground(monkeypatch):
     # Natural Earth's Transnistria is ~1 km coarse: its line west of the Dniester missed the river by kilometres
     from shapely.geometry import box
@@ -1149,6 +1201,18 @@ def test_the_korean_dmz_is_two_km_each_side_of_the_demarcation_line(monkeypatch)
     assert north.bounds[1] == pytest.approx(38) and north.bounds[3] == pytest.approx(38 + 2 / 110.57, abs=1e-3)
     assert south.bounds[0] == pytest.approx(126) and south.bounds[2] == pytest.approx(128)    # the whole line
     assert model._dmz({**ne, "name": "Somewhere"})["geometry"] == ne["geometry"]
+
+
+def test_a_dispute_named_as_one_of_our_countries_and_lying_in_it_is_that_country(monkeypatch):
+    # Natural Earth's 1:10m Gibraltar left half the Rock in Spain's colour beside OpenStreetMap's GIB; Western Sahara,
+    # mostly on Morocco's de facto ground, keeps its own outline
+    from shapely.geometry import box
+    monkeypatch.setattr(model.control, "_shapes", lambda: {"GIB": box(0, 0, 1, 1), "ESH": box(0, 2, 3, 3), "MAR": box(0, 3, 3, 9)})
+    monkeypatch.setattr(model.world, "countries", lambda: {"GIB": {"name": "Gibraltar"}, "ESH": {"name": "W. Sahara"}, "MAR": {"name": "Morocco"}})
+    gib = {"name": "Gibraltar", "kind": "held", "holder": "GBR", "src": "naturalearth", "geometry": mapping(box(0.2, 0.1, 0.9, 0.6))}
+    esh = {"name": "W. Sahara", "kind": "held", "holder": "MAR", "src": "naturalearth", "geometry": mapping(box(0, 2, 3, 6))}
+    assert shape(model._as_country(gib)["geometry"]).equals(box(0, 0, 1, 1))
+    assert model._as_country(esh) is esh
 
 
 def test_a_breakaway_named_as_one_of_our_countries_is_that_country():

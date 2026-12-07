@@ -156,13 +156,20 @@ def _dmz(a: dict) -> dict:
 
 
 def _as_country(a: dict) -> dict:
-    """A Natural Earth breakaway named as one of our countries (Somaliland, N. Cyprus) is that country's ground: its
-    1:50m outline reached past it (Somaliland's to the claim at 49° E, Puntland's ground, and over Djibouti's edge)."""
-    if a.get("src") != "naturalearth" or a.get("kind") != "self":
+    """A Natural Earth area named as one of our countries and lying mostly in it (Somaliland, N. Cyprus, Gibraltar) is
+    that country's ground: its outline reached past it (Somaliland's to the claim at 49° E, Puntland's ground, and over
+    Djibouti's edge) or fell short (1:10m Gibraltar left half the Rock to Spain's colour)."""
+    if a.get("src") != "naturalearth":
         return a
     iso = next((k for k, c in world.countries().items() if c.get("name") == a.get("name")), None)
-    g = control._shapes().get(iso)
-    return a if g is None else {**a, "geometry": world._geojson(g) or a["geometry"]}
+    s = control._shapes()
+    if iso not in s:
+        return a
+    z = shapely.make_valid(shape(a["geometry"]))
+    on = {k: shapely.intersection(z, g).area for k, g in s.items() if g.intersects(z)}
+    if on and max(on, key=on.get) != iso:
+        return a                            # mostly another's ground (Western Sahara, on Morocco's de facto ground)
+    return {**a, "geometry": world._geojson(s[iso]) or a["geometry"]}
 
 
 def _on_osm(a: dict, osm: dict) -> dict:
@@ -316,7 +323,13 @@ def atlynx_zones(files: dict[str, list[dict]], fetched: str = "") -> tuple[list[
             for bad, good in TYPOS.items():
                 holder = holder and holder.replace(bad, good)
             if not holder or holder.lower() == cs[main]["name"].lower():
-                continue                        # a state's own ground (Somaliland's too)
+                # a state's own ground (Somaliland's too) — drawn beyond it, the state holds that ground (Atlynx's
+                # Somalia over Sool and SSC-Khatumo, which Natural Earth gives Somaliland)
+                out += [{"name": cs[main]["name"], "kind": "held", "holder": cs[main]["name"], "claimants": [iso],
+                         "backer": None, "state": main, "src": "atlynx", "module": file, "rev": f"ATLYNX {fetched}".strip(),
+                         "geometry": world._geojson(g)}
+                        for iso, g in pieces if holder and iso != main and not shapely.buffer(g, -SPILL).is_empty]
+                continue
             tint, owner = pr.get("MapTint_3"), pr.get("GENC_3")
             state = lambda c: c in shapes and c != main and shapely.distance(shapes[c], whole) < 1
             st = tint if state(tint) else owner if state(owner) else None
@@ -489,7 +502,7 @@ def _union(parts: list):
 FIT = 0.01         # ° — a zone's edge this near its country's precise border is that border (zones are drawn coarser)
 
 
-def seaward(geometries: list[dict]) -> list[dict]:
+def seaward(geometries: list[dict], free: list[bool] | None = None) -> list[dict]:
     """Each area fitted to the countries' precise ground (`_fit`, when `geo map` left it), with the sea within
     ZONE_SEA of it, so the base map's water, drawn over it, makes its coast rather than Natural Earth's (a zone ending
     at a coarse coast left a rim of its country's colour)."""
@@ -500,15 +513,15 @@ def seaward(geometries: list[dict]) -> list[dict]:
     near = {i: [keys[j] for j in tree.query(shapely.buffer(z, ZONE_SEA, quad_segs=2), predicate="intersects")]
             for i, z in enumerate(zs)}
     fine = world.load_precise(sources.GEO_DIR / world.PRECISE_FILE, {k for v in near.values() for k in v})
-    if fine:
-        zs = _fit(zs, coarse, fine)
+    zs = _fit(zs, coarse, fine, free or [False] * len(zs))
     land = {**coarse, **fine}
     out = []
     for i, (g, z) in enumerate(zip(geometries, zs)):
         around = shapely.buffer(z, ZONE_SEA, quad_segs=2)
         b = around.bounds
         try:
-            sea = shapely.difference(around, shapely.union_all([world.clip(land[k], *b) for k in near[i]]))
+            ground = shapely.union_all([world.clip(land[k], *b) for k in near[i]])
+            sea = shapely.intersection(shapely.difference(around, ground), _nearer(z, shapely.difference(ground, z)))
         except shapely.errors.GEOSException:
             out.append(world._geojson(z) or g)
             continue
@@ -516,23 +529,35 @@ def seaward(geometries: list[dict]) -> list[dict]:
     return out
 
 
-def _fit(zs: list, coarse: dict, fine: dict) -> list:
+def _nearer(z, other, steps: int = 10):
+    """Within ZONE_SEA of z, what lies nearer z than other (to ZONE_SEA / steps): its sea, not that off its country's
+    other coast (the Dahieh's reached Beirut's port)."""
+    r = ZONE_SEA / steps
+    z, other = shapely.simplify(z, r / 5), shapely.simplify(other, r / 5)     # precise coasts: 10 buffers took minutes
+    return shapely.union_all([shapely.difference(shapely.buffer(z, s * r, quad_segs=2), shapely.buffer(other, s * r, quad_segs=2))
+                              for s in range(1, steps + 1)])
+
+
+def _fit(zs: list, coarse: dict, fine: dict, free: list[bool]) -> list:
     """Each zone on the precise ground: in each country it lies in (more than a strip of it, by the coarse shapes),
     what of it lies on that country's precise ground; a strip of that ground no zone covers, thinner than 2 × FIT
     (between a zone and the border, or two zones), to the zone it touches most — never most of a country. A strip in
-    a country it only grazes is that country's (N. Cyprus drawn over Dhekelia). Its part on no coarse country (an
-    island, the sea) stays."""
+    a country it only grazes is that country's (N. Cyprus drawn over Dhekelia). A zone stays in its main country (its
+    largest piece: Atlynx draws on its own borders, the Houthis' zone went 140 km² into Saudi Arabia) unless `free` (a
+    dispute drawn across countries: Western Sahara). Its part on no coarse country (an island, the sea) stays."""
     out, mine = [], {}                      # mine: iso → [(zone index, its piece there)]
     keys = list(coarse)
     tree = shapely.STRtree([coarse[k] for k in keys])
     for i, z in enumerate(zs):
-        pieces, homes = [], []
+        pieces = []
         on = [keys[j] for j in tree.query(z, predicate="intersects")]
-        for k in on:
-            part = shapely.intersection(coarse[k], z)
-            if part.area <= 1e-9 or shapely.buffer(part, -FIT, join_style="mitre").is_empty:
-                continue                    # only grazing it: the borders differ there
-            homes.append(k)
+        inside = {k: shapely.intersection(coarse[k], z) for k in on}
+        homes = [k for k in on if inside[k].area > 1e-9                     # else only grazing it: the borders differ
+                 and not shapely.buffer(inside[k], -FIT, join_style="mitre").is_empty]
+        if homes and not free[i]:
+            homes = [max(homes, key=lambda k: inside[k].area)]
+        for k in homes:
+            part = inside[k]
             if k in fine:
                 b = shapely.buffer(z, 3 * FIT, quad_segs=2).bounds
                 part = world._poly(shapely.intersection(world.clip(fine[k], *b), z))
@@ -547,6 +572,8 @@ def _fit(zs: list, coarse: dict, fine: dict) -> list:
         out.append(_union([*pieces, off]))
     grow: dict[int, list] = {}
     for k, held in mine.items():
+        if k not in fine:
+            continue
         if k not in fine:
             continue
         zones = shapely.union_all([p for _, p in held])
@@ -565,11 +592,32 @@ def _fit(zs: list, coarse: dict, fine: dict) -> list:
     return [z if i not in grow else _union([z, *grow[i]]) for i, z in enumerate(out)]
 
 
+def exclusive(found: list[dict], geometries: list[dict]) -> list[dict | None]:
+    """Every point of the map one area's: the smaller area keeps ground two share (a shared zone inside a group's,
+    Crimea inside DeepStateMap's occupied ground, Islamic State inside Puntland), ACTIVE ground (cases, not a line
+    held) gives way to any drawn holding. 190 pairs overlapped, their outlines crossing."""
+    gs = [shapely.make_valid(shape(g)) if g else shapely.Polygon() for g in geometries]
+    order = sorted(range(len(gs)), key=lambda i: (found[i].get("kind") == "presence", gs[i].area))
+    tree, placed, out = shapely.STRtree(gs), set(), [None] * len(gs)
+    for i in order:
+        near = [gs[j] for j in tree.query(gs[i], predicate="intersects") if j in placed]
+        g = world._poly(shapely.difference(gs[i], shapely.union_all(near))) if near else gs[i]
+        out[i] = world._geojson(g) if not g.is_empty else None
+        placed.add(i)
+    return out
+
+
+def _kept_on(lp: list | None, g: dict) -> list | None:
+    """The name's spot, moved inside what is left of the area when the cuts took it (else a name over another's)."""
+    return lp if lp is None or shape(g).contains(Point(lp)) else label_point(g)
+
+
 def write_areas(found: list[dict]) -> str:
     """The areas' shapes to local/geo/areas.geojson (when changed); their version for the map's URL."""
+    free = [a.get("src") == "naturalearth" for a in found]          # Natural Earth's disputes: drawn across countries
     text = json.dumps({"type": "FeatureCollection", "features": [
-        {"type": "Feature", "properties": {k: a.get(k) for k in LIGHT}, "geometry": g}
-        for a, g in zip(found, seaward([a["geometry"] for a in found]))] + [
+        {"type": "Feature", "properties": {**{k: a.get(k) for k in LIGHT}, "lp": _kept_on(a.get("lp"), g)}, "geometry": g}
+        for a, g in zip(found, exclusive(found, seaward([a["geometry"] for a in found], free))) if g] + [
         {"type": "Feature", "properties": {"kind": "front", "holder": f["holder"], "claimant": f["claimant"]},
          "geometry": f["geometry"]} for f in fronts(found)]},
         separators=(",", ":"), ensure_ascii=False)
