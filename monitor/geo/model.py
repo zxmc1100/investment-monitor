@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 import shapely
-from shapely.geometry import Point, shape
+from shapely.geometry import Point, mapping, shape
 
 from monitor.data.files import write_text_atomic
 from monitor.geo import blocs, control, parse, sources, world
@@ -55,6 +55,7 @@ STEPS = {
     "ports": lambda raw: parse.ports(raw),
     "density": lambda raw: parse.density(raw),
     "flags": lambda raw: json.loads(raw),
+    "osm_areas": lambda raw: {str(k): mapping(g) for k, g in world.osm_relations(json.loads(raw)).items()},
 }
 AREAS_FILE = "areas.geojson"           # the areas' shapes, beside the sources: the map fetches them (/api/geo/areas)
 TRADE_FILE = "trade_map.json"          # every reporter's partner shares (1 dp): the map's TRADE view fetches it
@@ -102,6 +103,7 @@ def areas(p: dict) -> list[dict]:
     live = p.get("deepstate", {}).get("areas", [])
     out = [{**a, "claimants": [a["claimant"]], "backer": None, "src": "deepstate"} for a in live]
     out += [a for a in world.disputed() if not (live and a.get("superseded_by") == "deepstate")]
+    out = [_on_osm(a, p.get("osm_areas") or {}) for a in out]
     for title, mod in p.get("wiki_control", {}).items():
         out += [{**f["properties"], "geometry": f["geometry"]} for f in control.zones(title, mod, p.get("districts"))]
     out += [{**f["properties"], "geometry": f["geometry"]} for f in control.presence(p.get("sievcac", {}), p.get("districts"))]
@@ -132,6 +134,18 @@ def areas(p: dict) -> list[dict]:
 
 
 SNAP = 0.04         # ° — a strip of a country no zone covers, thinner than twice this beside a zone, is that zone's
+
+
+def _on_osm(a: dict, osm: dict) -> dict:
+    """A Natural Earth breakaway with OpenStreetMap's outline (world.OSM_AREAS) where that answered: on its
+    claimants' ground (the relation's sea and any slip over a border left out)."""
+    rel = world.OSM_AREAS.get(a.get("name"))
+    if a.get("src") != "naturalearth" or str(rel) not in osm:
+        return a
+    shapes = control._shapes()
+    home = shapely.union_all([shapes[c] for c in a.get("claimants") or [] if c in shapes])
+    g = world._poly(shapely.intersection(shapely.make_valid(shape(osm[str(rel)])), home))
+    return a if g.is_empty else {**a, "geometry": world._geojson(g) or a["geometry"]}
 
 
 def absorb_slivers(out: list[dict]) -> list[dict]:
@@ -838,6 +852,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
             "districts": min((str(d["year"]) for d in p.get("districts", {}).values() if d.get("year")), default=None),
             "bases": p.get("bases", {}).get("asof"), "atlynx_bases": (m.get("atlynx_bases", {}).get("fetched") or "")[:10] or None,
             "atlynx_zones": (m.get("atlynx_zones", {}).get("fetched") or "")[:10] or None,
+            "osm_areas": (m.get("osm_areas", {}).get("fetched") or "")[:10] or None,
             "atlynx_energy": (p.get("atlynx_energy") or {}).get("month"),
             "sievcac": p.get("sievcac", {}).get("latest"),
             "plants": "2019", "density": "2021"}                              # frozen datasets: the year they end
@@ -865,6 +880,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "atlynx_zones": sum(len(v) for v in (p.get("atlynx_zones") or {}).values()),
              "atlynx_energy": len((p.get("atlynx_energy") or {}).get("pipes", [])),
              "ucdp_actors": len(p.get("ucdp_actors") or {}), "eez": len(p.get("eez") or []),
+             "osm_areas": len(p.get("osm_areas") or {}),
              "density": int(np.isfinite(p["density"]["grid"]).sum()) if "grid" in p.get("density", {}) else 0}
     out = []
     for sid, s in sources.SOURCES.items():

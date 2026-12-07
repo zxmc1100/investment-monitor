@@ -22,20 +22,20 @@ NE_ISLANDS = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/mas
 CGAZ = "https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/main/releaseData/CGAZ/geoBoundariesCGAZ_ADM0.gpkg"
 CGAZ_FILE = "cgaz_adm0.gpkg"
 # OpenStreetMap (ODbL) through Overpass: the outlines of world.OSM_UNITS, kept in local/geo (delete it to ask again)
-OVERPASS = "https://overpass-api.de/api/interpreter?data="
 OSM_FILE = "osm_units.json"
 
 
 def osm_units() -> dict:
-    """world.OSM_UNITS' relations from local/geo, else asked once (Overpass refuses when busy: three tries, 30 s then
-    60 s apart); none when it never answers — Natural Earth's lines stay."""
+    """world.OSM_UNITS' relations from local/geo, else (one missing) asked once (Overpass refuses when busy: three
+    tries, 30 s then 60 s apart); none when it never answers — Natural Earth's lines stay."""
     f = sources.GEO_DIR / OSM_FILE
-    if not f.is_file():
-        ids = ",".join(str(r) for r in sorted({r for r, _ in world.OSM_UNITS.values()}))
+    want = {r for r, _ in world.OSM_UNITS.values()}
+    if not f.is_file() or want - set(world.osm_relations(json.loads(f.read_text(encoding="utf-8")))):
+        ids = ",".join(str(r) for r in sorted(want))
         q = urllib.parse.quote(f"[out:json][timeout:180];rel(id:{ids});out geom;")
         for wait in (30, 60, None):
             try:
-                data = sources._get(OVERPASS + q, timeout=240)
+                data = sources._get(sources.OVERPASS + q, timeout=240)
                 json.loads(data)
                 write_bytes_durable(f, data)
                 break

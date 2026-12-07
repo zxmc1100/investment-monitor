@@ -343,7 +343,13 @@ THIN = 0.03        # ° — Natural Earth's ground in another country of the pre
 # OpenStreetMap's outlines where Natural Earth's lines inside one precise country are ~1 km coarse: our iso →
 # (relation, the longitudes it is cut to) — Cyprus's north, the UN buffer zone, the British bases (one relation); in
 # this order where two overlap
-OSM_UNITS = {"WSB": (3263728, (32.0, 33.3)), "ESB": (3263728, (33.3, 34.6)), "CNM": (3263909, None), "CYN": (2514541, None)}
+OSM_UNITS = {"WSB": (3263728, (32.0, 33.3)), "ESB": (3263728, (33.3, 34.6)), "CNM": (3263909, None), "CYN": (2514541, None),
+             "HKG": (913110, None), "MAC": (1867188, None), "GIB": (1278736, None), "KOS": (2088990, None),
+             "USG": (20058275, None)}
+# not taken: OSM's West Bank is Areas A and B (not the Green Line), its Somaliland the colonial claim to 49° E (Natural
+# Earth's line is the ground held) — they would change who holds what, not how precisely
+# the breakaways Natural Earth draws ~1 km coarse, by its name → OpenStreetMap's relation (source "osm_areas")
+OSM_AREAS = {"Transnistria": 65335, "Abkhazia": 1152720, "South Ossetia": 1152717}
 
 
 def osm_relations(overpass: dict) -> dict:

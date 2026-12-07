@@ -262,6 +262,7 @@ ATLYNX = "https://atlynxmaps.com"
 
 ATLYNX_ROOT = "https://tiles.atlynxmaps.com/"
 ATLYNX_TILES = ATLYNX_ROOT + "Custom%20Borders/"
+OVERPASS = "https://overpass-api.de/api/interpreter?data="     # OpenStreetMap's query service (keyless)
 ATLYNX_DISPUTES = ("world_disputes_v3", "himalaya_disputes", "caucasus_disputes",   # when its config names none
                    "Custom Borders/ethiopia_eritrea_disputes_oct2026_v3")
 ATLYNX_ZONES = ("sahel_polygons_oct2026",                 # when its config names none (as of 2026-12-06) "mexico_nov2026", "congo_polygons_sep2026", "sudan_polygons_nov2026",
@@ -271,6 +272,17 @@ ATLYNX_ZONES = ("sahel_polygons_oct2026",                 # when its config name
 ZONE_Z = 7                      # the zoom read: ~0.01° detail, a second a file (z12 = 4,000× the tiles)
 ZONE_KEYS = ("holder", "claimant", "WP_Name", "MapTint_3", "GENC_3", "Map_Label", "name", "groups", "state", "side_a", "side_b", "as_of",
              "confidence", "label", "g")
+
+
+def _osm_areas() -> bytes:
+    """OpenStreetMap's outlines of the breakaways Natural Earth draws ~1 km coarse (world.OSM_AREAS), as Overpass
+    answers them (`out geom`)."""
+    from monitor.geo import world
+    ids = ",".join(str(r) for r in sorted(world.OSM_AREAS.values()))
+    b = _get(OVERPASS + quote(f"[out:json][timeout:180];rel(id:{ids});out geom;"), timeout=240)
+    if not json.loads(b).get("elements"):
+        raise OSError("Overpass answered no relations")
+    return b
 
 
 def _atlynx_zones() -> bytes:
@@ -608,6 +620,9 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
            "where it covers a country it replaces our own drawing there — and its disputed territories (who holds, who "
            "claims), which replace Natural Earth's where they redraw them", "https://atlynxmaps.com/defacto",
            "Atlynx (atlynxmaps.com) — the owner's reference map; their drawing", 24 * 7, "json", _atlynx_zones),
+    Source("osm_areas", "OpenStreetMap: breakaway outlines", "Transnistria, Abkhazia and South Ossetia as mapped on "
+           "the ground (Natural Earth's lines are ~1 km coarse)", "https://www.openstreetmap.org",
+           "ODbL (© OpenStreetMap contributors)", 24 * 30, "json", _osm_areas),
     Source("flags", "Wikidata + Wikimedia Commons: national flags", "each country's current flag (Wikidata P41) as "
            "Commons draws it, at its own proportions: the bases' markers", "https://www.wikidata.org/wiki/Property:P41",
            "Wikimedia Commons (national flags, mostly public domain)", 24 * 30, "json", _flags),

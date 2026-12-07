@@ -1087,6 +1087,21 @@ def test_a_zone_follows_its_countrys_precise_border_neither_short_of_it_nor_over
     assert inner.equals(box(3, 3, 7, 7))
 
 
+def test_a_breakaway_takes_openstreetmaps_outline_on_its_claimants_ground(monkeypatch):
+    # Natural Earth's Transnistria is ~1 km coarse: its line west of the Dniester missed the river by kilometres
+    from shapely.geometry import box
+    monkeypatch.setattr(model.control, "_shapes", lambda: {"MDA": box(0, 0, 10, 10), "UKR": box(10, 0, 20, 10)})
+    monkeypatch.setattr(model.world, "disputed", lambda: [
+        {"name": "Transnistria", "kind": "self", "holder": "SELF", "claimants": ["MDA"], "src": "naturalearth",
+         "geometry": mapping(box(7, 2, 10, 8))},
+        {"name": "Elsewhere", "kind": "self", "holder": "SELF", "claimants": ["MDA"], "src": "naturalearth",
+         "geometry": mapping(box(1, 1, 2, 2))}])
+    osm = {str(world.OSM_AREAS["Transnistria"]): mapping(box(7.5, 2.5, 12, 7.5))}    # reaching into UKR: its sea, a slip
+    got = {a["name"]: shape(a["geometry"]) for a in model.areas({"osm_areas": osm})}
+    assert got["Transnistria"].equals(box(7.5, 2.5, 10, 7.5)) and got["Elsewhere"].equals(box(1, 1, 2, 2))
+    assert shape([a for a in model.areas({}) if a["name"] == "Transnistria"][0]["geometry"]).equals(box(7, 2, 10, 8))
+
+
 def test_a_groups_touching_pieces_are_named_once_a_far_one_keeps_its_name():
     sq = lambda x, w=2: {"type": "Polygon", "coordinates": [[[x, 0], [x + w, 0], [x + w, 2], [x, 2], [x, 0]]]}
     a = [{"holder": "CNEB", "fc": 1, "lp": [1, 1], "geometry": sq(0, 1)},        # Colombia's piece, smaller
