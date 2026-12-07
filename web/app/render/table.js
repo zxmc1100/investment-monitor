@@ -203,7 +203,7 @@ export function table(body, p, ui) {
   const box = body.querySelector(".find input");
   box?.addEventListener("input", () => {
     st.find = box.value;
-    const hit = findRows(all, cols, p.key, st.find)[0];
+    const hit = st.find.trim() ? findRows(all, cols, p.key, st.find)[0] : null;      // emptied: the cursor stays where it is
     if (hit && String(hit[p.key]) !== String(st.cursor)) ui.setCursor(p.id, hit[p.key]);
     else ui.redraw(p.id);
   });
