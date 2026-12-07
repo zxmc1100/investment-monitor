@@ -1,5 +1,6 @@
 """The map's precise countries: shared out from a precise source, then cut into vector tiles."""
 import shapely
+import shapely.affinity
 from shapely.geometry import Point, box
 
 from monitor.geo import pmtiles, tiles, world
@@ -64,3 +65,57 @@ def test_the_precise_fill_is_the_precise_ground_and_the_coarse_fills_sea_beside_
     out = world.precise_fill({"AAA": box(0, 0, 1, 1), "BBB": box(1, 0, 2, 1)}, fills)
     assert out["BBB"].contains(Point(1.02, 0.5)) and not out["AAA"].contains(Point(1.02, 0.5))   # the precise border
     assert out["AAA"].contains(Point(-0.1, 0.5)) and out["AAA"].intersection(out["BBB"]).area < 1e-12
+
+
+def _drawn(tile: bytes, layer: str = "land") -> list[list]:
+    """The rings of a layer's polygons as a map reads them (tile units)."""
+    out = []
+    for f, _, lay in pmtiles._fields(tile):
+        if f != 3:
+            continue
+        name, feats = "", []
+        for g, _, v in pmtiles._fields(lay):
+            if g == 1:
+                name = v.decode("utf-8")
+            elif g == 2:
+                feats.append(v)
+        for feat in feats if name == layer else []:
+            geom = [pmtiles._packed(v) for g, _, v in pmtiles._fields(feat) if g == 4]
+            out += [r for r in pmtiles._rings(geom[0]) if len(r) >= 3]
+    return out
+
+
+def test_a_shape_crossing_itself_is_mended_before_it_is_cut_never_drawn_inside_out():
+    # an outline that crosses itself (a precise source's slip): cut by a tile's square as it is, it came back inside
+    # out — the square less the country — and China was drawn as open sea
+    g = shapely.Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.3, 1.0), (0.3, 0.2), (0.31, 0.2), (0.31, 1.2), (0.0, 1.0)])
+    world_units = shapely.affinity.affine_transform(g, [0.25, 0, 0, 0.2, 0.5, 0.5])
+    true = shapely.make_valid(world_units)
+    for z, x, y, t in tiles.pyramid({"land": [(world_units, {"iso": "AAA"}, 1)]}, maxzoom=4):
+        n, b = 1 << z, tiles.BUF / tiles.EXTENT
+        want = true.intersection(box((x - b) / n, (y - b) / n, (x + 1 + b) / n, (y + 1 + b) / n)).area * (n * tiles.EXTENT) ** 2
+        got = sum(pmtiles._signed(r) for r in _drawn(t))
+        assert abs(got - want) <= 0.02 * want + 4 * tiles.EXTENT, (z, x, y, got, want)
+
+
+def test_a_tiles_rings_never_cross_themselves():
+    # a narrow bay rounds shut at a coarse zoom: the rounded ring crossed itself and the map drew a stray triangle
+    # (Monaco's sea strip)
+    bay = shapely.Polygon([(0, 0), (1, 0), (1, 1), (0.5004, 1), (0.5004, 0.3), (0.5, 0.3), (0.5, 1), (0, 1)])
+    world_units = shapely.affinity.affine_transform(bay, [0.01, 0, 0, 0.01, 0.5, 0.5])
+    got = list(tiles.pyramid({"land": [(world_units, {"iso": "AAA"}, 1)]}, maxzoom=8))
+    rings = [r for z, x, y, t in got for r in _drawn(t)]
+    assert rings and all(shapely.Polygon(r).is_valid for r in rings)
+
+
+def test_the_sea_and_coast_by_a_land_border_go_to_the_nearer_precise_coast():
+    # the coarse fills give the sea to coast points 5 km apart: Monaco's reached along France's coast (on real land
+    # the precise outline leaves out, the map showed Monaco's colour in France)
+    aaa, bbb = box(0, 0, 0.01, 0.01), box(0.01, 0, 0.05, 0.01)            # the coast along y = 0, the sea below
+    fills = {"features": [{"properties": {"iso": "AAA"}, "geometry": box(-0.01, -0.01, 0.025, 0.01).__geo_interface__},
+                          {"properties": {"iso": "BBB"}, "geometry": box(0.025, -0.01, 0.06, 0.01).__geo_interface__}]}
+    out = world.precise_fill({"AAA": aaa, "BBB": bbb}, fills)
+    assert out["BBB"].contains(Point(0.02, -0.001)) and not out["AAA"].contains(Point(0.02, -0.001))
+    assert out["AAA"].contains(Point(0.005, -0.001)) and out["AAA"].contains(Point(-0.005, -0.005))   # its own sea stays
+    assert out["AAA"].intersection(out["BBB"]).area < 1e-12
+    assert abs(shapely.union_all(list(out.values())).area - box(-0.01, -0.01, 0.06, 0.01).area) < 1e-9   # nothing lost

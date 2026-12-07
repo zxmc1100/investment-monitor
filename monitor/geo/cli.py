@@ -49,11 +49,13 @@ def build_map() -> None:
     write_text_atomic(world.LAND_JSON, json.dumps(fills, separators=(",", ":")))
     write_text_atomic(world.COUNTRIES_JSON, json.dumps(table, indent=0, ensure_ascii=False))
     write_text_atomic(world.DISPUTED_JSON, json.dumps(disputed, separators=(",", ":"), ensure_ascii=False))
-    exact = world.precise_fill(fine, fills)
+    lines = world.shared_lines(fine)
+    exact = world.precise_fill(fine, fills, lines)
+    world.save_precise(sources.GEO_DIR / world.PRECISE_FILE, fine)      # the zones meet these borders (model._fit)
     ids = {f["properties"]["iso"]: (f["id"], f["properties"].get("mc")) for f in fills["features"]}
     n = tiles.write(sources.GEO_DIR / tiles.FILE, tiles.pyramid({
         "land": [(tiles.mercator(g), {"iso": iso, "mc": ids[iso][1]}, ids[iso][0]) for iso, g in exact.items() if iso in ids],
-        "borders": [(tiles.mercator(line), {"a": a, "b": b}, None) for a, b, line in world.shared_lines(fine)]}))
+        "borders": [(tiles.mercator(line), {"a": a, "b": b}, None) for a, b, line in lines]}))
     print(f"{len(w['features'])} shapes, {len(table)} countries, {len(disputed)} disputed areas, {n} tiles")
 
 

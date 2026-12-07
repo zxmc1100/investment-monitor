@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import re
 import sqlite3
 
@@ -24,6 +25,8 @@ from monitor import config
 WORLD_JSON = config.WEB_DIR / "app" / "geo" / "world.json"
 LAND_JSON = config.WEB_DIR / "app" / "geo" / "land.json"      # the map's fills: world.json reaching into the sea
 SEA = 0.2                                  # how far a fill reaches past Natural Earth's coast (degrees)
+COAST_R = 0.03                             # ° — around where a land border meets the sea, the sea goes to the nearer
+COAST_STEP = 0.0005                        #     precise coast, its points this far apart (~50 m)
 ISLAND_NEAR = 1.0                          # ° a small island (not in the countries' file) joins the nearest country within
 ISLAND_CLEAR = 1.25                        # … unless another is nearly as near (× the nearest's distance): left blank
 ISLAND_FAR = 3.0                           # ° a remote atoll joins its nearest country this far …
@@ -413,9 +416,10 @@ def coarse(world_geojson: dict, precise_shapes: dict) -> dict:
     return {**world_geojson, "features": out}
 
 
-def precise_fill(shapes: dict, fills_geojson: dict) -> dict:
+def precise_fill(shapes: dict, fills_geojson: dict, lines: list | None = None) -> dict:
     """The map's fills at full precision (iso → shape): each country's precise ground, and of its coarse fill (the sea
-    beside it, small islands) what no country's precise ground covers. Pure."""
+    beside it, small islands) what no country's precise ground covers — by a land border's end, what the nearer
+    precise coast's (`coast_ends`). `lines`: shared_lines(shapes), when already drawn. Pure."""
     isos = list(shapes)
     tree, out = shapely.STRtree([shapes[i] for i in isos]), {}
     for f in fills_geojson["features"]:
@@ -423,7 +427,101 @@ def precise_fill(shapes: dict, fills_geojson: dict) -> dict:
         for j in tree.query(g, predicate="intersects"):
             g = shapely.difference(g, shapes[isos[j]])
         out[iso] = _poly(shapely.union(shapes[iso], g) if iso in shapes else g)
+    return coast_ends(out, shapes, shared_lines(shapes) if lines is None else lines)
+
+
+def coast_ends(out: dict, shapes: dict, lines: list) -> dict:
+    """Within COAST_R of where two countries' precise borders meet the sea, each spot of the fills' sea (and of the
+    coast the precise outlines leave out) to the country of the nearest precise coast: the coarse fills give the sea
+    to coast points 5 km apart, and Monaco's reached along France's coast. A spot two such circles share is decided
+    once; one the cells cannot place stays whose it was. Pure."""
+    isos, keys = list(shapes), list(out)
+    ground_tree, fill_tree = shapely.STRtree([shapes[i] for i in isos]), shapely.STRtree([out[k] for k in keys])
+    ends = [c for _, _, line in lines for part in shapely.get_parts(line) if not part.is_empty
+            for c in shapely.get_coordinates(part)[[0, -1]]]
+    r, done, cut, add = COAST_R, [], {}, {}
+    for c in (np.unique(np.round(np.array(ends), 6), axis=0) if ends else []):
+        disc = shapely.buffer(shapely.Point(c), r, quad_segs=8)
+        before = [d for d in done if np.hypot(*(d - c)) < 2 * r]
+        if before:
+            disc = shapely.difference(disc, shapely.union_all([shapely.buffer(shapely.Point(d), r, quad_segs=8) for d in before]))
+        frame = (c[0] - 3 * r, c[1] - 3 * r, c[0] + 3 * r, c[1] + 3 * r)    # beyond any spot's nearest coast
+        local = {isos[j]: g for j in ground_tree.query(shapely.box(*frame))
+                 if not (g := _poly(shapely.clip_by_rect(shapes[isos[j]], *frame))).is_empty}
+        if len(local) < 2 or disc.is_empty:
+            continue
+        held = {keys[j]: g for j in fill_tree.query(disc)
+                if not (g := shapely.intersection(shapely.clip_by_rect(out[keys[j]], *frame), disc)).is_empty}
+        sea = shapely.difference(shapely.union_all(list(held.values())),
+                                 shapely.union_all([*local.values(), *(g for k, g in held.items() if k not in shapes)]))
+        if sea.area < 1e-12:
+            continue                               # an inland meeting of borders
+        pts, who = [], []
+        for i, g in local.items():
+            p = shapely.get_coordinates(shapely.segmentize(shapely.boundary(g), COAST_STEP))
+            p = p[(p[:, 0] > frame[0]) & (p[:, 0] < frame[2]) & (p[:, 1] > frame[1]) & (p[:, 1] < frame[3])]   # not the cut
+            pts.append(p)
+            who += [i] * len(p)
+        pts, who = np.vstack(pts), np.array(who)
+        _, inv, n = np.unique(np.round(pts, 7), axis=0, return_inverse=True, return_counts=True)
+        coast = n[inv.ravel()] == 1                # a point two countries share is on their land border
+        pts, first = np.unique(np.round(pts[coast], 7), axis=0, return_index=True)
+        who = who[coast][first]
+        if len(set(who)) < 2:
+            continue
+        done.append(c)
+        cells = shapely.make_valid(np.array(shapely.get_parts(
+            shapely.voronoi_polygons(shapely.multipoints(pts), extend_to=shapely.box(*frame)))))
+        ci, pi = shapely.STRtree(shapely.points(pts)).query(cells, predicate="contains")
+        one = np.bincount(ci, minlength=len(cells))[ci] == 1
+        ci, owner = ci[one], who[pi[one]]
+        placed = []
+        for k, g in held.items():
+            if (lost := shapely.intersection(g, sea)).area > 0:
+                cut.setdefault(k, []).append(lost)
+        for i in set(owner):
+            mine = shapely.intersection(shapely.union_all(cells[ci[owner == i]]), sea)
+            if not mine.is_empty:
+                add.setdefault(i, []).append(mine)
+                placed.append(mine)
+        left = shapely.difference(sea, shapely.union_all(placed)) if placed else sea
+        for k, g in held.items():                  # a degenerate cell's ground: whose it was
+            if not (back := shapely.intersection(g, left)).is_empty:
+                add.setdefault(k, []).append(back)
+    out = dict(out)
+    for k in set(cut) | set(add):
+        g = out.get(k, Polygon())
+        if k in cut:
+            g = shapely.difference(g, shapely.union_all(cut[k]))
+        if k in add:
+            g = shapely.union_all([g, *add[k]])
+        out[k] = _poly(g)
     return out
+
+
+PRECISE_FILE = "precise.sqlite"   # in local/geo: every country's precise ground, written by `geo map`
+
+
+def save_precise(path: Path, shapes: dict) -> None:
+    """The countries' precise ground (iso → shape) for the zones to meet the map's borders, replacing the file whole."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.unlink(missing_ok=True)
+    with contextlib.closing(sqlite3.connect(tmp)) as db:
+        db.execute("CREATE TABLE ground (iso TEXT PRIMARY KEY, wkb BLOB)")
+        db.executemany("INSERT INTO ground VALUES (?, ?)", [(k, shapely.to_wkb(g)) for k, g in shapes.items()])
+        db.commit()
+    os.replace(tmp, path)
+
+
+def load_precise(path: Path, isos) -> dict:
+    """The precise ground of those countries the file has (iso → shape); none without the file."""
+    isos = list(isos)
+    if not path.is_file() or not isos:
+        return {}
+    with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
+        rows = db.execute(f"SELECT iso, wkb FROM ground WHERE iso IN ({','.join('?' * len(isos))})", isos).fetchall()
+    return {k: shapely.from_wkb(b) for k, b in rows}
 
 
 def land(world_geojson: dict):

@@ -1067,6 +1067,26 @@ def test_a_thin_country_beside_a_zone_is_a_country_not_a_sliver(monkeypatch):
     assert shape(model.absorb_slivers([zone])[0]["geometry"]).bounds == (0.0, 0.0, 10.01, 10.0)    # the buffer zone stays
 
 
+def test_a_zone_follows_its_countrys_precise_border_neither_short_of_it_nor_over_it(monkeypatch):
+    # zones are cut by the coarse countries and drawn ~1 km coarse; the map's fills are precise: a strip of the
+    # country's colour ran along the border (Lebanon), or the zone lay over its neighbour (N. Cyprus over Dhekelia)
+    from shapely.geometry import Point, box
+    monkeypatch.setattr(model.control, "_shapes", lambda: {"AAA": box(0, 0, 10, 10), "BBB": box(10, 0, 20, 10)})
+    short = mapping(box(6, 0, 9.995, 10))                       # short of the coarse border at 10
+    assert not shape(model.seaward([short])[0]).contains(Point(9.997, 5))       # no precise outlines: as drawn
+    world.save_precise(sources.GEO_DIR / world.PRECISE_FILE, {"AAA": box(0, 0, 10.004, 10), "BBB": box(10.004, 0, 20, 10)})
+    got = shape(model.seaward([short])[0])
+    assert got.contains(Point(10.002, 5)) and not got.contains(Point(10.006, 5))    # to the precise border, not over it
+    over = shape(model.seaward([mapping(box(6, 0, 10.003, 10))])[0])               # drawn a hair into BBB
+    assert over.contains(Point(10.002, 5)) and not over.contains(Point(10.0045, 5))
+    world.save_precise(sources.GEO_DIR / world.PRECISE_FILE, {"AAA": box(0, 0, 9.996, 10), "BBB": box(9.996, 0, 20, 10)})
+    spill = shape(model.seaward([mapping(box(6, 0, 10.004, 10))])[0])             # its strip in BBB is BBB's
+    assert spill.contains(Point(9.99, 5)) and not spill.contains(Point(9.998, 5))
+    assert got.contains(Point(8, -0.03))                         # the sea beside it still its own (the coast is the map's)
+    inner = shape(model.seaward([mapping(box(3, 3, 7, 7))])[0])  # far from any border: as drawn
+    assert inner.equals(box(3, 3, 7, 7))
+
+
 def test_a_groups_touching_pieces_are_named_once_a_far_one_keeps_its_name():
     sq = lambda x, w=2: {"type": "Polygon", "coordinates": [[[x, 0], [x + w, 0], [x + w, 2], [x, 2], [x, 0]]]}
     a = [{"holder": "CNEB", "fc": 1, "lp": [1, 1], "geometry": sq(0, 1)},        # Colombia's piece, smaller

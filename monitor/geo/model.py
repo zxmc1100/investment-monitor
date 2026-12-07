@@ -439,22 +439,83 @@ def _union(parts: list):
             return parts[0]
 
 
+FIT = 0.01         # ° — a zone's edge this near its country's precise border is that border (zones are drawn coarser)
+
+
 def seaward(geometries: list[dict]) -> list[dict]:
-    """Each area with the sea within ZONE_SEA of it, so the base map's water, drawn over it, makes its coast rather
-    than Natural Earth's (a zone ending at a coarse coast left a rim of its country's colour)."""
-    shapes = list(control._shapes().values())
-    tree = shapely.STRtree(shapes)
+    """Each area fitted to the countries' precise ground (`_fit`, when `geo map` left it), with the sea within
+    ZONE_SEA of it, so the base map's water, drawn over it, makes its coast rather than Natural Earth's (a zone ending
+    at a coarse coast left a rim of its country's colour)."""
+    coarse = control._shapes()
+    keys = list(coarse)
+    tree = shapely.STRtree([coarse[k] for k in keys])
+    zs = [shapely.make_valid(shape(g)) for g in geometries]
+    near = {i: [keys[j] for j in tree.query(shapely.buffer(z, ZONE_SEA, quad_segs=2), predicate="intersects")]
+            for i, z in enumerate(zs)}
+    fine = world.load_precise(sources.GEO_DIR / world.PRECISE_FILE, {k for v in near.values() for k in v})
+    if fine:
+        zs = _fit(zs, coarse, fine)
+    land = {**coarse, **fine}
     out = []
-    for g in geometries:
-        z = shapely.make_valid(shape(g))
-        near = shapely.buffer(z, ZONE_SEA, quad_segs=2)
+    for i, (g, z) in enumerate(zip(geometries, zs)):
+        around = shapely.buffer(z, ZONE_SEA, quad_segs=2)
+        b = around.bounds
         try:
-            sea = shapely.difference(near, shapely.union_all([shapes[i] for i in tree.query(near)]))
+            sea = shapely.difference(around, shapely.union_all([shapely.clip_by_rect(land[k], *b) for k in near[i]]))
         except shapely.errors.GEOSException:
-            out.append(g)
+            out.append(world._geojson(z) or g)
             continue
         out.append(world._geojson(_union([z, sea])) or g)
     return out
+
+
+def _fit(zs: list, coarse: dict, fine: dict) -> list:
+    """Each zone on the precise ground: in each country it lies in (more than a strip of it, by the coarse shapes),
+    what of it lies on that country's precise ground; a strip of that ground no zone covers, thinner than 2 × FIT
+    (between a zone and the border, or two zones), to the zone it touches most — never most of a country. A strip in
+    a country it only grazes is that country's (N. Cyprus drawn over Dhekelia). Its part on no coarse country (an
+    island, the sea) stays."""
+    out, mine = [], {}                      # mine: iso → [(zone index, its piece there)]
+    keys = list(coarse)
+    tree = shapely.STRtree([coarse[k] for k in keys])
+    for i, z in enumerate(zs):
+        pieces, homes = [], []
+        on = [keys[j] for j in tree.query(z, predicate="intersects")]
+        for k in on:
+            part = shapely.intersection(coarse[k], z)
+            if part.area <= 1e-9 or shapely.buffer(part, -FIT, join_style="mitre").is_empty:
+                continue                    # only grazing it: the borders differ there
+            homes.append(k)
+            if k in fine:
+                b = shapely.buffer(z, 3 * FIT, quad_segs=2).bounds
+                part = world._poly(shapely.intersection(shapely.clip_by_rect(fine[k], *b), z))
+            if not part.is_empty:
+                pieces.append(part)
+                mine.setdefault(k, []).append((i, part))
+        if not homes:
+            out.append(z)
+            continue
+        ground = [coarse[k] for k in on] + [fine[k] for k in on if k in fine and k not in homes]
+        off = world._poly(shapely.difference(z, shapely.union_all(ground)))      # on no country: an island, the sea
+        out.append(_union([*pieces, off]))
+    grow: dict[int, list] = {}
+    for k, held in mine.items():
+        if k not in fine:
+            continue
+        zones = shapely.union_all([p for _, p in held])
+        band = shapely.buffer(shapely.boundary(zones), 3 * FIT, quad_segs=2)
+        rest = shapely.difference(shapely.intersection(shapely.clip_by_rect(fine[k], *band.bounds), band), zones)
+        if rest.is_empty:
+            continue
+        thin = shapely.difference(rest, shapely.buffer(shapely.buffer(rest, -FIT, join_style="mitre"), FIT, join_style="mitre"))
+        for part in shapely.get_parts(shapely.intersection(thin, rest)):
+            if part.area < 1e-9 or part.area > coarse[k].area / 2:
+                continue
+            touch = shapely.buffer(part, FIT / 8, quad_segs=2)
+            i, p = max(held, key=lambda h: shapely.intersection(touch, h[1]).area)
+            if shapely.intersection(touch, p).area > 0:
+                grow.setdefault(i, []).append(part)
+    return [z if i not in grow else _union([z, *grow[i]]) for i, z in enumerate(out)]
 
 
 def write_areas(found: list[dict]) -> str:

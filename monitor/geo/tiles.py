@@ -145,7 +145,11 @@ def _clip(items: list[tuple], box: tuple) -> list[tuple]:
 
 def pyramid(layers: dict[str, list[tuple]], maxzoom: int = MAXZOOM):
     """(z, x, y, tile) for every tile anything touches, z 0 … maxzoom; layers name → [(geometry in world units, props,
-    id)]. Each tile is simplified to half a unit. A tile wholly inside one feature is a square, and so is all under it."""
+    id)]. Each tile is simplified to half a unit and snapped to whole units without a ring crossing itself (rounded
+    alone, a narrow bay's two shores crossed: a stray triangle at Monaco). A shape is mended before any cut: a
+    square cut out of an outline crossing itself came back inside out (China drawn as open sea). A tile wholly
+    inside one feature is a square, and so is all under it."""
+    layers = {k: [(shapely.make_valid(g), p, i) for g, p, i in v] for k, v in layers.items()}
     stack, b = [(0, 0, 0, layers)], BUF / EXTENT
     while stack:
         z, x, y, have = stack.pop()
@@ -165,7 +169,8 @@ def pyramid(layers: dict[str, list[tuple]], maxzoom: int = MAXZOOM):
                         yield z + dz, xx, yy, sq
             continue
         at = np.array([x, y], dtype=float)
-        tile = {k: [(shapely.simplify(shapely.transform(g, lambda a: (a * n - at) * EXTENT), 0.5), p, i) for g, p, i in v]
+        tile = {k: [(shapely.set_precision(shapely.simplify(shapely.transform(g, lambda a: (a * n - at) * EXTENT), 0.5), 1), p, i)
+                    for g, p, i in v]
                 for k, v in here.items()}
         yield z, x, y, encode(tile)
         if z < maxzoom:
