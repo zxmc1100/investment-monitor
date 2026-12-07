@@ -280,6 +280,8 @@ def test_the_screen_draws_offline_with_every_source_missing(tmp_path):
     assert m["type"] == "map" and "EXPOSURE" not in m["picks"] and len(m["nodes"]) == len(world.countries())
     assert m["areas"] and all(a["src"] == "naturalearth" and "geometry" not in a for a in m["areas"])
     assert m["areas_url"].startswith("api/geo/areas?v=")                     # the shapes: a file beside the sources
+    assert m["reach"] == {"inf": {}, "ties": []} and m["reach_url"].startswith("api/geo/reach?v=")    # Atlynx's reach: none yet
+    assert json.loads((sources.GEO_DIR / model.SERVED["reach"][0]).read_text(encoding="utf-8"))["rows"] == []
     shapes = json.loads((sources.GEO_DIR / model.AREAS_FILE).read_text(encoding="utf-8"))["features"]
     zones = [f for f in shapes if f["properties"]["kind"] != "front"]
     assert len(zones) == len(m["areas"]) and zones[0]["geometry"]["coordinates"]
@@ -1400,3 +1402,89 @@ def test_your_book_by_country_names_each_line_and_how_much_of_a_fund_lies_there(
     assert tot["ITA"] == pytest.approx(6.5)
     assert parts["ITA"] == [["Alpha Bank", 6.0, None], ["World Index ETF", 0.5, 1.0]]   # the fund: 1 % of it is Italy
     assert parts["DEU"][0] == ["BBB.DE", 44.0, None]                                      # no name: its ticker
+
+
+ATLYNX_REACH_JS = (
+    'COLORS:{uae:"#D4AF37",uaeInfluence:"#E0C773",uaeMinorInfluence:"#EAD79B",iranProxy:"#F9A8BA",sudanArmy:"#B83A3A"},'
+    'ARE:{base:[{color:"#D4AF37",label:"United Arab Emirates"},{color:"#E0C773",label:"UAE Influence"},'
+    '{color:"#EAD79B",label:"UAE Minor Influence"}]},IRN:{base:[{color:"#F4829B",label:"Iran"},{color:"#F9A8BA",label:"Iranian Proxies"}]},'
+    '(0,A.jsx)(a.Layer,{id:"uae-influence-highlight",source:sC,type:"fill","source-layer":sF,filter:["in",["get","MapTint_3"],'
+    '["literal",["KEN","TCD"]]],paint:{"fill-color":l.COLORS.uaeInfluence,"fill-opacity":"ARE"===e?.6:0}}),'
+    '(0,A.jsx)(a.Layer,{id:"uae-influence-eth",type:"fill","source-layer":h,filter:eR("eth"),paint:{"fill-color":L.COLORS.uaeInfluence}}),'
+    '(0,A.jsx)(a.Layer,{id:"mena-stripe-eth",type:"fill","source-layer":h,filter:eR("eri"),paint:{"fill-pattern":"mena-tur-uae"}}),'
+    '(0,A.jsx)(a.Layer,{id:"uae-minor-influence",type:"fill","source-layer":u,filter:["==",["get","MapTint_3"],"MAR"],'
+    'paint:{"fill-color":L.COLORS.uaeMinorInfluence}}),'
+    '(0,s.jsx)(c.Layer,{id:"iran-proxy-hou",type:"fill","source-layer":u,filter:["==",["get","MapTint_3"],"HOU"],'
+    'paint:{"fill-color":L.COLORS.iranProxy,"fill-opacity":.7}}),'
+    '(0,s.jsx)(c.Layer,{id:"sudan-army",type:"fill",filter:["==",["get","MapTint_3"],"SDN"],paint:{"fill-color":L.COLORS.sudanArmy}}),'
+    '"CHINA_INFLUENCE_STATES",0,["LAO","KHM"],"CHINA_TREATY_ALLY_STATES",0,["PRK"],'
+    'let t5=[{id:"saf-eri",a:"SDN",b:"ERI",kind:"allied",map:!0,fromA:"Their words",text:"Their words, never kept."}];'
+    'let r=[{id:"badr-camp",name:"Camp A",place:"Their words",at:[44.601,34.047],kind:"depot",precision:"base",'
+    'groups:[{group:"badr",brigades:[]},{group:"kh",brigades:["pmf45"]}],lastReported:"2026-07-29",status:"Their words",events:["x"]},'
+    '{id:"x-crossing",name:"Crossing \\u2019B",place:"x",at:[45.9,33.5],kind:"crossing",precision:"area",groups:[{group:"kh",brigades:[]}],'
+    'lastReported:"2026-05-01",status:"x"}];e.s(["MILITIA_SITES",0,r],1);'
+    'let s=[{id:"badr",short:"Badr",name:"Badr Organization",tier:1,about:"Their words"},{id:"kh",short:"KH",name:"Kataib Hezbollah",tier:1,about:"x"}];')
+
+
+def test_atlynx_reach_keeps_who_influences_whom_ties_and_militia_sites_never_their_words():
+    # the Atlynx map's layers: a state's influence / proxies by its legend colour over country and zone codes; pairs of
+    # sides; the Iran-backed militias' sites in Iraq — names, places, kinds, dates; their descriptions never kept
+    r = parse.atlynx_reach(ATLYNX_REACH_JS)
+    assert sorted(map(tuple, ((by, kind, tuple(sorted(c))) for by, kind, c in r["inf"]))) == [
+        ("ARE", "influence", ("ETH", "KEN", "TCD")), ("ARE", "minor influence", ("MAR",)), ("CHN", "influence", ("KHM", "LAO")),
+        ("CHN", "treaty ally", ("PRK",)), ("IRN", "proxy", ("HOU",))]     # the stripe pattern and a state's own colour: no reach
+    assert r["ties"] == [["SDN", "ERI", "allied"]]
+    assert r["sites"] == {"by": "IRN", "in": "IRQ", "rows": [[44.601, 34.047, "depot", "base", ["badr", "kh"], "Camp A", "2026-07-29"],
+                                                            [45.9, 33.5, "crossing", "area", ["kh"], "Crossing ’B", "2026-05-01"]]}
+    assert r["groups"] == {"badr": ["Badr", "Badr Organization", 1], "kh": ["KH", "Kataib Hezbollah", 1]}
+    assert "Their words" not in json.dumps(r, ensure_ascii=False)
+
+
+def test_reach_names_each_code_as_our_country_or_the_group_drawn_and_drops_what_is_not_drawn():
+    # a code is one of our countries, else an Atlynx zone's MapTint_3 → the group drawn there (its org, as the map
+    # keys a group); a zone not drawn, or a code nothing knows, reaches nothing
+    zones = {"sudan": [{"props": {"MapTint_3": "RSF", "WP_Name": "Rapid Support Forces (Sudan)"}}],
+             "yemen": [{"props": {"MapTint_3": "HOU", "WP_Name": "Houthis"}}],
+             "myanmar": [{"props": {"MapTint_3": "KIA", "WP_Name": "Kaching Independence Army"}}],
+             "x": [{"props": {"MapTint_3": "ZZZ", "WP_Name": "Not drawn"}}]}
+    found = [{"holder": "Rapid Support Forces (Sudan)", "org": "Rapid Support Forces (Sudan)"},
+             {"holder": "Houthis", "org": "Houthis"}, {"holder": "Kachin Independence Army", "org": "Kachin Independence Army"}]
+    r = {"inf": [["ARE", "influence", ["KEN", "RSF", "ZZZ"]], ["IRN", "proxy", ["HOU", "KIA"]], ["QQQ", "proxy", ["KEN"]]],
+         "ties": [["SDN", "ERI", "allied"], ["RSF", "ETH", "reported"], ["QQQ", "ETH", "allied"]]}
+    assert model.reach(r, zones, found) == {
+        "inf": {"ARE": [["influence", ["KEN", "Rapid Support Forces (Sudan)"]]], "IRN": [["proxy", ["Houthis", "Kachin Independence Army"]]]},
+        "ties": [["SDN", "ERI", "allied"], ["Rapid Support Forces (Sudan)", "ETH", "reported"]]}
+    assert model.reach({}, {}, []) == {"inf": {}, "ties": []}
+
+
+def test_the_militia_sites_are_counted_on_the_backer_and_the_host_by_group():
+    sites = {"by": "IRN", "in": "IRQ", "rows": [[44.6, 34.0, "depot", "base", ["badr", "kh"], "A", "2026-07-29"],
+                                                 [45.9, 33.5, "crossing", "area", ["kh"], "B", "2026-05-01"]]}
+    groups = {"badr": ["Badr", "Badr Organization", 1], "kh": ["KH", "Kataib Hezbollah", 1]}
+    assert model.site_counts(sites, groups) == {"IRN": [["KH", 2], ["Badr", 1]], "IRQ": [["KH", 2], ["Badr", 1]]}
+    assert model.site_counts({}, {}) == {}
+
+
+def test_the_tuis_control_says_what_the_cursors_country_reaches_and_what_reaches_it():
+    from monitor.tui import panels
+    m = {"pick": "CONTROL", "areas": [], "reach": {"inf": {"SAU": [["influence", ["SDN", "EGY"]]], "IRN": [["proxy", ["Houthis"]]]},
+                                                   "ties": [["SDN", "ERI", "allied"]]},
+         "nodes": {"SDN": {"name": "Sudan"}, "SAU": {"name": "Saudi Arabia"}, "ERI": {"name": "Eritrea"}, "EGY": {"name": "Egypt"},
+                   "IRN": {"name": "Iran", "ms": [["KH", 2], ["Badr", 1]]}}}
+
+    class Ui:
+        cur = "SDN"
+
+        def pick_of(self, p):
+            return None
+
+        def follow_key(self, p):
+            return self.cur
+    ui = Ui()
+    text = "\n".join("".join(s[0] for s in ln) for ln in panels.map_lines(m, 100, ui))
+    assert "SDN ALLIED: Eritrea" in text and "SDN INFLUENCE OF: Saudi Arabia" in text
+    ui.cur = "IRN"
+    text = "\n".join("".join(s[0] for s in ln) for ln in panels.map_lines(m, 100, ui))
+    assert "IRN PROXY: Houthis" in text and "IRN MILITIA SITES: KH 2 · Badr 1" in text
+    ui.cur = "EGY"
+    assert "INFLUENCE OF: Saudi Arabia" in "\n".join("".join(s[0] for s in ln) for ln in panels.map_lines(m, 100, ui))

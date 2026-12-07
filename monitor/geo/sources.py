@@ -356,6 +356,17 @@ def _atlynx_scripts(marker: str):
         time.sleep(0.2)
 
 
+def _atlynx_reach() -> bytes:
+    """Who reaches beyond its ground on the Atlynx de facto map — a state's influence, proxies and partners, pairs of
+    allied sides, the Iran-backed militias' sites in Iraq — from every one of its page's scripts (the layers, legends and
+    lists are spread over them) → facts only (`parse.atlynx_reach`: their descriptions are never kept)."""
+    from monitor.geo import parse
+    out = parse.atlynx_reach("".join(_atlynx_scripts("")))
+    if not out["inf"] or not out["sites"]["rows"]:
+        raise OSError("no reach found in the Atlynx scripts")       # the last good file stays
+    return json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode()
+
+
 def _atlynx_bases() -> bytes:
     """The foreign bases on the Atlynx de facto map (the owner's reference): the page's scripts, until the one that
     carries the list → facts only (`parse.atlynx_js`; their descriptions are never kept)."""
@@ -614,6 +625,11 @@ SOURCES: dict[str, Source] = {s.id: s for s in (
     Source("atlynx_bases", "Atlynx: foreign military bases", "the bases on the Atlynx de facto map — who runs each, "
            "its partners, where; facts only (their descriptions are not kept)", "https://atlynxmaps.com/defacto",
            "Atlynx (atlynxmaps.com) — the owner's reference map", 24 * 7, "json", _atlynx_bases),
+    Source("atlynx_reach", "Atlynx: reach beyond borders", "whose influence, proxies and partners each state has as the "
+           "Atlynx map paints them (UAE, Saudi Arabia, Iran, Israel, China), sides allied to each other, and the "
+           "Iran-backed militias' sites in Iraq (name, kind, last reported); facts only (their descriptions are not kept)",
+           "https://atlynxmaps.com/defacto", "Atlynx (atlynxmaps.com) — the owner's reference map; their judgment",
+           24 * 7, "json", _atlynx_reach),
     Source("atlynx_energy", "Atlynx: pipelines and terminals", "oil and gas pipelines operating, being built or "
            "proposed (route, capacity, length, start year, owners), LNG terminals, oil export terminals — as the Atlynx map "
            "serves them", "https://atlynxmaps.com/defacto", "Global Energy Monitor's Global Oil and Gas Infrastructure "

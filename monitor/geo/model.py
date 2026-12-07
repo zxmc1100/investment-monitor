@@ -49,6 +49,7 @@ STEPS = {
     "atlynx_bases": lambda raw: json.loads(raw),
     "atlynx_zones": lambda raw: json.loads(raw),
     "atlynx_energy": lambda raw: json.loads(raw),
+    "atlynx_reach": lambda raw: json.loads(raw),
     "sea": lambda raw: parse.sea(raw),
     "sievcac": lambda raw: parse.sievcac(raw),
     "plants": lambda raw: parse.plants(raw),
@@ -64,6 +65,7 @@ CELLS_FILE = "cells.json"              # UCDP's events in 1° cells (the WAR vie
 SERVED = {"areas": (AREAS_FILE, {"type": "FeatureCollection", "features": []}), "cells": (CELLS_FILE, {"cells": [], "names": []}),
           "trade": (TRADE_FILE, {}), "defence": ("defence_map.json", {"by": {}, "eu": []}),
           "bases": ("bases_map.json", {"bases": []}), "sea": ("sea_map.json", {}),
+          "reach": ("reach_map.json", {"by": None, "in": None, "rows": [], "groups": {}}),
           "plants": ("plants_map.json", {"fuels": [], "plants": []}), "ports": ("ports_map.json", {"types": [], "ports": []}),
           "density": ("density_map.json", {}), "flags": ("flags_map.json", {}),
           "eez": ("eez_map.json", {"type": "FeatureCollection", "features": []}),
@@ -746,6 +748,47 @@ def wiki_bases(p: dict) -> list[dict]:
     return out
 
 
+def reach(r: dict, zones: dict, found: list[dict]) -> dict:
+    """Atlynx's reach (`parse.atlynx_reach`) on our map: each code one of our countries, else the group drawn where an
+    Atlynx zone carries that MapTint_3 (keyed as the map keys a group: its org) — what nothing draws reaches nothing.
+    {inf: {state: [[kind, [targets]]]}, ties: [[a, b, kind]]}."""
+    cs = world.countries()
+    named: dict[str, set] = {}
+    for feats in zones.values():
+        for f in feats:
+            if (c := f["props"].get("MapTint_3")) and (n := f["props"].get("WP_Name")):
+                for bad, good in TYPOS.items():
+                    n = n.replace(bad, good)
+                named.setdefault(c, set()).add(n)
+    drawn = {a.get("holder"): a.get("org") or a.get("holder") for a in found}
+    def keys(code):
+        return [code] if code in cs else sorted({drawn[n] for n in named.get(code, ()) if n in drawn})
+    inf: dict[str, list] = {}
+    for st, kind, codes in r.get("inf", []):
+        got = [k for c in codes for k in keys(c)]
+        if st in cs and got:
+            inf.setdefault(st, []).append([kind, got])
+    ties = [[a, b, kind] for x, y, kind in r.get("ties", []) for a in keys(x)[:1] for b in keys(y)[:1]]
+    return {"inf": inf, "ties": ties}
+
+
+def site_counts(sites: dict, groups: dict) -> dict:
+    """The militia sites per group (its short name, most sites first), on the state backing them and the one they stand in."""
+    n: dict[str, int] = {}
+    for row in sites.get("rows", []):
+        for g in row[4]:
+            n[g] = n.get(g, 0) + 1
+    rows = [[groups.get(g, [g])[0], k] for g, k in sorted(n.items(), key=lambda x: (-x[1], x[0]))]
+    return {iso: rows for iso in (sites.get("by"), sites.get("in")) if iso and rows}
+
+
+def write_reach(p: dict) -> str:
+    """The militia sites for the map → local/geo/reach_map.json; its version for the map's URL."""
+    r = p.get("atlynx_reach") or {}
+    return _write(SERVED["reach"][0], json.dumps({**(r.get("sites") or SERVED["reach"][1]), "groups": r.get("groups", {})},
+                                                 separators=(",", ":"), ensure_ascii=False))
+
+
 def write_bases(found: list[dict]) -> str:
     """The bases for the map → local/geo/bases_map.json; its version for the map's URL."""
     return _write(SERVED["bases"][0], json.dumps({"bases": found}, separators=(",", ":"), ensure_ascii=False))
@@ -933,6 +976,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
             "districts": min((str(d["year"]) for d in p.get("districts", {}).values() if d.get("year")), default=None),
             "bases": p.get("bases", {}).get("asof"), "atlynx_bases": (m.get("atlynx_bases", {}).get("fetched") or "")[:10] or None,
             "atlynx_zones": (m.get("atlynx_zones", {}).get("fetched") or "")[:10] or None,
+            "atlynx_reach": (m.get("atlynx_reach", {}).get("fetched") or "")[:10] or None,
             "osm_areas": (m.get("osm_areas", {}).get("fetched") or "")[:10] or None,
             "atlynx_energy": (p.get("atlynx_energy") or {}).get("month"),
             "sievcac": p.get("sievcac", {}).get("latest"),
@@ -959,6 +1003,7 @@ def audit(p: dict, errors: dict) -> list[dict]:
              "sievcac": len(p.get("sievcac", {}).get("cases", [])), "plants": len(p.get("plants", {}).get("plants", [])),
              "ports": len(p.get("ports", {}).get("ports", [])), "flags": len(p.get("flags", {})), "atlynx_bases": len(p.get("atlynx_bases") or []),
              "atlynx_zones": sum(len(v) for v in (p.get("atlynx_zones") or {}).values()),
+             "atlynx_reach": len((p.get("atlynx_reach") or {}).get("inf", [])) + len(((p.get("atlynx_reach") or {}).get("sites") or {}).get("rows", [])),
              "atlynx_energy": len((p.get("atlynx_energy") or {}).get("pipes", [])),
              "ucdp_actors": len(p.get("ucdp_actors") or {}), "eez": len(p.get("eez") or []),
              "osm_areas": len(p.get("osm_areas") or {}),
@@ -1040,6 +1085,9 @@ def gather(*, force: bool = False) -> dict:
             if x in nodes:
                 nodes[x]["bases_shared"] = nodes[x].get("bases_shared", 0) + 1
     energy(nodes, p.get("atlynx_energy") or {})
+    rr = p.get("atlynx_reach") or {}
+    for iso, rows in site_counts(rr.get("sites") or {}, rr.get("groups") or {}).items():
+        nodes[iso]["sites"] = rows
     stated = country_facts(nodes, found, {a["id"]: a["asof"] for a in checked}, p.get("ucdp_acd", {}).get("conflicts", []),
                            {c["id"]: c["countries"] for c in p.get("ucdp_events", {}).get("conflicts", [])})
     for iso, f in stated["countries"].items():   # war ON its soil (war_level also counts fighting abroad)
@@ -1051,7 +1099,7 @@ def gather(*, force: bool = False) -> dict:
             "chokepoints": p.get("chokepoints", {}), "fred": p.get("fred", {}), "gpr": p.get("gpr", {}),
             "gpr_daily": p.get("gpr_daily", {}), "sanctions": p.get("eu_sanctions", {}),
             "minerals": p.get("minerals", {}), "trade_v": write_trade(p), "cells_v": write_cells(p),
-            "defence_v": write_defence(p), "bases_v": write_bases(based), "sea_v": write_sea(p), "density_v": write_density(p), "energy_v": write_energy(p), "eez_v": write_eez(p), "flags_v": _write(SERVED["flags"][0], json.dumps(
+            "defence_v": write_defence(p), "bases_v": write_bases(based), "reach": reach(rr, p.get("atlynx_zones") or {}, found), "reach_v": write_reach(p), "sea_v": write_sea(p), "density_v": write_density(p), "energy_v": write_energy(p), "eez_v": write_eez(p), "flags_v": _write(SERVED["flags"][0], json.dumps(
                 {k: f"data:image/png;base64,{v}" for k, v in sorted(p.get("flags", {}).items())}, separators=(",", ":"))), "ports_v": _write(SERVED["ports"][0], json.dumps(p.get("ports") or SERVED["ports"][1],
                 separators=(",", ":"), ensure_ascii=False)), "plants_v": _write(SERVED["plants"][0], json.dumps(
                 {k: p.get("plants", {}).get(k, []) for k in ("fuels", "plants")}, separators=(",", ":"), ensure_ascii=False)), "defence_period": (p.get("wto_ad", {}).get("period") or [None, None]),

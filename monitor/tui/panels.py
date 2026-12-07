@@ -733,6 +733,33 @@ def paste_lines(p: dict, w: int, ui) -> list:
     return out
 
 
+TIE_WORD = {"allied": "ALLIED", "reported": "REPORTED TIE", "alleged": "ALLEGED TIE"}      # web map.js reachWord / onWord
+ON_WORD = {"partners": "PARTNER OF", "treaty ally": "TREATY ALLY OF"}
+
+
+def reach_lines(p: dict, cur) -> list[str]:
+    """The cursor's reach (Atlynx's influence, proxies, partners), its ties, who reaches it, the militia sites it backs
+    or hosts: one line a kind."""
+    r, nodes = p.get("reach") or {}, p.get("nodes") or {}
+    if cur not in nodes:
+        return []
+    nm = lambda q: (nodes.get(q) or {}).get("name") or q
+    kinds: dict[str, list] = {}
+    for kind, targets in (r.get("inf") or {}).get(cur, []):
+        kinds.setdefault(TIE_WORD.get(kind, kind.upper()), []).extend(targets)
+    for a, b, kind in r.get("ties") or []:
+        if cur in (a, b):
+            kinds.setdefault(TIE_WORD.get(kind, kind.upper()), []).append(b if a == cur else a)
+    for st, rows in (r.get("inf") or {}).items():
+        for kind, targets in rows:
+            if cur in targets:
+                kinds.setdefault(ON_WORD.get(kind, f"{kind.upper()} OF"), []).append(st)
+    out = [f"{cur} {k}: {' · '.join(map(nm, v))}" for k, v in kinds.items()]
+    if ms := nodes[cur].get("ms"):
+        out.append(f"{cur} MILITIA SITES: " + " · ".join(f"{g} {k}" for g, k in ms))
+    return out
+
+
 def map_lines(p: dict, w: int, ui) -> list:
     """GEO's map in text: the chosen view's countries ranked (web render/map.js paints them), the cursor's first;
     CONTROL lists the areas held against a claim, SHIPPING the chokepoints, TRADE the cursor's markets and suppliers
@@ -741,6 +768,8 @@ def map_lines(p: dict, w: int, ui) -> list:
     nodes = p.get("nodes") or {}
     out = [line(seg(f" {view}", AMBER, bold=True), seg("  · the browser draws this map; here, what paints it", DIM))]
     if view == "CONTROL":
+        for text in reach_lines(p, ui.follow_key(p)):    # what the cursor's country reaches, what reaches it (web map.js card)
+            out.append(line(seg(" " + clip(text, w - 1), AMBER)))
         for a in p.get("areas") or []:
             holder = a.get("holder") or (a.get("label") if a.get("kind") != "self" else None)   # the payload drops it when the label says it
             who = (holder or "contested" if a.get("kind") == "contested" else f"{'active:' if a.get('kind') == 'presence' else 'held by'} {holder or 'self-rule'}"

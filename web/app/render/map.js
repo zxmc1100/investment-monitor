@@ -68,7 +68,7 @@ export const contestedBy = (fc, key) => (fc?.features ?? []).map((f) => f.proper
   .filter((q) => q.kind === "contested" && (q.name ?? "").split(/ \/ | vs /).includes(key));
 
 // a picked armed group's card: its name, its full name, where it holds, is active or fights for ground. Pure.
-export function groupCard(key, fc, nodes = {}) {
+export function groupCard(key, fc, nodes = {}, reach = null) {
   const parts = (fc?.features ?? []).map((f) => f.properties).filter((q) => q.fc != null && (q.org ?? q.holder ?? q.name) === key);
   if (!parts.length) return "";
   const where = {};
@@ -76,11 +76,24 @@ export function groupCard(key, fc, nodes = {}) {
   const title = parts.every((q) => q.label === parts[0].label) ? parts[0].label ?? key : key;     // its branches: the organisation
   const full = parts.find((q) => q.full && q.full !== title)?.full;
   return `<h4>${esc(title)}</h4>${full ? `<div class="sub">${esc(full)}</div>` : ""}<h5>GROUND</h5>`
-    + Object.entries(where).map(([c, ks]) => `<div class="kv"><span>${esc(nodes[c]?.name ?? c)}</span><b>${esc([...ks].join(" · "))}</b></div>`).join("");
+    + Object.entries(where).map(([c, ks]) => `<div class="kv"><span>${esc(nodes[c]?.name ?? c)}</span><b>${esc([...ks].join(" · "))}</b></div>`).join("")
+    + reachRows(reachOf(reach, key), (q) => nodes[q]?.name ?? q, (k, v) => `<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`);
+}
+// a reach's card rows: what it reaches kind by kind, its ties, then who reaches it ("INFLUENCE OF")
+function reachRows(r, name, row) {
+  const its = [...r.out, ...byKind(r.ties)].map(([k, ts]) => row(reachWord(k), ts.map(name).join(" · "))).join("");
+  return (its ? `<h5>ITS REACH</h5>${its}` : "") + byKind(r.on).map(([k, sts]) => row(onWord(k), sts.map(name).join(" · "))).join("");
+}
+// the militia sites (served): a point each — its groups by short name, its kind, whether only its area is known. Pure.
+export function sitePoints(r) {
+  const g = r?.groups ?? {};
+  return { type: "FeatureCollection", features: (r?.rows ?? []).map(([lon, lat, kind, prec, gs, name, last]) => ({ type: "Feature",
+    properties: { name, kind, area: prec === "area", g: gs.map((x) => g[x]?.[0] ?? x).join(" · "), last }, geometry: { type: "Point", coordinates: [lon, lat] } })) };
 }
 const lineOf = (cur) => ["any", ["==", ["get", "holder"], cur], ["==", ["get", "claimant"], cur]];   // a front: its two sides
 // with a country under the cursor: zones on its ground (or held by it) as above, the rest faint (named, not painted)
-const zoneOpacity = (sat, cur = null, groups = []) => (sat ? 0 : cur ? ["case", mine(cur, groups), ZONE_OPACITY(true),
+const reached = (keys) => (keys.length ? [["in", GKEY, ["literal", keys]], ZONE_OPACITY(true)] : []);   // a group it reaches: full
+const zoneOpacity = (sat, cur = null, groups = [], keys = []) => (sat ? 0 : cur ? ["case", mine(cur, groups), ZONE_OPACITY(true), ...reached(keys),
   ["!=", ["get", "hmc"], null], 1, ["!=", ["get", "fc"], null], 0.22, 0] : ZONE_OPACITY());
 const CAMP = { WESTERN: "#2f6fb3", EASTERN: "#b3402f", BOTH: "#8a55b3", NONE: "#3a3f47" };
 // CONTROL around the cursor's country: its colour (by its map-colour index), its allies' tints (one a tie)
@@ -89,13 +102,36 @@ const TIE = ["#8fa3ba", "#9a8fd6", "#7fa08a", "#c0a070", "#b08898", "#7fb0b8", "
 const mix = (hex, to, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - t)
   + parseInt(to.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
 
+// what a state or group reaches beyond its ground (Atlynx's influence, proxies, partners), who reaches it, and the sides
+// it is tied to: {out [[kind, [targets]]], on [[kind, state]], ties [[kind, other]]}. Pure.
+export function reachOf(reach, key) {
+  const on = Object.entries(reach?.inf ?? {}).flatMap(([st, rows]) => rows.filter(([, t]) => t.includes(key)).map(([k]) => [k, st]));
+  const ties = (reach?.ties ?? []).filter(([a, b]) => a === key || b === key).map(([a, b, k]) => [k, a === key ? b : a]);
+  return { out: reach?.inf?.[key] ?? [], on, ties };
+}
+const AREA = ["==", ["get", "area"], true];       // a militia site whose place is known only to its area
+const TIE_WORD = { allied: "ALLIED", reported: "REPORTED TIE", alleged: "ALLEGED TIE" };
+const ON_WORD = { partners: "PARTNER OF", "treaty ally": "TREATY ALLY OF" };
+export const reachWord = (k) => TIE_WORD[k] ?? k.toUpperCase();
+export const onWord = (k) => ON_WORD[k] ?? `${k.toUpperCase()} OF`;
+const byKind = (xs) => Object.entries(xs.reduce((o, [k, t]) => ((o[k] ??= []).push(t), o), {}));
+const SHADE = [0.2, 0.6, 0.8];          // a reach's kinds toward white, the first darkest (its ground beyond: 0.4)
+
 // The cursor's country and what hangs on it (Atlynx's selection): {accent, held (its ground beyond its border, lighter),
 // fill {iso: colour} — it, then its fellow members tie by tie (the closest first; a status's owner sees every holder,
-// a holder the owner alone) —, ties [[tie, name, colour, count]]}. Pure.
-export function focus(cur, nodes, ties = [], mc = {}) {
+// a holder the owner alone) —, ties [[tie, name, colour, count]]}; what it reaches (`reach`, Atlynx's) in shades of its
+// colour kind by kind before any tie: countries in `fill` (and `rfill`), groups in `zones` {key: colour}, rows `reach`
+// [[word, colour, count]]. Pure.
+export function focus(cur, nodes, ties = [], mc = {}, reach = null) {
   const n = nodes?.[cur];
   if (!n) return null;
-  const accent = ACCENT[(mc[cur] ?? 0) % ACCENT.length], fill = { [cur]: accent }, shown = [];
+  const accent = ACCENT[(mc[cur] ?? 0) % ACCENT.length], fill = { [cur]: accent }, shown = [], zones = {}, rfill = {}, rows = [];
+  const r = reachOf(reach, cur);
+  [...r.out, ...byKind(r.ties)].forEach(([kind, targets], i) => {
+    const colour = mix(accent, "#ffffff", SHADE[Math.min(i, SHADE.length - 1)]);
+    for (const t of targets) if (t in nodes) fill[t] = rfill[t] = fill[t] ?? colour; else zones[t] ??= colour;
+    rows.push([reachWord(kind), colour, targets.length]);
+  });
   const has = (iso, t) => (nodes[iso]?.blocs ?? []).includes(t);
   for (const [t, name, owner] of ties) {
     const members = owner === cur ? Object.keys(nodes).filter((iso) => has(iso, t))
@@ -107,7 +143,7 @@ export function focus(cur, nodes, ties = [], mc = {}) {
     shown.push([t, name, colour, members.length]);
   }
   for (const [iso, d] of Object.entries(nodes)) if (d.sov in fill && !(iso in fill)) fill[iso] = fill[d.sov];   // Greenland as Denmark
-  return { accent, held: mix(accent, "#ffffff", 0.4), fill, ties: shown };
+  return { accent, held: mix(accent, "#ffffff", 0.4), fill, ties: shown, zones, rfill, reach: rows };
 }
 const NODATA = "#23272e";
 // DARK (Atlynx's): black land, a slate sea, borders and zones as lines; a data view keeps its colours
@@ -276,7 +312,7 @@ function sourcesOf(p) {
 // the precise countries as vector tiles once `geo map` built them (Natural Earth's land.json / borders.json else)
 const tileSource = (v) => ({ type: "vector", tiles: [`${new URL("api/geo/tiles/", document.baseURI).href}{z}/{x}/{y}?v=${v}`], maxzoom: 9 });
 
-function style(world, src, tilesV) {
+export function style(world, src, tilesV) {
   const geo = (data) => ({ type: "geojson", data });
   const W = tilesV ? { source: "world", "source-layer": "land" } : { source: "world" };
   const B = tilesV ? { source: "world", "source-layer": "borders" } : { source: "borders" };
@@ -284,7 +320,7 @@ function style(world, src, tilesV) {
     version: 8, glyphs: GLYPHS,
     sources: { osm: { type: "vector", url: OSM },
       sat: { type: "raster", tiles: [SAT], tileSize: 256, maxzoom: 14 }, world: tilesV ? tileSource(tilesV) : geo(world), claims: geo("app/geo/claims.json"), borders: geo("app/geo/borders.json"), pipes: geo({ type: "FeatureCollection", features: [] }), eez: geo({ type: "FeatureCollection", features: [] }),
-      energypts: geo({ type: "FeatureCollection", features: [] }), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), "trade-lines": geo({ type: "FeatureCollection", features: [] }), plants: geo({ type: "FeatureCollection", features: [] }), ports: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
+      energypts: geo({ type: "FeatureCollection", features: [] }), areas: geo({ type: "FeatureCollection", features: [] }), fronts: geo({ type: "FeatureCollection", features: [] }), "area-labels": geo({ type: "FeatureCollection", features: [] }), bases: geo({ type: "FeatureCollection", features: [] }), sites: geo({ type: "FeatureCollection", features: [] }), "trade-lines": geo({ type: "FeatureCollection", features: [] }), plants: geo({ type: "FeatureCollection", features: [] }), ports: geo({ type: "FeatureCollection", features: [] }), cells: geo({ type: "FeatureCollection", features: [] }), chokes: geo(src.chokes), edges: geo(src.edges), labels: geo(src.labels) },
     layers: [
       { id: "bg", type: "background", paint: { "background-color": "#06080b" } },
       { id: "sat", type: "raster", source: "sat", layout: { visibility: "none" }, paint: { "raster-saturation": -0.2, "raster-brightness-max": 0.85 } },
@@ -377,6 +413,14 @@ function style(world, src, tilesV) {
         "text-field": ["step", ["zoom"], "", 7, ["get", "name"]], "text-font": FONT, "text-size": 10, "text-anchor": "top",
         "text-offset": [0, 1], "text-optional": true, "text-max-width": 10 },     // its name when near, as Atlynx
         paint: { "text-color": "#e6e6e6", "text-halo-color": "#06080b", "text-halo-width": 1.2 } },   // flags collide: fewer when far, all when near
+      // militia sites: a garrison a dot, a depot ringed white, a crossing a ring; only its area known: wide and faint
+      { id: "sites", type: "circle", source: "sites", layout: { visibility: "none" }, paint: {     // zoom only at the top (MapLibre)
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["case", AREA, 9, ["==", ["get", "kind"], "depot"], 5.5, 4.5],
+          9, ["case", AREA, 22, ["==", ["get", "kind"], "depot"], 5.5, 4.5]],
+        "circle-color": "#f48fb1", "circle-opacity": ["case", ["==", ["get", "kind"], "crossing"], 0, AREA, 0.22, 0.95],
+        "circle-stroke-color": "#f48fb1", "circle-stroke-width": ["case", ["==", ["get", "kind"], "crossing"], 2, AREA, 1, 0] } },
+      { id: "sites-depot", type: "circle", source: "sites", filter: ["==", ["get", "kind"], "depot"], layout: { visibility: "none" },
+        paint: { "circle-radius": 7.5, "circle-opacity": 0, "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } },
       { id: "labels", type: "symbol", source: "labels",
         // Natural Earth's label rank: the big countries named first, a micro-state only when near (no GUERNSEY at world zoom)
         filter: ["<=", ["get", "rk"], ["step", ["zoom"], 3, 2.5, 4, 3.5, 5, 4.5, 6, 5.5, 10]], layout: { "symbol-sort-key": ["get", "rk"], "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 1, 9, 5, 13], "text-max-width": 7,
@@ -536,7 +580,8 @@ export function cardHtml(iso, n, view, p = {}, bases = []) {
       const shared = bases.filter((b) => (b.partners ?? []).includes(iso));     // another's base it serves in (KFOR, EU missions)
       const zones = grouped(on, (a) => [a.label ?? a.name ?? name(a.holder),
         a.towns ? towns(a) : a.kind === "held" && a.state && a.state !== iso ? `BY ${a.state}` : KIND[a.kind]]);   // ELN is no state
-      body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war)
+      body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war) + reachRows(reachOf(p.reach, iso), name, row)
+        + (n.ms ? head("MILITIA SITES · BY GROUP") + list(n.ms, ([g, c]) => row(g, `${c} ${c > 1 ? "SITES" : "SITE"}`)) : "")
         + (zones.length ? head("GROUND IT DOES NOT HOLD") + list(zones, (r) => r) : "")
         + (buffers.length ? head("ON ITS SOIL") + list(buffers, (a) => row(a.label ?? a.name ?? "?", KIND.buffer)) : "")
         + (active.length ? head("ARMED GROUPS ACTIVE") + list(grouped(active, (a) => [a.label ?? a.name ?? "?", towns(a) || KIND.presence]), (r) => r)
@@ -631,11 +676,12 @@ export function legendRows(rows, seen) {
 
 // the legend keys one drawn feature stands for: its layer, its properties, the picked country, the land's colour by
 // iso. Pure.
-export function featureKeys(id, p, iso = null, landOf = () => null) {
+export function featureKeys(id, p, iso = null, landOf = () => null, zoneOf = () => null) {
   switch (id) {
     case "land": return [`c:${landOf(p.iso)}`];
     case "areas-fill": return [p.kind === "buffer" ? "buffer" : p.hmc == null && p.fc != null && p.kind !== "presence" ? "group" : null,
-      iso && p.state === iso && p.kind === "held" ? "beyond" : null].filter(Boolean);
+      iso && p.state === iso && p.kind === "held" ? "beyond" : null, (p.fc != null && zoneOf(p.org ?? p.holder ?? p.name)) ? `c:${zoneOf(p.org ?? p.holder ?? p.name)}` : null].filter(Boolean);
+    case "sites": return [`site:${p.kind}`, ...(p.area ? ["site-area"] : [])];
     case "areas-pattern": return ["contested"];
     case "active-dots": return ["active"];
     case "claim-hatch": return ["claim"];
@@ -657,7 +703,7 @@ export function featureKeys(id, p, iso = null, landOf = () => null) {
 }
 
 const LEGEND_LAYERS = ["land", "areas-fill", "areas-pattern", "active-dots", "claim-hatch", "areas-line", "claims-line", "fronts", "eez", "bases",
-  "cells", "edges", "chokes", "ports", "trade-lines", "pipes", "pipes-plan", "energy-pts", "plants"];
+  "cells", "edges", "chokes", "ports", "trade-lines", "pipes", "pipes-plan", "energy-pts", "plants", "sites"];
 
 function legendHtml(rows) {
   const sw = (c) => (c.startsWith("claim:") ? `class="pat claim" style="--c:${c.slice(6)}"`      // hatched in a colour
@@ -670,7 +716,7 @@ function showLegend(m) {
   if (!m.rows || !m.map.loaded()) return;
   const map = m.map, on = (id) => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none", seen = new Set();
   for (const ft of map.queryRenderedFeatures({ layers: LEGEND_LAYERS.filter((id) => on(id) && !(id === "areas-fill" && m.zonesBare)) })) {   // zones see-through: no fill colour drawn
-    for (const k of featureKeys(ft.layer.id, ft.properties, m.rowsIso, m.landOf)) seen.add(k);
+    for (const k of featureKeys(ft.layer.id, ft.properties, m.rowsIso, m.landOf, m.zoneOf)) seen.add(k);
   }
   if (on("density")) seen.add("density");      // an image: no features to ask
   const html = legendHtml(legendRows(m.rows, seen));
@@ -680,18 +726,21 @@ function showLegend(m) {
 function paint(m, p, view, iso) {
   const map = m.map;
   const { fill, legend } = viewPaint(view, p.nodes, view === "TRADE WAR" ? m.defence : m.trade, iso);
-  const f = view === "CONTROL" ? focus(iso, p.nodes, p.ties, m.mc) : null;
+  const f = view === "CONTROL" ? focus(iso, p.nodes, p.ties, m.mc, p.reach) : null;
+  const rk = f ? Object.keys(f.zones) : [];
   const world = view === "CONTROL" && !f, pal = world ? WORLD_MC : MC;    // no country: every one in its colour, no lines
   const groups = f ? groupsOn(m.areasFc, iso) : [];
   const nd = (c) => (m.dark && c === NODATA ? DARK_LAND : c);       // no data: the dark land, not a grey on the slate sea
   const night = m.dark && view === "CONTROL";
   map.setPaintProperty("land", "fill-color", fill ? matchExpr(Object.fromEntries(Object.entries(fill).map(([k, c]) => [k, nd(c)])), nd(NODATA))
-    : night ? (f ? matchExpr({ [iso]: f.accent }, DARK_LAND) : DARK_LAND) : f ? matchExpr(f.fill, controlColour()) : controlColour(pal));
-  map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held, zoneFill(MC_HELD, factionsBeside(f.accent))] : zoneFill(pal));
+    : night ? (f ? matchExpr({ ...f.rfill, [iso]: f.accent }, DARK_LAND) : DARK_LAND) : f ? matchExpr(f.fill, controlColour()) : controlColour(pal));
+  const zf = f && zoneFill(MC_HELD, factionsBeside(f.accent));
+  map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held,
+    rk.length ? ["match", GKEY, ...Object.entries(f.zones).flat(), zf] : zf] : zoneFill(pal));
   // WAR: every country in the deaths' colour, zones as lines (still hovered, picked); DARK: no colour but a picked
   // country's own zones
   map.setPaintProperty("areas-fill", "fill-opacity", view === "WAR" || m.sat || (night && world) ? 0
-    : night ? ["case", mine(iso, groups), ZONE_OPACITY(true), 0] : zoneOpacity(m.sat, f ? iso : null, groups));
+    : night ? ["case", mine(iso, groups), ZONE_OPACITY(true), ...reached(rk), 0] : zoneOpacity(m.sat, f ? iso : null, groups, rk));
   m.data = Boolean(fill);                       // a view whose colours are its data keeps them thin over the imagery
   map.setPaintProperty("land", "fill-opacity", landOpacity(m));
   if (map.getLayer("claim-hatch")) {
@@ -722,6 +771,10 @@ function paint(m, p, view, iso) {
   show("eez", view === "CONTROL" && m.eezOn);                                                       // seas are CONTROL's, if wanted
   for (const id of ["cells", "cells-glow", "edges"]) show(id, view === "WAR");
   show("bases", view === "WAR" || (view === "CONTROL" && !!f));     // the whole world: no flags (a few colliding said nothing)
+  // the militia sites: with the state backing them or the one they stand in picked, in the backer's colour
+  const st = m.sites && f && [m.sites.by, m.sites.in].includes(iso);
+  for (const id of ["sites", "sites-depot"]) show(id, st);
+  if (st) for (const k of ["circle-color", "circle-stroke-color"]) map.setPaintProperty("sites", k, ACCENT[(m.mc?.[m.sites.by] ?? 0) % ACCENT.length]);
   show("trade-lines", view === "TRADE");
   for (const id of ["plants", "pipes", "pipes-plan", "energy-pts"]) show(id, view === "ENERGY");
   show("ports", view === "SHIPPING");
@@ -729,10 +782,14 @@ function paint(m, p, view, iso) {
   if (view === "TRADE") map.getSource("trade-lines")?.setData(tradeLines(iso, p.nodes, m.trade, 10, m.sea));
   for (const id of ["chokes", "chokes-label"]) show(id, view === "SHIPPING");
   // the land's colour by iso as painted above, for the rows that name a colour (a tie, a camp, NO DATA)
-  m.landOf = fill ? (i) => fill[i] ?? NODATA : night ? (i) => (f && i === iso ? f.accent : DARK_LAND) : f ? (i) => f.fill[i] : () => null;
+  m.landOf = fill ? (i) => fill[i] ?? NODATA : night ? (i) => (f && i === iso ? f.accent : f?.rfill[i] ?? DARK_LAND) : f ? (i) => f.fill[i] : () => null;
+  m.zoneOf = f ? (k) => f.zones[k] ?? null : () => null;
   m.rowsIso = f ? iso : null;
   m.zonesBare = view === "WAR" || m.sat || (night && world);
   m.rows = [...(f ? [[(p.nodes[iso]?.name ?? iso).toUpperCase(), f.accent], ["ITS GROUND BEYOND ITS BORDER", f.held, "beyond"], ["ITS CLAIM, HELD BY ANOTHER", `claim:${f.accent}`, "claim"],
+    ...f.reach.map(([w, c, k]) => [`${w} · ${k}`, c, `c:${c}`]),
+    ...(st ? [["MILITIA SITE", ACCENT[(m.mc?.[m.sites.by] ?? 0) % ACCENT.length], "site:garrison"], ["WEAPONS DEPOT (WHITE RING)", "#ffffff", "site:depot"],
+      ["CROSSING (RING)", "ring", "site:crossing"], ["ONLY ITS AREA KNOWN (WIDE, FAINT)", "ring", "site-area"]] : []),
     ...f.ties.map(([t, name, c, k]) => [`${t === "MNNA" ? name : t} · ${k}`, c, `c:${c}`])]
     : legend.map(([k, c]) => [k, nd(c), view === "BLOCS" || c === NODATA ? `c:${c}` : null])), ...legendExtra(view)];   // a ramp's ends: the scale, kept
   showLegend(m);
@@ -907,6 +964,16 @@ async function create(p, ui) {
     m.tip.hidden = false;
   });
   m.map.on("mouseleave", "bases", () => { m.tip.hidden = true; });
+  m.map.on("mousemove", "sites", (e) => {        // a militia site: its name, groups, kind, when last reported
+    const t = e.features?.[0]?.properties;
+    if (!t) return;
+    m.tip.innerHTML = `<b>${esc(t.name)}</b><span>${esc(`${t.g} · ${t.kind}`.toUpperCase())}</span>`
+      + `<small>${esc(`LAST REPORTED ${t.last}${t.area === true || t.area === "true" ? " · ONLY ITS AREA KNOWN" : ""}`)}</small>`;
+    m.tip.style.left = `${e.point.x + 14}px`;
+    m.tip.style.top = `${e.point.y + 14}px`;
+    m.tip.hidden = false;
+  });
+  m.map.on("mouseleave", "sites", () => { m.tip.hidden = true; });
   m.map.on("mousemove", "ports", (e) => {        // a port: traffic, main ships, its country's sea trade, industries
     const t = e.features?.[0]?.properties;
     if (!t) return;
@@ -1047,6 +1114,11 @@ async function apply(m, p, ui) {
     m.cardFor = null;                          // the card names the bases it shares
     apply(m, m.p, m.ui);
   });
+  if (view === "CONTROL") loadOnce(m, "reach", p.reach_url, (r) => {     // the militia sites
+    m.map.getSource("sites")?.setData(sitePoints(r));
+    m.sites = r.rows?.length ? r : null;
+    apply(m, m.p, m.ui);
+  });
   loadOnce(m, "eez", p.eez_url, (t) => m.map.getSource("eez")?.setData(t));
   loadOnce(m, "cells", p.cells_url, (c) => m.map.getSource("cells")?.setData(pts(c.cells ?? [], (r) => ({ deaths: r[2], events: r[3], top: c.names?.[r[4]] ?? "" }))));
   if (view === "TRADE") loadOnce(m, "trade", p.trade_url, (t) => { m.trade = t; if (m.pick === "TRADE") paint(m, m.p, "TRADE", m.sel); });
@@ -1076,7 +1148,7 @@ async function apply(m, p, ui) {
   }
   const grp = view === "CONTROL" || view === "WAR" ? m.group : null;
   if (m.cardFor !== `${view}|${iso}|${grp}`) {        // the card follows the view and the cursor (before select: it pads by it)
-    const n = iso ? p.nodes?.[iso] : null, html = grp ? groupCard(grp, m.areasFc, p.nodes) : cardHtml(iso, n, view, p, m.bases);
+    const n = iso ? p.nodes?.[iso] : null, html = grp ? groupCard(grp, m.areasFc, p.nodes, p.reach) : cardHtml(iso, n, view, p, m.bases);
     m.card.innerHTML = html + `<button type="button" class="close" title="NO COUNTRY: THE WHOLE WORLD">×</button>`;
     m.card.querySelector(".close").onclick = () => free(m, true);
     m.card.hidden = !html;

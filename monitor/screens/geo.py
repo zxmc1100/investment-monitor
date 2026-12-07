@@ -183,6 +183,7 @@ def _nodes(d: dict, q: dict) -> dict:
                     "us": [list(x) for x in n.get("us", [])],
                     # whose bases it hosts {operator: sites}, how many sites it keeps abroad (Wikipedia's list)
                     "bi": n.get("bases_in"), "bo": n.get("bases_out"), "bs": n.get("bases_shared"),
+                    "ms": n.get("sites"),          # militia sites it backs / hosts, per group [[short name, sites]]
                     # its three largest markets / suppliers (% of its goods trade), the year it reported
                     "tx": [[q, round(s, 1)] for q, s in (n.get("trade") or {}).get("x", [])],
                     "tm": [[q, round(s, 1)] for q, s in (n.get("trade") or {}).get("m", [])],
@@ -231,6 +232,8 @@ def _map(d: dict, q: dict, nodes: dict) -> dict:
             "defence_since": (d.get("defence_period") or [None])[0],
             "cells_url": f"api/geo/cells?v={d.get('cells_v', '')}", "chokepoints": chokes,
             "bases_url": f"api/geo/bases?v={d.get('bases_v', '')}",
+            # who reaches beyond its ground (Atlynx): {inf: {state: [[kind, [targets]]]}, ties: [[a, b, kind]]}; the sites
+            "reach": d.get("reach") or {"inf": {}, "ties": []}, "reach_url": f"api/geo/reach?v={d.get('reach_v', '')}",
             "sea_url": f"api/geo/sea?v={d.get('sea_v', '')}", "plants_url": f"api/geo/plants?v={d.get('plants_v', '')}",
             "energy_url": f"api/geo/energy?v={d.get('energy_v', '')}",
             "eez_url": f"api/geo/eez?v={d.get('eez_v', '')}" if d.get("eez_v") else None,

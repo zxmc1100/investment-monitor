@@ -221,3 +221,87 @@ test("EXPOSURE's card names what makes up the share held, a fund with how much o
   assert.match(card, /Alpha Bank<\/span><b>6\.0 %<\/b>/);
   assert.match(card, /World Index ETF<\/span><b>0\.5 % · ETF, 1\.0 % OF IT IN ITALY/);
 });
+
+const REACH = { inf: { ARE: [["influence", ["KEN", "TCD", "Libyan National Army"]], ["minor influence", ["MAR"]]],
+  SAU: [["influence", ["SDN", "EGY"]]], IRN: [["proxy", ["Houthis", "Hezbollah"]]] },
+ties: [["SDN", "ERI", "allied"], ["Rapid Support Forces (Sudan)", "ETH", "reported"]] };
+
+test("reach: what a state or group reaches, who reaches it, and its ties both ways", async () => {
+  const { reachOf } = await import("../../web/app/render/map.js");
+  assert.deepEqual(reachOf(REACH, "ARE").out, [["influence", ["KEN", "TCD", "Libyan National Army"]], ["minor influence", ["MAR"]]]);
+  assert.deepEqual(reachOf(REACH, "SDN"), { out: [], on: [["influence", "SAU"]], ties: [["allied", "ERI"]] });
+  assert.deepEqual(reachOf(REACH, "ETH").ties, [["reported", "Rapid Support Forces (Sudan)"]]);
+  assert.deepEqual(reachOf(REACH, "Houthis").on, [["proxy", "IRN"]]);
+  assert.deepEqual(reachOf(undefined, "ARE"), { out: [], on: [], ties: [] });
+});
+
+test("CONTROL around a state: what it reaches in shades of its colour, kind by kind, countries and groups alike", () => {
+  const n = { ARE: { blocs: [] }, KEN: { blocs: [] }, TCD: { blocs: [] }, MAR: { blocs: [] }, SDN: { blocs: [] }, ERI: { blocs: [] } };
+  const f = focus("ARE", n, [], { ARE: 2 }, REACH);
+  assert.equal(f.fill.KEN, f.fill.TCD);
+  assert.equal(f.zones["Libyan National Army"], f.fill.KEN);           // a group it reaches: the same shade as a country
+  assert.notEqual(f.fill.MAR, f.fill.KEN);                             // minor influence: another shade
+  assert.ok(![f.accent, f.held].includes(f.fill.KEN) && ![f.accent, f.held].includes(f.fill.MAR));
+  assert.deepEqual(f.reach.map(([k, , c]) => [k, c]), [["INFLUENCE", 3], ["MINOR INFLUENCE", 1]]);
+  const s = focus("SDN", n, [], {}, REACH);
+  assert.ok(s.fill.ERI && s.reach[0][0] === "ALLIED");                 // a tie tints the other side
+  assert.equal(focus("KEN", n, [], {}, REACH).fill.ARE, undefined);    // who reaches it: on the card, not painted
+  assert.deepEqual(focus("ARE", n, [], {}).zones, {});
+});
+
+test("CONTROL's card says what a state reaches and what reaches it", async () => {
+  const { cardHtml } = await import("../../web/app/render/map.js");
+  const p = { reach: REACH, nodes: { ARE: { name: "United Arab Emirates" }, KEN: { name: "Kenya" }, TCD: { name: "Chad" },
+    MAR: { name: "Morocco" }, SDN: { name: "Sudan" }, SAU: { name: "Saudi Arabia" }, ERI: { name: "Eritrea" } } };
+  const are = cardHtml("ARE", p.nodes.ARE, "CONTROL", p);
+  assert.match(are, /ITS REACH/);
+  assert.match(are, /INFLUENCE<\/span><b>Kenya · Chad · Libyan National Army/);
+  assert.match(are, /MINOR INFLUENCE<\/span><b>Morocco/);
+  const sdn = cardHtml("SDN", p.nodes.SDN, "CONTROL", p);
+  assert.match(sdn, /ALLIED<\/span><b>Eritrea/);
+  assert.match(sdn, /INFLUENCE OF<\/span><b>Saudi Arabia/);
+  assert.doesNotMatch(cardHtml("KEN", { name: "Kenya" }, "CONTROL", { nodes: p.nodes }), /REACH/);
+});
+
+test("a group's card says whose proxy it is and whom it is tied to", () => {
+  const fc = { features: [{ properties: { holder: "Houthis", claimants: ["YEM"], kind: "held", fc: 1 } },
+    { properties: { holder: "Rapid Support Forces (Sudan)", claimants: ["SDN"], kind: "held", fc: 2 } }] };
+  const nd = { IRN: { name: "Iran" }, ETH: { name: "Ethiopia" } };
+  assert.match(groupCard("Houthis", fc, nd, REACH), /PROXY OF<\/span><b>Iran/);
+  assert.match(groupCard("Rapid Support Forces (Sudan)", fc, nd, REACH), /REPORTED TIE<\/span><b>Ethiopia/);
+});
+
+test("legend: a reached group's zone is probed by its shade", () => {
+  const zoneOf = (k) => ({ Houthis: "#abcdef" })[k] ?? null;
+  assert.ok(featureKeys("areas-fill", { holder: "Houthis", fc: 1, kind: "held" }, "IRN", () => null, zoneOf).includes("c:#abcdef"));
+  assert.ok(!featureKeys("areas-fill", { holder: "ELN", fc: 1, kind: "held" }, "IRN", () => null, zoneOf).some((k) => k.startsWith("c:")));
+});
+
+test("militia sites: a point each, its groups by short name, the kind and how precisely it is placed", async () => {
+  const { sitePoints } = await import("../../web/app/render/map.js");
+  const fc = sitePoints({ rows: [[44.6, 34.0, "depot", "base", ["badr", "kh"], "Camp A", "2026-07-29"], [45.9, 33.5, "crossing", "area", ["zz"], "B", "2026-05-01"]],
+    groups: { badr: ["Badr", "Badr Organization", 1], kh: ["KH", "Kataib Hezbollah", 1] } });
+  assert.deepEqual(fc.features[0].geometry.coordinates, [44.6, 34.0]);
+  assert.deepEqual(fc.features[0].properties, { name: "Camp A", kind: "depot", area: false, g: "Badr · KH", last: "2026-07-29" });
+  assert.equal(fc.features[1].properties.area, true);
+  assert.equal(fc.features[1].properties.g, "zz");                    // a group the list does not name: its id
+});
+
+test("every layer's expressions are ones MapLibre takes: zoom only atop an interpolate or step, a case's conditions boolean", async () => {
+  // a zoom nested in a case, or a bare ["get", …] as a condition, and MapLibre drops the style: the map never loads
+  const { style } = await import("../../web/app/render/map.js");
+  const fc = { type: "FeatureCollection", features: [] };
+  const BOOL = new Set(["==", "!=", "<", ">", "<=", ">=", "all", "any", "!", "in", "has", "boolean", "to-boolean", "within"]);
+  const bad = [];
+  const walk = (e, top, where) => {
+    if (!Array.isArray(e) || typeof e[0] !== "string") return Array.isArray(e) && e.forEach((x) => walk(x, false, where));
+    if (e[0] === "zoom" && !top && !where.endsWith(".filter")) bad.push(`${where}: zoom nested`);   // a filter's step: taken (labels)
+    if (e[0] === "case") for (let i = 1; i < e.length - 1; i += 2) if (!Array.isArray(e[i]) || !BOOL.has(e[i][0])) bad.push(`${where}: case condition ${JSON.stringify(e[i])}`);
+    const zoomIn = (e[0] === "interpolate" || e[0] === "step") && top;
+    e.slice(1).forEach((x, i) => walk(x, zoomIn && i === (e[0] === "interpolate" ? 1 : 0), where));
+  };
+  for (const l of style(fc, { labels: fc, chokes: fc, edges: fc }, null).layers) {
+    for (const [k, v] of Object.entries({ ...l.paint, ...l.layout, filter: l.filter })) walk(v, true, `${l.id}.${k}`);
+  }
+  assert.deepEqual(bad, []);
+});

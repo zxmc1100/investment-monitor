@@ -642,6 +642,47 @@ def atlynx_js(js: str) -> list[dict]:
     return out
 
 
+REACH_KEY = re.compile(r"Influence|Prox|Partner")      # an Atlynx colour that paints a state's reach beyond its ground
+_OPS = {"get", "in", "literal", "all", "any", "case", "match", "has", "to-string", "coalesce", "id"}
+
+
+def atlynx_reach(js: str) -> dict:
+    """The Atlynx de facto map's scripts → who a state reaches beyond its ground, as its map paints it: `inf` [[state,
+    kind, [codes]]] — a legend colour of the state's (UAE Influence, Iranian Proxies …) over the country and zone codes of
+    the layers filled with it (its zone codes are those of the Atlynx zones' MapTint_3), and China's two lists —; `ties`
+    [[a, b, kind]] (pairs of sides: allied, reported); `sites` = the Iran-backed militias' sites in Iraq (its MILITIA_SITES:
+    lon, lat, kind, precision, groups, name, last reported) and `groups` {id: [short, name, tier]}. Facts only: their
+    descriptions, places and events are never kept. Pure."""
+    hexes = dict(re.findall(r'\b([a-z][A-Za-z0-9]*):"(#[0-9A-Fa-f]{6})"', js))
+    owner = {}                                  # a colour of a state's legend (not its own first row) → the state
+    for st, rows in re.findall(r'\b([A-Z]{3}):\{base:\[((?:\{color:"#[0-9A-Fa-f]{6}",label:"[^"]*"\},?)+)\]', js):
+        for c in re.findall(r'color:"(#[0-9A-Fa-f]{6})"', rows)[1:]:
+            owner.setdefault(c.upper(), st)
+    inf: dict[tuple, set] = {}
+    for chunk in js.split('id:"')[1:]:          # one layer: its id to the next
+        m = re.search(r'"fill-color":(?:\w+\.)?COLORS\.(\w+)', chunk)
+        f = re.search(r"filter:(.*?),paint:", chunk)
+        if not (m and f and REACH_KEY.search(m.group(1)) and (st := owner.get(hexes.get(m.group(1), "").upper()))):
+            continue
+        kind = re.sub(r"(?<!^)([A-Z])", r" \1", re.sub(r"^[a-z]+", "", m.group(1))).lower()   # uaeMinorInfluence → minor influence
+        codes = {c for c in re.findall(r'"([A-Z]{3})"', f.group(1))} | {c.upper() for c in re.findall(r'\w\("([a-z]{3})"', f.group(1))}
+        inf.setdefault((st, kind), set()).update(codes - {st})
+    for kind, k in (("influence", "INFLUENCE"), ("treaty ally", "TREATY_ALLY")):
+        if (m := re.search(rf'"CHINA_{k}_STATES",0,\[([^\]]*)\]', js)):
+            inf.setdefault(("CHN", kind), set()).update(re.findall(r'"([A-Z]{3})"', m.group(1)))
+    q = r'"((?:[^"\\]|\\.)*)"'
+    sites = [[float(x), float(y), kind, prec, re.findall(r'group:"(\w+)"', g), json.loads(f'"{name}"'), last]
+             for name, x, y, kind, prec, g, last in re.findall(
+                 rf'\{{id:"[\w-]+",name:{q},place:"(?:[^"\\]|\\.)*",at:\[(-?[\d.]+),(-?[\d.]+)\],kind:"(\w+)",precision:"(\w+)",'
+                 r'groups:\[(.*?)\],lastReported:"([\d-]+)"', js)]
+    return {"inf": [[st, kind, sorted(c)] for (st, kind), c in sorted(inf.items()) if c],
+            "ties": [[a, b, k] for a, b, k in re.findall(r'\{id:"[\w-]+",a:"([A-Z]{3})",b:"([A-Z]{3})",kind:"([a-z]+)"', js)],
+            # Atlynx's Iran–Iraq panel ("Iran's armed reach in Iraq"): every site is in Iraq, every group Iran-backed
+            "sites": {"by": "IRN", "in": "IRQ", "rows": sites},
+            "groups": {i: [sh, json.loads(f'"{n}"'), int(t)] for i, sh, n, t in
+                       re.findall(rf'\{{id:"(\w+)",short:"([^"]+)",name:{q},tier:(\d)', js)}}
+
+
 def bases(raw: bytes) -> dict:
     """Wikipedia's list of countries with overseas military bases → {asof, rev, bases: [{op, host, name, lon, lat,
     note}]}: per operator (its section) and host (the row's flag), every place the row links that has coordinates of
