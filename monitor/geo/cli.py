@@ -22,6 +22,7 @@ NE_ISLANDS = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/mas
 # kept in local/geo: delete it to fetch it again)
 CGAZ = "https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/main/releaseData/CGAZ/geoBoundariesCGAZ_ADM0.gpkg"
 CGAZ_FILE = "cgaz_adm0.gpkg"
+OSM_COUNTRIES_FILE = "osm_countries.sqlite"      # OpenStreetMap's countries (Overture Maps, ODbL): tools/overture_countries.py
 # OpenStreetMap (ODbL) through Overpass: the outlines of world.OSM_UNITS, kept in local/geo (delete it to ask again)
 OSM_FILE = "osm_units.json"
 
@@ -48,6 +49,17 @@ def osm_units() -> dict:
     return world.osm_relations(json.loads(f.read_text(encoding="utf-8"))) if f.is_file() else {}
 
 
+def osm_countries():
+    """OpenStreetMap's land countries (code → shape) as `python -m tools.overture_countries` keeps them in local/geo;
+    None without the file (CGAZ's borders then)."""
+    f = sources.GEO_DIR / OSM_COUNTRIES_FILE
+    if not f.is_file():
+        print("OpenStreetMap countries: none kept (python -m tools.overture_countries, which needs pyarrow): CGAZ's borders",
+              file=sys.stderr)
+        return None
+    return world.osm_countries(f)
+
+
 def build_map() -> None:
     finer = {iso: shapely.union_all([shape(f["geometry"]) for f in json.loads(sources._get(json.loads(sources._get(
         sources.GEOBOUNDARIES.format(iso, 0)))["simplifiedGeometryGeoJSON"], timeout=120))["features"]]) for iso in world.FINER}
@@ -57,7 +69,8 @@ def build_map() -> None:
     if not gpkg.is_file():
         write_bytes_durable(gpkg, sources._get(CGAZ, timeout=1800))
     units = world.with_osm({f["properties"]["iso"]: shape(f["geometry"]) for f in w["features"]}, osm_units())
-    fine = world.precise(units, world.cgaz(gpkg))
+    osm = osm_countries()                                                # OpenStreetMap's borders follow the rivers
+    fine = world.precise(units, world.fill_gaps(osm, world.cgaz(gpkg)) if osm else world.cgaz(gpkg))
     w = world.coarse(w, fine)
     # the curated 1:50m breakaway set (1:10m's "disputed areas" lists whole countries any claim touches)
     shapes = [shape(f["geometry"]) for f in w["features"]]

@@ -263,3 +263,128 @@ def test_the_coast_by_a_border_hands_out_only_sea_where_geos_overlay_slips():
     # Monaco (a lighter triangle); snap-rounded it stays inside
     cells, sea = shapely.from_wkb(MONACO_CELLS), shapely.from_wkb(MONACO_SEA)
     assert world._share(cells, sea).difference(sea).area < 1e-10
+
+
+def test_openstreetmaps_countries_tile_the_land_once(tmp_path):
+    # Overture's OpenStreetMap countries: a country's rows are one shape; two drawn over each other (the Southern
+    # Patagonian Ice Field in Chile's and Argentina's, the Moselle in Luxembourg's and Germany's) are shared out —
+    # world.precise wants outlines that tile the land, Natural Earth's units then decide who holds it
+    from shapely.geometry import box
+    world.save_precise(tmp_path / "c.sqlite", {"AR": box(0, 0, 10, 10), "CL": box(9, 0, 12, 10).union(box(20, 0, 21, 1))})
+    got = world.osm_countries(tmp_path / "c.sqlite")
+    assert set(got) == {"AR", "CL"} and got["AR"].intersection(got["CL"]).area == 0
+    assert got["CL"].equals(shapely.union_all([box(9, 0, 12, 10), box(20, 0, 21, 1)])) and got["AR"].equals(box(0, 0, 9, 10))
+
+
+def test_the_fills_survive_a_shape_geos_cannot_cut():
+    # a self-crossing outline (a bow tie) makes GEOS's difference throw "side location conflict" (the OSM build: Bir
+    # Tawil) — the fill is cut from it made valid
+    from shapely.geometry import Polygon, mapping
+    bow = Polygon([(0, 0), (2, 2), (2, 0), (0, 2)])
+    fills = {"features": [{"properties": {"iso": "AAA"}, "geometry": mapping(box(-1, -1, 3, 3))}]}
+    out = world.precise_fill({"BBB": bow}, fills, lines=[])
+    assert out["AAA"].area == pytest.approx(16 - shapely.make_valid(bow).area)
+
+
+def test_an_island_the_precise_source_leaves_out_keeps_natural_earths_shape():
+    # OpenStreetMap's France has no Clipperton: a piece of a country of ours that touches none of the source's land
+    # is kept as Natural Earth draws it (a whole country the source lacks already was)
+    import shapely as sh
+    units = {"FRA": sh.MultiPolygon([box(0, 0, 1, 1), box(10, 10, 10.1, 10.1)])}
+    out = world.precise(units, {"FR": box(0, 0, 1.001, 1)})
+    assert out["FRA"].intersects(box(10, 10, 10.1, 10.1)) and out["FRA"].area == pytest.approx(1.001 + 0.01)
+
+
+def test_a_fill_geos_cannot_cut_is_cut_made_valid():
+    from shapely.geometry import Polygon, mapping
+    bow = Polygon([(0, 0), (2, 2), (2, 0), (0, 2)])                   # the fill itself crosses itself
+    fills = {"features": [{"properties": {"iso": "AAA"}, "geometry": mapping(bow)}]}
+    out = world.precise_fill({"BBB": box(1, -1, 3, 3)}, fills, lines=[])
+    assert out["AAA"].area == pytest.approx(1.0)
+
+
+def test_land_the_precise_source_leaves_out_comes_from_the_coarser_one_never_a_sliver_of_it():
+    # Overture's OpenStreetMap countries lack French Guiana, Hong Kong, Åland (other rows there): CGAZ's ground no
+    # OSM country covers is added when thicker than 2 × THIN; a strip along a border where the two disagree is not
+    import shapely as sh
+    osm = {"BR": box(0, 0, 10, 10)}
+    cg = {"BRA": box(0, 0, 10.02, 10), "FRA": box(10.02, 0, 13, 3)}          # CGAZ's Brazil 0.02° past OSM's line
+    got = world.fill_gaps(osm, cg)
+    assert set(got) == {"BR", "FRA*"} and got["BR"].equals(box(0, 0, 10, 10))
+    assert got["FRA*"].equals(box(10.02, 0, 13, 3)) and not got["FRA*"].intersects(sh.box(10, 0, 10.019, 10))
+
+
+def test_a_union_geos_refuses_is_made_of_the_parts_made_valid():
+    # the OSM build's coast step: "unable to assign free hole to a shell" by Peru's coast — the union is redone on the
+    # parts made valid and snap-rounded
+    from shapely.geometry import Polygon
+    bow = Polygon([(0, 0), (2, 2), (2, 0), (0, 2)])
+    assert world.union_all([bow, box(1, -1, 3, 3)]).area == pytest.approx(9.0)
+    assert world.union_all([box(0, 0, 1, 1), box(1, 0, 2, 1)]).area == pytest.approx(2.0)
+
+
+def test_an_overlay_geos_refuses_is_redone_on_valid_snapped_parts():
+    from shapely.geometry import Polygon
+    bow = Polygon([(0, 0), (2, 2), (2, 0), (0, 2)])
+    assert world.safe(shapely.difference, box(-1, -1, 3, 3), bow).area == pytest.approx(14.0)
+
+
+def test_where_the_fills_hold_no_sea_by_a_border_no_ground_changes_hands_even_if_geos_overlay_slips(monkeypatch):
+    # Kyé-Ossi on OpenStreetMap's borders: GEOS's plain difference of the fills by the precise ground (both valid)
+    # returned the whole circle as "sea", and the nearest-coast cells handed it out — a round patch at the tripoint.
+    # A plain difference that slips the same way here must change nothing: the sea is cut snap-rounded
+    from shapely.geometry import Polygon
+    aaa = Polygon([(-0.05, 0), (0.01, 0), (-0.03, 0.04), (-0.05, 0.04)])          # the border runs off the coast at 45°
+    bbb = Polygon([(0.01, 0), (0.05, 0), (0.05, 0.04), (-0.03, 0.04)])
+    fills = {"features": [{"properties": {"iso": k}, "geometry": g.__geo_interface__} for k, g in (("AAA", aaa), ("BBB", bbb))]}
+    plain = shapely.difference
+    monkeypatch.setattr(shapely, "difference", lambda a, b, **kw: plain(a, b, **kw) if kw else a)
+    out = world.precise_fill({"AAA": aaa, "BBB": bbb}, fills)
+    assert not out["AAA"].contains(Point(0.0, 0.015))                               # B's ground, nearest A's coast
+    for k, g in (("AAA", aaa), ("BBB", bbb)):
+        assert out[k].symmetric_difference(g).area < 1e-12
+
+
+def test_a_fill_touching_the_circle_by_a_border_at_one_point_is_no_overlay_input():
+    # the snap-rounded sea cut refuses mixed input ("Overlay input is mixed-dimension"): an islet's fill meeting the
+    # circle round a border's end at a single point gave a point beside the polygons
+    aaa, bbb = box(0, 0, 0.01, 0.01), box(0.01, 0, 0.05, 0.01)
+    islet = box(0.0, -0.035, 0.02, -0.03)                                       # the circle's lowest point on its top edge
+    fills = {"features": [{"properties": {"iso": "AAA"}, "geometry": box(-0.01, -0.01, 0.025, 0.01).__geo_interface__},
+                          {"properties": {"iso": "BBB"}, "geometry": box(0.025, -0.01, 0.06, 0.01).__geo_interface__},
+                          {"properties": {"iso": "ZZZ"}, "geometry": islet.__geo_interface__}]}
+    out = world.precise_fill({"AAA": aaa, "BBB": bbb}, fills)
+    assert out["ZZZ"].equals(islet) and out["BBB"].contains(Point(0.02, -0.001))
+
+
+def test_a_natural_earth_islet_the_precise_source_covers_is_not_added_again_as_its_own():
+    # an islet of Natural Earth's lying in a nook of the source's coast that the 0.01° rough outline smooths away was
+    # taken for one the source lacks (Clipperton) and added whole: Nicaragua over Costa Rica at the San Juan's mouth,
+    # France over Monaco
+    from shapely.geometry import Polygon
+    g = box(0, 0, 1, 1).union(Polygon([(1, 0.5), (1.005, 0.5), (1, 0.505)]))    # a nook the rough outline drops
+    islet = box(1.001, 0.5005, 1.002, 0.5015)
+    res = world.precise({"YYY": box(0, 0, 1, 1), "XXX": box(2, 0, 3, 1).union(islet)}, {"G": g, "H": box(2, 0, 3, 1)})
+    assert res["XXX"].intersection(res["YYY"]).area == 0 and res["YYY"].contains(islet.centroid)
+
+
+def test_a_tiny_country_inside_the_source_keeps_its_ground_though_the_rough_outline_misses_it():
+    # the Vatican: OpenStreetMap's (0.008° across) smoothed at 0.01° shrank off Natural Earth's tiny box beside its edge,
+    # so it had no owner, Italy took its ground and the Vatican was dropped from the map
+    va = shapely.buffer(Point(0.5, 0.5), 0.004, quad_segs=16)
+    it = box(0, 0, 1, 1).difference(va)
+    vat = box(0.5031, 0.4995, 0.5036, 0.5005)                                   # inside the source's, by its edge
+    assert not shapely.simplify(va, 0.01).intersects(vat)
+    res = world.precise({"ITA": box(0, 0, 1, 1), "VAT": vat}, {"IT": it, "VA": va})
+    assert res["VAT"].symmetric_difference(va).area < 1e-12 and res["ITA"].intersection(va).area < 1e-12
+
+
+def test_natural_earth_keeps_only_the_thick_part_of_ground_beyond_the_precise_line():
+    # the Danube: Natural Earth's Bulgaria runs a strip ~3 km into the source's Romania for 300 km, 6 km wide in a few
+    # places — the whole strip passed as a de facto call (thick somewhere); only the thick part is one
+    strip, bulge = box(0, 1, 3, 1.02), box(1, 1, 1.1, 1.1)                       # 0.02° along the line, 0.1° square
+    res = world.precise({"AAA": box(0, 1, 3, 2).difference(strip).difference(bulge), "BBB": box(0, 0, 3, 1).union(strip).union(bulge)},
+                        {"A": box(0, 1, 3, 2), "B": box(0, 0, 3, 1)})
+    assert res["BBB"].contains(Point(1.05, 1.08))                                  # the thick part: Natural Earth's call
+    assert res["AAA"].contains(Point(2.5, 1.01)) and not res["BBB"].contains(Point(2.5, 1.01))   # the strip: its error
+    assert res["AAA"].intersection(res["BBB"]).area < 1e-12

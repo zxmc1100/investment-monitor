@@ -424,11 +424,13 @@ def precise(units: dict, groups: dict) -> dict:
     groups = {k: _poly(shapely.make_valid(groups[k])) for k in keys}          # geoBoundaries' rings touch themselves
     rough = shapely.make_valid(shapely.simplify(np.array([groups[k] for k in keys]), 0.01))
     tree, isos = shapely.STRtree(rough), list(units)
+    exact = shapely.STRtree([groups[k] for k in keys])     # not `rough` where it counts: it smooths a nook or the Vatican away
     utree = shapely.STRtree([units[i] for i in isos])
     owner = {}
     for iso, u in units.items():
-        best = [(shapely.intersection(u, rough[j] if u.area > 1 else groups[keys[j]]).area, keys[j])   # small: exact (the
-                for j in tree.query(u, predicate="intersects")]                                      # Vatican is 0.007°)
+        big = u.area > 1                                    # small: exact (the Vatican is 0.007°)
+        best = [(shapely.intersection(u, rough[j] if big else groups[keys[j]]).area, keys[j])
+                for j in (tree if big else exact).query(u, predicate="intersects")]
         if best and max(best)[0] > 0:
             owner[iso] = max(best)[1]
     out: dict = {}
@@ -438,8 +440,12 @@ def precise(units: dict, groups: dict) -> dict:
             on = {iso: _poly(shapely.intersection(part, units[iso])) for iso in (isos[j] for j in utree.query(part, predicate="intersects"))}
             real = {iso: g for iso, g in on.items() if iso in mine and not g.is_empty}
             for iso, g in on.items():           # most of the piece: only where none of its country's own is on it (Kurils)
-                if iso not in mine and not (g := _poly([c for c in shapely.get_parts(g) if (not real and c.area >= part.area / 2)
-                                                        or not shapely.buffer(c, -THIN, quad_segs=1).is_empty])).is_empty:
+                if iso in mine:
+                    continue
+                most = [c for c in shapely.get_parts(g) if not real and c.area >= part.area / 2]
+                # else only what is thicker than 2 × THIN — not a whole strip one wide spot passes (the Danube)
+                thick = _poly(shapely.intersection(shapely.buffer(shapely.buffer(g, -THIN, quad_segs=1), THIN, quad_segs=1), g))
+                if not (g := _poly(union_all([*most, thick]))).is_empty:
                     real[iso] = g
             if not real:                        # land Natural Earth leaves out: to the nearest of that country's
                 iso = (min(mine, key=lambda i: shapely.distance(part, units[i])) if mine
@@ -453,12 +459,48 @@ def precise(units: dict, groups: dict) -> dict:
             for iso, g in real.items():
                 out.setdefault(iso, []).append(g)
     res = {iso: _poly(shapely.make_valid(shapely.union_all(v))) for iso, v in out.items()}
-    for iso, u in units.items():                # Natural Earth's own (an atoll the source leaves out)
+    for iso, u in units.items():                # Natural Earth's own (an atoll the source leaves out: Clipperton)
         if iso not in res:
-            near = [groups[keys[j]] for j in tree.query(u, predicate="intersects")]
+            near = [groups[keys[j]] for j in exact.query(u, predicate="intersects")]
             if not (g := _poly(shapely.difference(u, shapely.union_all(near)) if near else u)).is_empty:
                 res[iso] = g
+            continue
+        alone = [p for p in shapely.get_parts(u) if not len(exact.query(p, predicate="intersects"))]
+        if alone:
+            res[iso] = _poly(shapely.union(res[iso], shapely.union_all(alone)))
     return res
+
+
+def osm_countries(path: Path) -> dict:
+    """OpenStreetMap's countries as Overture Maps serves them (division_area, subtype country, class land), kept by
+    tools/overture_countries.py in save_precise's file: ISO alpha-2 → shape. Ground two draw (the Southern Patagonian Ice Field, the
+    Moselle condominium, Kosovo in Serbia's) goes to the smaller: precise() wants outlines tiling the land once, and
+    Natural Earth's units then decide who holds it. Their borders follow the rivers and coasts CGAZ cut across (Kyé-Ossi:
+    a median 133 m off, up to 2.3 km)."""
+    out = {k: g if g.is_valid else _poly(shapely.make_valid(g)) for k, g in load_precise(path).items()}
+    keys = sorted(out, key=lambda k: out[k].area)
+    tree = shapely.STRtree([out[k] for k in keys])
+    for i, k in enumerate(keys):
+        taken = [out[keys[j]] for j in tree.query(out[k], predicate="intersects") if j < i]
+        if taken:
+            out[k] = _poly(shapely.difference(out[k], shapely.union_all(taken)))
+    return {k: g for k, g in out.items() if not g.is_empty}
+
+
+def fill_gaps(fine: dict, coarse: dict) -> dict:
+    """The precise source's countries (`fine`) plus, as group "<key>*", the coarse source's ground none of them covers,
+    piece by piece where thicker than 2 × THIN — the land the precise source keeps in rows we did not read (French
+    Guiana, Hong Kong, Åland), never a strip where the two draw a border apart. Pure."""
+    tree, out = shapely.STRtree(list(fine.values())), dict(fine)
+    vals = list(fine.values())
+    for k, g in coarse.items():
+        g = g if g.is_valid else _poly(shapely.make_valid(g))         # geoBoundaries' rings touch themselves
+        near = [vals[j] for j in tree.query(g, predicate="intersects")]
+        rest = _poly(shapely.difference(g, shapely.union_all(near))) if near else g
+        keep = [p for p in shapely.get_parts(rest) if not shapely.buffer(p, -THIN, quad_segs=1).is_empty]
+        if keep:
+            out[f"{k}*"] = _poly(shapely.union_all(keep))
+    return out
 
 
 def cgaz(path: Path) -> dict:
@@ -492,10 +534,12 @@ def precise_fill(shapes: dict, fills_geojson: dict, lines: list | None = None) -
     """The map's fills at full precision (iso → shape): each country's precise ground, and of its coarse fill (the sea
     beside it, small islands) what no country's precise ground covers — by a land border's end, what the nearer
     precise coast's (`coast_ends`). `lines`: shared_lines(shapes), when already drawn. Pure."""
+    shapes = {i: g if g.is_valid else _poly(shapely.make_valid(g)) for i, g in shapes.items()}   # GEOS cuts no self-crossing
     isos = list(shapes)
     tree, out = shapely.STRtree([shapes[i] for i in isos]), {}
     for f in fills_geojson["features"]:
         iso, g = f["properties"]["iso"], shape(f["geometry"])
+        g = g if g.is_valid else _poly(shapely.make_valid(g))
         for j in tree.query(g, predicate="intersects"):
             g = shapely.difference(g, shapes[isos[j]])
         out[iso] = _poly(shapely.union(shapes[iso], g) if iso in shapes else g)
@@ -508,6 +552,23 @@ GRID = 1e-9    # ° (~0.1 mm) — snap-rounded overlay: GEOS's plain one returne
 def _share(cells, sea):
     """What of the cells lies in the sea, snap-rounded (plain, the Voronoi cells by Monaco gave France Monaco's land)."""
     return shapely.intersection(cells, sea, grid_size=GRID)
+
+
+def union_all(parts) -> shapely.Geometry:
+    """shapely.union_all, else (GEOS refused: "unable to assign free hole", "side location conflict") the parts made
+    valid and snap-rounded to GRID."""
+    try:
+        return shapely.union_all(parts)
+    except shapely.errors.GEOSException:
+        return shapely.union_all([shapely.make_valid(p) for p in parts], grid_size=GRID)
+
+
+def safe(fn, *geoms):
+    """A shapely overlay (difference, intersection …), else on the inputs made valid and snap-rounded to GRID."""
+    try:
+        return fn(*geoms)
+    except shapely.errors.GEOSException:
+        return fn(*[shapely.make_valid(g) for g in geoms], grid_size=GRID)
 
 
 def coast_ends(out: dict, shapes: dict, lines: list) -> dict:
@@ -524,16 +585,17 @@ def coast_ends(out: dict, shapes: dict, lines: list) -> dict:
         disc = shapely.buffer(shapely.Point(c), r, quad_segs=8)
         before = [d for d in done if np.hypot(*(d - c)) < 2 * r]
         if before:
-            disc = shapely.difference(disc, shapely.union_all([shapely.buffer(shapely.Point(d), r, quad_segs=8) for d in before]))
+            disc = safe(shapely.difference, disc, union_all([shapely.buffer(shapely.Point(d), r, quad_segs=8) for d in before]))
         frame = (c[0] - 3 * r, c[1] - 3 * r, c[0] + 3 * r, c[1] + 3 * r)    # beyond any spot's nearest coast
         local = {isos[j]: g for j in ground_tree.query(shapely.box(*frame))
                  if not (g := _poly(clip(shapes[isos[j]], *frame))).is_empty}
         if len(local) < 2 or disc.is_empty:
             continue
         held = {keys[j]: g for j in fill_tree.query(disc)
-                if not (g := shapely.intersection(clip(out[keys[j]], *frame), disc)).is_empty}
-        sea = shapely.difference(shapely.union_all(list(held.values())),
-                                 shapely.union_all([*local.values(), *(g for k, g in held.items() if k not in shapes)]))
+                if not (g := safe(shapely.intersection, clip(out[keys[j]], *frame), disc)).is_empty}
+        # snap-rounded (plain, valid inputs at Kyé-Ossi gave the whole disc), polygons only (it refuses a stray point)
+        sea = shapely.difference(_poly(union_all(list(held.values()))),
+                                 _poly(union_all([*local.values(), *(g for k, g in held.items() if k not in shapes)])), grid_size=GRID)
         if sea.area < 1e-12:
             continue                               # an inland meeting of borders
         pts, who = [], []
@@ -557,24 +619,24 @@ def coast_ends(out: dict, shapes: dict, lines: list) -> dict:
         ci, owner = ci[one], who[pi[one]]
         placed = []
         for k, g in held.items():
-            if (lost := shapely.intersection(g, sea)).area > 0:
+            if (lost := safe(shapely.intersection, g, sea)).area > 0:
                 cut.setdefault(k, []).append(lost)
         for i in set(owner):
-            mine = _share(shapely.union_all(cells[ci[owner == i]]), sea)
+            mine = _share(union_all(cells[ci[owner == i]]), sea)
             if not mine.is_empty:
                 add.setdefault(i, []).append(mine)
                 placed.append(mine)
-        left = shapely.difference(sea, shapely.union_all(placed)) if placed else sea
+        left = safe(shapely.difference, sea, union_all(placed)) if placed else sea
         for k, g in held.items():                  # a degenerate cell's ground: whose it was
-            if not (back := shapely.intersection(g, left)).is_empty:
+            if not (back := safe(shapely.intersection, g, left)).is_empty:
                 add.setdefault(k, []).append(back)
     out = dict(out)
     for k in set(cut) | set(add):
         g = out.get(k, Polygon())
         if k in cut:
-            g = shapely.difference(g, shapely.union_all(cut[k]))
+            g = safe(shapely.difference, g, union_all(cut[k]))
         if k in add:
-            g = shapely.union_all([g, *add[k]])
+            g = union_all([g, *add[k]])
         out[k] = _poly(g)
     return out
 
