@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fan, featureKeys, focus, groupCard, groupsOn, legendRows, viewPaint } from "../../web/app/render/map.js";
+import { fan, featureKeys, focus, groupCard, groupsOn, legendRows, viewPaint, zoneTip } from "../../web/app/render/map.js";
 
 const nodes = { UKR: { align: "NONE", deaths: 70000, gpr: 88, regimes: ["a", "b"], held: null },
   DEU: { align: "WESTERN", deaths: null, gpr: 40, regimes: [], held: 12.5 }, RUS: { align: "EASTERN", deaths: 9000, gpr: null, regimes: ["a"], held: null } };
@@ -205,4 +205,11 @@ test("legend: what each drawn feature stands for", () => {
   assert.deepEqual(featureKeys("pipes-plan", { f: "x" }), ["pipe:n", "planned"]);
   assert.deepEqual(featureKeys("land", { iso: "LSO" }, "LSO", (i) => (i === "LSO" ? "#abc" : null)), ["c:#abc"]);
   assert.deepEqual(featureKeys("osm-water", {}), []);
+});
+
+test("a zone's tip names it: its holder, else its own name; the kind in words", () => {
+  assert.deepEqual(zoneTip({ name: "Somaliland", kind: "self", claimants: '["SOM"]' }),
+    ["Somaliland", null, "SELF-RULED · IN / CLAIMED BY SOM"]);         // it said SELF-RULED / SELF
+  assert.deepEqual(zoneTip({ holder: "Hezbollah", full: "Party of God", kind: "held" }), ["Hezbollah", "Party of God", "HELD"]);
+  assert.deepEqual(zoneTip({ kind: "contested" }), ["CONTESTED", null, "CONTESTED"]);
 });

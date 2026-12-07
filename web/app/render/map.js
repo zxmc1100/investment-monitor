@@ -394,6 +394,13 @@ function style(world, src, tilesV) {
 }
 
 const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED", presence: "ACTIVE", buffer: "BUFFER ZONE" };
+
+// a zone's hover tip: [its holder, else its own name · UCDP's full name · the kind in words and who claims it]
+export function zoneTip(a) {
+  const claim = (() => { try { return JSON.parse(a.claimants ?? "[]").join(" "); } catch { return ""; } })();
+  return [a.holder || a.name || (a.kind === "contested" ? "CONTESTED" : "SELF-RULED"), a.full || null,
+    [KIND[a.kind] ?? a.kind?.toUpperCase(), claim && `IN / CLAIMED BY ${claim}`].filter(Boolean).join(" · ")];
+}
 const UNIT = { presence: ["MUNICIPALITY", "MUNICIPALITIES"], ucdp: ["DISTRICT", "DISTRICTS"], town: ["TOWN", "TOWNS"] };
 const towns = (a) => (a.towns ? `${a.towns} ${UNIT[a.src === "ucdp" ? "ucdp" : a.kind === "presence" ? "presence" : "town"][a.towns > 1 ? 1 : 0]}` : "");
 const CARD_ROWS = 8;                       // a list's rows on the card: a display limit, the rest counted
@@ -874,10 +881,8 @@ async function create(p, ui) {
   m.map.on("mousemove", "areas-fill", (e) => {   // who holds it, by which source, as of when
     const a = e.features?.[0]?.properties;
     if (!a) return;
-    const claim = (() => { try { return JSON.parse(a.claimants ?? "[]").join(" "); } catch { return ""; } })();
-    m.tip.innerHTML = `<b>${esc(a.holder || (a.kind === "contested" ? "CONTESTED" : "SELF-RULED"))}</b>`
-      + (a.full ? `<span>${esc(a.full)}</span>` : "")       // UCDP's short name above, its full name here
-      + `<span>${esc([a.kind?.toUpperCase(), claim && `IN / CLAIMED BY ${claim}`].filter(Boolean).join(" · "))}</span>`;
+    const [title, full, kind] = zoneTip(a);
+    m.tip.innerHTML = `<b>${esc(title)}</b>` + (full ? `<span>${esc(full)}</span>` : "") + `<span>${esc(kind)}</span>`;
     m.tip.style.left = `${e.point.x + 14}px`;
     m.tip.style.top = `${e.point.y + 14}px`;
     m.tip.hidden = false;

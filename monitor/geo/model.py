@@ -103,7 +103,7 @@ def areas(p: dict) -> list[dict]:
     live = p.get("deepstate", {}).get("areas", [])
     out = [{**a, "claimants": [a["claimant"]], "backer": None, "src": "deepstate"} for a in live]
     out += [a for a in world.disputed() if not (live and a.get("superseded_by") == "deepstate")]
-    out = [_on_osm(a, p.get("osm_areas") or {}) for a in out]
+    out = [_on_osm(_as_country(a), p.get("osm_areas") or {}) for a in out]
     for title, mod in p.get("wiki_control", {}).items():
         out += [{**f["properties"], "geometry": f["geometry"]} for f in control.zones(title, mod, p.get("districts"))]
     out += [{**f["properties"], "geometry": f["geometry"]} for f in control.presence(p.get("sievcac", {}), p.get("districts"))]
@@ -134,6 +134,16 @@ def areas(p: dict) -> list[dict]:
 
 
 SNAP = 0.04         # ° — a strip of a country no zone covers, thinner than twice this beside a zone, is that zone's
+
+
+def _as_country(a: dict) -> dict:
+    """A Natural Earth breakaway named as one of our countries (Somaliland, N. Cyprus) is that country's ground: its
+    1:50m outline reached past it (Somaliland's to the claim at 49° E, Puntland's ground, and over Djibouti's edge)."""
+    if a.get("src") != "naturalearth" or a.get("kind") != "self":
+        return a
+    iso = next((k for k, c in world.countries().items() if c.get("name") == a.get("name")), None)
+    g = control._shapes().get(iso)
+    return a if g is None else {**a, "geometry": world._geojson(g) or a["geometry"]}
 
 
 def _on_osm(a: dict, osm: dict) -> dict:

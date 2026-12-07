@@ -1127,6 +1127,24 @@ def test_a_breakaway_takes_openstreetmaps_outline_on_its_claimants_ground(monkey
     assert shape([a for a in model.areas({}) if a["name"] == "Transnistria"][0]["geometry"]).equals(box(7, 2, 10, 8))
 
 
+def test_a_breakaway_named_as_one_of_our_countries_is_that_country():
+    # Natural Earth's 1:50m Somaliland reaches the claim at 49° E (Puntland's ground) and spilled over Djibouti; our
+    # SOL is the ground it holds
+    from shapely.geometry import box
+    monkeypatch_shapes = {"SOL": box(0, 0, 5, 5), "SOM": box(0, -5, 10, 0), "DJI": box(-3, 0, 0, 5)}
+    import pytest
+    mp = pytest.MonkeyPatch()
+    try:
+        mp.setattr(model.control, "_shapes", lambda: monkeypatch_shapes)
+        mp.setattr(model.world, "countries", lambda: {"SOL": {"name": "Somaliland"}, "SOM": {"name": "Somalia"}, "DJI": {"name": "Djibouti"}})
+        mp.setattr(model.world, "disputed", lambda: [{"name": "Somaliland", "kind": "self", "holder": None, "claimants": ["SOM"],
+                                                      "src": "naturalearth", "geometry": mapping(box(-0.5, 0, 9, 5))}])
+        (a,) = [a for a in model.areas({}) if a["name"] == "Somaliland"]
+        assert shape(a["geometry"]).equals(box(0, 0, 5, 5))
+    finally:
+        mp.undo()
+
+
 def test_a_groups_touching_pieces_are_named_once_a_far_one_keeps_its_name():
     sq = lambda x, w=2: {"type": "Polygon", "coordinates": [[[x, 0], [x + w, 0], [x + w, 2], [x, 2], [x, 0]]]}
     a = [{"holder": "CNEB", "fc": 1, "lp": [1, 1], "geometry": sq(0, 1)},        # Colombia's piece, smaller
