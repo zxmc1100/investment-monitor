@@ -1,16 +1,17 @@
-// Bar lists (ALLOCATION). The compact list shows normally; a panel that also carries detail lists
+// Bar lists (ALLOCATION; a list with losses: bars by size, a loss red, an item's own `color` first). The compact list shows normally; a panel that also carries detail lists
 // (sectors / countries / regions) shows them instead when maximized — CSS switches on `.max`.
 import { esc } from "../dom.js";
 import { fmt } from "../fmt.js";
 
 function barRows(id, rows, { flash, parts }) {
-  const max = Math.max(1e-9, ...rows.map((r) => r.v ?? 0));
+  const max = Math.max(1e-9, ...rows.map((r) => Math.abs(r.v ?? 0)));
   return rows.map((r) => {
     const f = fmt(r.v, r.fmt);
-    const w = Math.max(0, ((r.v ?? 0) / max) * 100);
+    const w = (Math.abs(r.v ?? 0) / max) * 100;
+    const bg = r.color ?? ((r.v ?? 0) < 0 ? "var(--dn)" : null);
     const cell = flash ? ` data-cell="${esc(`${id}|${r.label}|v`)}"` : "";
     return `<tr${(r.v ?? 0) === 0 ? ' class="zero"' : ""}><td>${esc(r.label)}</td><td class="r"${cell}>${esc(f.text)}</td>`
-      + `<td class="bar"><i style="width:${w.toFixed(1)}%"></i></td>${parts ? `<td class="parts">${esc(r.text ?? "")}</td>` : ""}</tr>`;
+      + `<td class="bar"><i style="width:${w.toFixed(1)}%${bg ? `;background:${esc(bg)}` : ""}"></i></td>${parts ? `<td class="parts">${esc(r.text ?? "")}</td>` : ""}</tr>`;
   }).join("");
 }
 

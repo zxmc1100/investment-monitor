@@ -404,3 +404,15 @@ def test_chart_tags_each_lines_last_value_on_the_right_nudged_apart():
     col = rows[a].index("+9.0%")
     assert col > r.left + r.pw and r.cells[a][col][2] == "#ffffff"  # in the gutter, on the line's colour
     assert chart_raster(x, s, 60, 12, "pct+", right_min=12).pw == chart_raster(x, s, 60, 12, "pct+", tags=[(9.0, "#fff", "+9.0%")], right_min=12).pw
+
+
+def test_bars_with_losses_scale_by_size_and_draw_a_loss_red():
+    class Ui:
+        def flash_bg(self, k):
+            return None
+
+    rows = [{"label": "A", "v": 0.1, "fmt": "pct"}, {"label": "B", "v": -0.2, "fmt": "pct"},
+            {"label": "C", "v": 0.05, "fmt": "pct", "color": "#26c6da"}]
+    a, b, c = (ln[-1] for ln in P._bar_rows("q", rows, 30, Ui(), False, False))
+    halves = lambda x: 2 * x[0].count("▄") + x[0].count("▖")  # noqa: E731
+    assert halves(b) == 2 * halves(a) > 0 and b[1] == DN and c[1] == "#26c6da" and a[1] == AMBER

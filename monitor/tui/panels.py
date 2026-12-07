@@ -424,7 +424,7 @@ def bar_text(frac: float, w: int) -> str:
 
 
 def _bar_rows(pid: str, rows: list, w: int, ui, flash: bool, parts: bool) -> list:
-    top = max([1e-9, *(r.get("v") or 0 for r in rows)])
+    top = max([1e-9, *(abs(r.get("v") or 0) for r in rows)])     # a loss is drawn by its size, red (render/bars.js)
     texts = [fmt(r.get("v"), r.get("fmt"))[0] for r in rows]
     vw = max((tw(t) for t in texts), default=0)
     lw = min(max((tw(r.get("label")) for r in rows), default=0), max(8, (w - vw - 3) // 2))
@@ -437,7 +437,7 @@ def _bar_rows(pid: str, rows: list, w: int, ui, flash: bool, parts: bool) -> lis
             seg(" " + pad(r.get("label"), lw) + " ", fg),
             seg(pad(text, vw, True), fg, ui.flash_bg(f"{pid}|{r.get('label')}|v") if flash else None),
             seg(" "),
-            seg(bar_text((r.get("v") or 0) / top, bw), AMBER),
+            seg(bar_text(abs(r.get("v") or 0) / top, bw), r.get("color") or (DN if (r.get("v") or 0) < 0 else AMBER)),
         )
         if parts and r.get("text"):
             indent = lw + vw + bw + 3
