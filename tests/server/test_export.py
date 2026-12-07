@@ -46,6 +46,18 @@ def test_export_writes_public_static_site(tmp_path, monkeypatch, web):
     assert (out / "app" / "render" / "kpi.js").exists()
 
 
+def test_export_never_lists_aka_words(tmp_path, monkeypatch, web):
+    """aka words name the local terminal's old screens: the public screens.json never carries them."""
+    from dataclasses import replace
+    scr, _, _ = make_screen(tmp_path, monkeypatch, panels=PANELS)
+    eng = Engine({scr.id: replace(scr, aka={"OLD": "x"}),
+                  "SOON": Screen("SOON", "Later", 2, status="soon", public=True, aka={"OLD2": "y"})},
+                 Store(tmp_path / "store"), Recorder(), ctx=Ctx(buffer_dir=tmp_path))
+    export(tmp_path / "docs", engine=eng, web_dir=web)
+    reg = json.loads((tmp_path / "docs" / "data" / "screens.json").read_text(encoding="utf-8"))
+    assert [s["id"] for s in reg["screens"]] == ["FAKE", "SOON"] and not any("aka" in s for s in reg["screens"])
+
+
 def test_export_cached_without_payload_fails(tmp_path, monkeypatch, web):
     with pytest.raises(RuntimeError, match="no stored payload"):
         export(tmp_path / "docs", engine=_engine(tmp_path, monkeypatch), cached=True, web_dir=web)

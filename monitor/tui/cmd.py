@@ -77,9 +77,17 @@ def _screen_of(sid: str, c: dict) -> dict:
     return {"type": "screen", "id": sid, "param": None} if scr["status"] == "live" else {"type": "soon", "id": sid}
 
 
+def _aka_of(word: str, c: dict) -> dict | None:
+    """cmd.js akaOf: the live screen a word is another name for (its `aka`: word → panel); it wins over that id."""
+    return next((s for s in c.get("screens", []) if s["status"] == "live" and word in (s.get("aka") or {})), None)
+
+
 def _help_of(rest: list, c: dict) -> dict:
     if not rest:
         return {"type": "help", "screen": None, "param": None}
+    home = _aka_of(rest[0], c)
+    if home:
+        return {"type": "help", "screen": home["id"], "param": None}
     scr = next((s for s in c.get("screens", []) if s["id"] == rest[0]), None)
     if not scr:
         return _err(f"UNKNOWN SCREEN {rest[0]}")
@@ -283,6 +291,9 @@ def parse(text, c: dict) -> dict:
     verb = BY_WORD.get(head)
     if verb:
         return verb["parse"](rest, c)
+    home = _aka_of(head, c)  # another word for a screen: open it on that panel
+    if home:
+        return {"type": "screen", "id": home["id"], "param": None, "focus": home["aka"][head]}
     scr = next((x for x in c.get("screens", []) if x["id"] == head), None)
     if scr:
         if scr["status"] != "live" or not scr.get("param"):

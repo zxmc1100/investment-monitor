@@ -118,6 +118,8 @@ export function parse(input, ctx) {
   const [head, ...rest] = words;
   const verb = BY_WORD.get(head);
   if (verb) return verb.parse(rest, ctx);
+  const home = akaOf(head, ctx);                   // another word for a screen: open it on that panel
+  if (home) return { type: "screen", id: home.id, param: null, focus: home.aka[head] };
   if (isPrivate(head, ctx)) return { type: "private", id: head };
   const scr = (ctx.screens ?? []).find((s) => s.id === head);
   if (scr) {
@@ -138,6 +140,10 @@ export function parse(input, ctx) {
   return { ...err(`UNKNOWN: ${head} — NOT A COMMAND OR A TICKER IN YOUR BOOK`), lookup: text };
 }
 
+// The live screen a word is another name for (a Screen's `aka`: word → the panel it opens on); it wins over a screen
+// of that id.
+const akaOf = (word, ctx) => (ctx.screens ?? []).find((s) => s.status === "live" && Object.hasOwn(s.aka ?? {}, word));
+
 // An unparametrized screen by id: live → open it, otherwise SOON.
 function screenOf(id, ctx) {
   if (isPrivate(id, ctx)) return { type: "private", id };
@@ -149,6 +155,8 @@ function screenOf(id, ctx) {
 // HELP: this screen's; HELP <SCREEN> [<PARAM>]: that screen's (the app fetches its definitions).
 function helpOf([id, param], ctx) {
   if (!id) return { type: "help", screen: null, param: null };
+  const home = akaOf(id, ctx);
+  if (home) return { type: "help", screen: home.id, param: null };
   if (isPrivate(id, ctx)) return { type: "private", id };
   const scr = (ctx.screens ?? []).find((s) => s.id === id);
   if (!scr) return err(`UNKNOWN SCREEN ${id}`);

@@ -33,6 +33,7 @@ def test_entry_shape():
                          "public": False, "tiers": ["daily"], "param": False, "build": None}
     b = Screen("MODEL", "Model", 5, tiers=("heavy",), build_cmd=("-m", "monitor", "build", "model"), build_eta="~10 MIN")
     assert b.entry()["build"] == "~10 MIN"                          # BUILD MODEL's notice
+    assert Screen("HOME", "Home", aka={"OLD": "x"}).entry()["aka"] == {"OLD": "x"}   # words that open it on a panel
 
 
 def test_accepts_defaults_to_params_and_can_be_widened():

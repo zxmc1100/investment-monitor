@@ -1090,6 +1090,21 @@ def test_a_fit_table_never_scrolls_or_cuts_its_rows_come_in_pages(app):
     assert A.P.page_of(40, 26, 26) == {"per": 26, "pages": 2, "page": 1}   # render/table.js pageOf
 
 
+def test_an_aka_word_opens_its_screen_on_its_panel_in_the_default_view(app):
+    """app.js route(): an aka word (cmd.parse `focus`) puts the cursor on that panel and drops the view it kept."""
+    next(s for s in app.reg["screens"] if s["id"] == "OPT")["aka"] = {"OLD": "portfolios"}
+    app.table_state({"id": "portfolios"})["pick"] = "X"
+    app.run("OLD")
+    assert app.id == "OPT" and app.focus == "portfolios" and "pick" not in app.tables["portfolios"]
+    app.focus, app.tables["portfolios"]["pick"] = "frontier", "X"
+    app.run("old")                                        # already there: the same
+    assert app.focus == "portfolios" and "pick" not in app.tables["portfolios"]
+    app.tables["portfolios"]["pick"] = "X"
+    app.run("PORT")
+    app.run("OPT")                                        # by its own id: as ever, the view kept
+    assert app.focus is None and app.tables["portfolios"]["pick"] == "X"
+
+
 def test_on_a_book_every_trade_call_names_it(app, api):
     """BOOK <NAME> (api.js useBook): the trades a book's screen reads and writes are that book's — elsewhere yours."""
     from monitor.tui.client import Api

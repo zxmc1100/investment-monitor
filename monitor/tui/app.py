@@ -325,8 +325,9 @@ class App:
     def here(self) -> str:
         return f"{self.id} {self.param}" if self.param else (self.id or "")
 
-    def go(self, sid: str, param: str | None = None, via_back: bool = False) -> None:
-        """app.js route(): a screen, or a notice saying why not."""
+    def go(self, sid: str, param: str | None = None, via_back: bool = False, focus: str | None = None) -> None:
+        """app.js route(): a screen, or a notice saying why not; `focus` (an aka word's panel): the cursor there, in its
+        default view."""
         if self.ask_state:
             self.cancel_ask()
         scr = next((s for s in self.reg["screens"] if s["id"] == sid), None)
@@ -345,14 +346,19 @@ class App:
             self.note(bad, not scr or scr["status"] != "soon")
             return
         key = C.key_of(sid, param)
+        if focus:
+            (self.tables.get(focus) or {}).pop("pick", None)
+            self.gen += 1  # another view under the same id: no kept chart of the old one
         if key == self.key:
+            self.focus = focus or self.focus
             return
         if self.key and not via_back:
             self.back = C.push_back(self.back, self.key)
         self.id, self.param, self.key = sid, param, key
         self.api.book = param if sid == "BOOK" else None  # BOOK <NAME>: every trade call names that book
         self.payload = self.live = self.cold = None
-        self.max = self.focus = self.field = None
+        self.max = self.field = None
+        self.focus = focus
         self.mode = "normal" if self.mode == "insert" else self.mode
         self.scroll = 0
         self.running.clear()
@@ -1323,7 +1329,7 @@ class App:
         fail = lambda e: self.note(why(e), True)
         kind = a["type"]
         if kind == "screen":
-            self.go(a["id"], a.get("param"))
+            self.go(a["id"], a.get("param"), focus=a.get("focus"))
         elif kind == "help":
             self.show_help(a.get("screen"), a.get("param"))
         elif kind == "fullscreen":

@@ -63,6 +63,7 @@ const cmd = $("#cmd");
 const S = {
   reg: { screens: [], private: [] }, id: null, param: null, key: null, back: [], backNav: false, resetScroll: false, payload: null, live: null, conn: !api.isStatic,
   running: new Set(), tables: {}, ranges: {}, mode: {}, horizon: {}, hidden: loadHidden(), max: null, focus: null,
+  open: null,                                       // {id, focus}: an aka word's screen and the panel it opens on
   ac: { items: [], i: 0, moved: false }, history: [], hi: -1, disposers: {}, noticeT: null,
   lookup: { q: "", items: [] }, lookupT: null, alerts: { active: 0, down: false }, alertErr: null,
   builds: {},                                       // screen builds in progress or failed (build.js)
@@ -111,6 +112,9 @@ function route() {
   const viaBack = S.backNav;                       // this hash change is an Esc-back: don't push
   S.backNav = false;
   const r = routeOf(location.hash);
+  const open = S.open?.id === r.id ? S.open.focus : null;
+  S.open = null;
+  if (open) delete S.tables[open]?.pick;           // the panel an aka word opens on shows its default view
   const scr = S.reg.screens.find((s) => s.id === r.id);
   if (scr && !scr.param) r.param = null;
   const priv = !scr && S.reg.private.some((p) => p.id === r.id);       // a private screen in the snapshot
@@ -123,9 +127,12 @@ function route() {
     return;
   }
   const key = keyOf(r);
-  if (key === S.key) return;
+  if (key === S.key) {
+    if (open) { S.focus = open; if (S.payload) show(S.payload); else decorate(); }   // show: its views again
+    return;
+  }
   if (S.key && !viaBack) S.back = pushBack(S.back, hashOf({ id: S.id, param: S.param }));
-  Object.assign(S, { id: r.id, param: r.param, key, payload: null, live: null, max: null, focus: null, resetScroll: true });
+  Object.assign(S, { id: r.id, param: r.param, key, payload: null, live: null, max: null, focus: open, resetScroll: true });
   api.useBook(r.id === "BOOK" ? r.param : null);   // BOOK <NAME>: every trade call names that book
   S.running.clear();
   load();
@@ -737,7 +744,11 @@ function run(text) {
   if (local) { notice(local); return; }
   const fail = (e) => notice(api.why(e), true);
   switch (a.type) {
-    case "screen": location.hash = hashOf(a); break;
+    case "screen":
+      S.open = a.focus ? { id: a.id, focus: a.focus } : null;
+      if (a.focus && location.hash === hashOf(a)) route();    // the same hash fires no hashchange
+      else location.hash = hashOf(a);
+      break;
     case "help": showHelp(a.screen, a.param); break;
     case "private": notice(localOnlyMsg(a.id)); break;
     case "fullscreen": if (framed) askFull(); else toggleFullscreen(); break;   // framed: the page around owns it

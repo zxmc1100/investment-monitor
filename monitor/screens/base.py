@@ -148,6 +148,7 @@ class Screen:
     # Cheap and local (no network): its due tiers compute in the request itself — never queued behind the
     # network tiers — and only its code or your inputs make them due, never age (TRADES).
     inline: bool = False
+    aka: dict[str, str] = field(default_factory=dict)   # other words that open it: word → the panel they focus
 
     def run(self, tier: str, ctx: Ctx, param: str | None = None) -> Any:
         return self.compute(tier, ctx) if self.params is None else self.compute(tier, ctx, param)
@@ -168,7 +169,8 @@ class Screen:
                 "param": self.params is not None,
                 **({"param_name": self.param_name, "unknown_param": self.unknown_param}
                    if self.params is not None else {}),
-                "build": (self.build_eta or "BUILD") if self.build_cmd else None}
+                "build": (self.build_eta or "BUILD") if self.build_cmd else None,
+                **({"aka": dict(self.aka)} if self.aka else {})}
 
     def code_version(self) -> str:
         return code_version(self.deps)

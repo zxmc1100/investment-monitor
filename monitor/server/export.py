@@ -79,16 +79,17 @@ def export(out_dir: Path = config.DOCS_DIR, *, engine: Engine | None = None, cac
             src = Engine(engine.screens, engine.store if cached else Store(Path(tmp)), Broker(),
                          ctx=replace(engine.ctx, watchlist=None, alerts=None), workers=0, prefs_path=None)
             for sid, scr in engine.screens.items():
+                entry = {k: v for k, v in scr.entry().items() if k != "aka"}   # aka words name local screens
                 if not scr.public or scr.params is not None:      # local terminal only: named, never published
                     if sid not in addon:
                         entries.append({"id": scr.id, "fkey": scr.fkey, "title": scr.title, "public": False})
                     continue
                 if scr.status != "live":
-                    entries.append(scr.entry())
+                    entries.append(entry)
                     continue
                 if reason := src.cold_reason(sid):         # e.g. OPT with one position: publish the rest
                     print(f"skipped {sid}: {reason}", file=sys.stderr)
-                    entries.append({**scr.entry(), "cold": reason})
+                    entries.append({**entry, "cold": reason})
                     continue
                 payload = src.build_stored(sid) if cached else src.compute_now(sid, force=True)
                 if payload is None:
@@ -96,7 +97,7 @@ def export(out_dir: Path = config.DOCS_DIR, *, engine: Engine | None = None, cac
                 (data / f"{sid}.json").write_text(json.dumps(public_view(payload), allow_nan=False, separators=(",", ":")),
                                                   encoding="utf-8")
                 published.append(sid)
-                entries.append(scr.entry())
+                entries.append(entry)
         (data / "screens.json").write_text(json.dumps({"screens": entries}, allow_nan=False), encoding="utf-8")
         shutil.copytree(web_dir / "app", stage / "app")
         (stage / "index.html").write_text(page.replace(LIVE_META, STATIC_META), encoding="utf-8")

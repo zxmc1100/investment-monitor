@@ -45,6 +45,9 @@ SCREENS = [
     {"id": "MOM", "title": "Momentum", "fkey": 5, "status": "live", "param": False, "build": "~10 MIN"},
     {"id": "SOON", "title": "Later", "fkey": 9, "status": "soon", "param": False},
     {"id": "ALRT", "title": "Alerts", "fkey": 7, "status": "live", "param": False},
+    # an aka word opens its screen on a panel, and wins over a screen of that id still registered
+    {"id": "HOME", "title": "Home", "fkey": None, "status": "live", "param": False, "aka": {"OLD": "plan"}},
+    {"id": "OLD", "title": "Old", "fkey": None, "status": "live", "param": False},
 ]
 # two lines left on a chart: ROI % paths, gaps on each side (chart.js spreadLine)
 # a price chart's trade markers (common.price_chart `trade`): a first buy, a sale, a full exit (chart.js tradeTip)
@@ -369,6 +372,10 @@ def _cmd_cases():
         "help sec",
         "help sec acme.de",
         "help nope",
+        "OLD",
+        "old",
+        "HELP OLD",
+        "help home",
     ]
     out = {}
     for t in inputs:
@@ -767,6 +774,12 @@ def test_every_case_answers_alike(cases, js):
         mine = _jsonable(py())
         bad += [f"{name} {e}" for e in same(js[name], mine)]
     assert not bad, f"{len(bad)} differences:\n" + "\n".join(bad[:60])
+
+
+def test_an_aka_word_opens_its_screen_on_its_panel():
+    want = {"type": "screen", "id": "HOME", "param": None, "focus": "plan"}
+    assert C.parse("OLD", CTX) == want and C.parse("old", CTX) == want
+    assert C.parse("HELP OLD", CTX) == C.parse("HELP HOME", CTX) == {"type": "help", "screen": "HOME", "param": None}
 
 
 def test_help_lists_the_browsers_verbs():
