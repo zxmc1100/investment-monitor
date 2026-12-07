@@ -1085,6 +1085,16 @@ def test_a_strip_of_a_country_no_zone_covers_goes_to_the_zone_beside_it_only_whe
     assert shape(model.absorb_slivers([ne])[0]["geometry"]).bounds == (0.0, 0.0, 9.95, 10.0)
 
 
+def test_a_strip_the_reference_draws_as_the_states_own_is_no_sliver(monkeypatch):
+    # Mount Lebanon between the coast and Hezbollah's zone is thin, but Atlynx draws it as Lebanon's own ground (a zone
+    # named as its country, drawn nothing): it went to Hezbollah, whose ground in Beirut is only the Dahieh
+    from shapely.geometry import box, mapping, shape
+    monkeypatch.setattr(model.control, "_shapes", lambda: {"AAA": box(0, 0, 10, 10)})
+    short = {"kind": "held", "holder": "X", "src": "atlynx", "geometry": mapping(box(0, 0, 9.95, 10))}
+    own = {"AAA": box(0, 0, 10, 10).difference(box(0, 0, 9.95, 10))}           # the reference's own drawing of that strip
+    assert shape(model.absorb_slivers([short], own)[0]["geometry"]).bounds == (0.0, 0.0, 9.95, 10.0)
+
+
 def test_a_thin_country_beside_a_zone_is_a_country_not_a_sliver(monkeypatch):
     from shapely.geometry import box, mapping, shape
     monkeypatch.setattr(model.control, "_shapes", lambda: {"AAA": box(0, 0, 10, 10), "BUF": box(10, 0, 10.05, 10)})
@@ -1125,6 +1135,20 @@ def test_a_breakaway_takes_openstreetmaps_outline_on_its_claimants_ground(monkey
     got = {a["name"]: shape(a["geometry"]) for a in model.areas({"osm_areas": osm})}
     assert got["Transnistria"].equals(box(7.5, 2.5, 10, 7.5)) and got["Elsewhere"].equals(box(1, 1, 2, 2))
     assert shape([a for a in model.areas({}) if a["name"] == "Transnistria"][0]["geometry"]).equals(box(7, 2, 10, 8))
+
+
+def test_the_korean_dmz_is_two_km_each_side_of_the_demarcation_line(monkeypatch):
+    # Natural Earth's DMZ reached into the North in the west and stopped short of the line in the east; the Armistice
+    # draws it 2 km each side of the Military Demarcation Line — our border between the two
+    from shapely.geometry import box
+    monkeypatch.setattr(model.control, "_shapes", lambda: {"PRK": box(126, 38, 128, 39), "KOR": box(126, 37, 128, 38)})
+    ne = {"kind": "buffer", "holder": None, "src": "naturalearth", "geometry": mapping(box(126.5, 37.5, 127.5, 38.6))}
+    south = shape(model._dmz({**ne, "name": "Korean Demilitarized Zone (south)", "claimants": ["KOR"]})["geometry"])
+    north = shape(model._dmz({**ne, "name": "Korean Demilitarized Zone (north)", "claimants": ["PRK"]})["geometry"])
+    assert south.bounds[1] == pytest.approx(38 - 2 / 110.57, abs=1e-3) and south.bounds[3] == pytest.approx(38)
+    assert north.bounds[1] == pytest.approx(38) and north.bounds[3] == pytest.approx(38 + 2 / 110.57, abs=1e-3)
+    assert south.bounds[0] == pytest.approx(126) and south.bounds[2] == pytest.approx(128)    # the whole line
+    assert model._dmz({**ne, "name": "Somewhere"})["geometry"] == ne["geometry"]
 
 
 def test_a_breakaway_named_as_one_of_our_countries_is_that_country():

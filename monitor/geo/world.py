@@ -502,6 +502,14 @@ def precise_fill(shapes: dict, fills_geojson: dict, lines: list | None = None) -
     return coast_ends(out, shapes, shared_lines(shapes) if lines is None else lines)
 
 
+GRID = 1e-9    # ° (~0.1 mm) — snap-rounded overlay: GEOS's plain one returned land outside the sea it was cut by
+
+
+def _share(cells, sea):
+    """What of the cells lies in the sea, snap-rounded (plain, the Voronoi cells by Monaco gave France Monaco's land)."""
+    return shapely.intersection(cells, sea, grid_size=GRID)
+
+
 def coast_ends(out: dict, shapes: dict, lines: list) -> dict:
     """Within COAST_R of where two countries' precise borders meet the sea, each spot of the fills' sea (and of the
     coast the precise outlines leave out) to the country of the nearest precise coast: the coarse fills give the sea
@@ -552,7 +560,7 @@ def coast_ends(out: dict, shapes: dict, lines: list) -> dict:
             if (lost := shapely.intersection(g, sea)).area > 0:
                 cut.setdefault(k, []).append(lost)
         for i in set(owner):
-            mine = shapely.intersection(shapely.union_all(cells[ci[owner == i]]), sea)
+            mine = _share(shapely.union_all(cells[ci[owner == i]]), sea)
             if not mine.is_empty:
                 add.setdefault(i, []).append(mine)
                 placed.append(mine)

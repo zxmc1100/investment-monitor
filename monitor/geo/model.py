@@ -103,19 +103,20 @@ def areas(p: dict) -> list[dict]:
     live = p.get("deepstate", {}).get("areas", [])
     out = [{**a, "claimants": [a["claimant"]], "backer": None, "src": "deepstate"} for a in live]
     out += [a for a in world.disputed() if not (live and a.get("superseded_by") == "deepstate")]
-    out = [_on_osm(_as_country(a), p.get("osm_areas") or {}) for a in out]
+    out = [_on_osm(_as_country(_dmz(a)), p.get("osm_areas") or {}) for a in out]
     for title, mod in p.get("wiki_control", {}).items():
         out += [{**f["properties"], "geometry": f["geometry"]} for f in control.zones(title, mod, p.get("districts"))]
     out += [{**f["properties"], "geometry": f["geometry"]} for f in control.presence(p.get("sievcac", {}), p.get("districts"))]
     drawn = shapely.union_all([shapely.make_valid(shape(a["geometry"])) for a in out if a.get("src") == "wikipedia"])
     out += [{**f["properties"], "geometry": f["geometry"]}
             for f in control.ucdp_presence(p.get("ucdp_events", {}), p.get("districts"), drawn)]
+    ground = {}
     if p.get("atlynx_zones"):                   # the owner's reference: where it draws a country, ours goes
         theirs, ground = atlynx_zones(p["atlynx_zones"], (sources.meta().get("atlynx_zones", {}).get("fetched") or "")[:10])
         theirs = unstacked(theirs)
         out = redrawn(out, theirs)
         out = [b for a in out for b in [_around(a, ground, theirs) if a.get("src") in OURS else a] if b] + theirs
-    out = absorb_slivers(out)
+    out = absorb_slivers(out, ground)
     mc = _map_colours()
     named = {c["name"].lower() for c in world.countries().values()}      # a country's own label says these
     actors = p.get("ucdp_actors") or {}                                    # CPP → Communist Party of the Philippines
@@ -134,6 +135,24 @@ def areas(p: dict) -> list[dict]:
 
 
 SNAP = 0.04         # ° — a strip of a country no zone covers, thinner than twice this beside a zone, is that zone's
+
+
+DMZ = {"Korean Demilitarized Zone (north)": ("PRK", "KOR"), "Korean Demilitarized Zone (south)": ("KOR", "PRK")}
+DMZ_KM = 2          # the 1953 Armistice: 2 km each side of the Military Demarcation Line
+
+
+def _dmz(a: dict) -> dict:
+    """Natural Earth's Korean DMZ halves drawn as the Armistice defines them: DMZ_KM on each side of the Military
+    Demarcation Line, our border between the two Koreas (its polygons reached into the North in the west and stopped
+    short of the line in the east)."""
+    sides = DMZ.get(a.get("name"))
+    s = control._shapes()
+    if sides is None or not set(sides) <= set(s):
+        return a
+    line = shapely.union_all([l for _, _, l in world.shared_lines({k: s[k] for k in sides})])
+    k = np.array([111.32 * math.cos(math.radians(38)), 110.57])         # km a degree at the line's latitude
+    band = shapely.transform(shapely.buffer(shapely.transform(line, lambda c: c * k), DMZ_KM), lambda c: c / k)
+    return {**a, "geometry": world._geojson(shapely.intersection(band, s[sides[0]])) or a["geometry"]}
 
 
 def _as_country(a: dict) -> dict:
@@ -158,11 +177,13 @@ def _on_osm(a: dict, osm: dict) -> dict:
     return a if g.is_empty else {**a, "geometry": world._geojson(g) or a["geometry"]}
 
 
-def absorb_slivers(out: list[dict]) -> list[dict]:
+def absorb_slivers(out: list[dict], drawn: dict | None = None) -> list[dict]:
     """A zone drawn on its source's own borders stops a hair short of ours: the strip between (a country's colour and
     a double line along the border) goes to the zone it touches most. Only strips thinner than 2 × SNAP, only beside
     an Atlynx zone (Natural Earth's areas share our borders), never most of a country (Cyprus's UN buffer zone is a
-    thin country: N. Cyprus took it whole, and Dhekelia) — a country's own thin ground elsewhere stays."""
+    thin country: N. Cyprus took it whole, and Dhekelia), never what Atlynx itself draws there (`drawn`: iso → its
+    ground, the state's own included — Mount Lebanon is thin beside Hezbollah's zone) — a country's own thin ground
+    elsewhere stays."""
     shapes = control._shapes()
     geoms = [shapely.make_valid(shape(a["geometry"])) for a in out]
     tree = shapely.STRtree(geoms)
@@ -178,6 +199,8 @@ def absorb_slivers(out: list[dict]) -> list[dict]:
         zones = shapely.union_all(mine)
         # only near a zone's edge (3 × SNAP: a thick remainder stays thicker than the opening removes)
         rest = shapely.difference(shapely.intersection(c, shapely.buffer(shapely.boundary(zones), 3 * SNAP, quad_segs=2)), zones)
+        if (drawn or {}).get(iso) is not None:
+            rest = shapely.difference(rest, drawn[iso])
         if rest.is_empty:
             continue
         # square-cornered opening: a convex corner comes back whole (round joins left crumbs at every corner)
