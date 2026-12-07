@@ -36,7 +36,9 @@ BORDERS_JSON = config.WEB_DIR / "app" / "geo" / "borders.json"   # the lines two
 COUNTRIES_JSON = Path(__file__).with_name("countries.json")
 TOL = 0.02                                 # simplifying tolerance in degrees (~2 km)
 BORDER_TOL = 0.005                         # the countries' own: ~500 m, under a pixel at zoom 7 (rivers stay rivers)
-ND = 3                                     # decimals kept (~100 m)
+ND = 3                                     # decimals the build files keep (~100 m: world.json, land.json …)
+ZND = 4                                    # decimals of what the map draws over the precise tiles (zones, fronts: ~11 m)
+ZTOL = 0.0005                              # ° those are simplified by (≤ ~60 m: at 0.01 a zone grew km-long spikes)
 
 
 def _poly(g):
@@ -45,22 +47,23 @@ def _poly(g):
     return MultiPolygon(parts) if len(parts) != 1 else parts[0]
 
 
-def _geojson(g) -> dict | None:
-    """A geometry rounded to ND decimals as GeoJSON lists (a part that rounds to nothing goes); None when empty."""
-    g = shapely.transform(g, lambda a: a.round(ND))
-    g = _poly(g if g.is_valid else shapely.make_valid(g))      # a coast that rounding folded onto itself
+def _geojson(g, nd: int = ZND) -> dict | None:
+    """A geometry snapped to an nd-decimal grid as GeoJSON lists, kept valid (a part that snaps to nothing goes); None
+    when empty. Rounded alone, an islet fell to too few points and repairing that refused (Glorioso Islands)."""
+    g = shapely.set_precision(g if g.is_valid else shapely.make_valid(g), 10.0 ** -nd)
+    g = _poly(shapely.transform(g, lambda a: a.round(nd)))     # the grid's floats written as nd decimals
     if g.is_empty:
         return None
     return json.loads(json.dumps(mapping(g)))
 
 
-def _geojson_lines(g) -> dict | None:
-    """Lines as GeoJSON at the map's precision (ND decimals), simplified like the borders."""
-    g = shapely.simplify(shapely.transform(g, lambda a: a.round(ND)), TOL / 4)
+def _geojson_lines(g, tol: float = ZTOL, nd: int = ZND) -> dict | None:
+    """Lines as GeoJSON at the map's precision (nd decimals), simplified by tol."""
+    g = shapely.simplify(shapely.transform(g, lambda a: a.round(nd)), tol)
     return None if g.is_empty else json.loads(json.dumps(mapping(g)))
 
 
-def simplify(geometry: dict, tol: float = TOL) -> dict | None:
+def simplify(geometry: dict, tol: float = ZTOL) -> dict | None:
     """One Polygon / MultiPolygon simplified for the map (rings never collapse or cross). Pure."""
     return _geojson(shapely.simplify(_poly(shapely.make_valid(shape(geometry))), tol, preserve_topology=True))
 
@@ -146,7 +149,7 @@ def build(countries_geojson: dict) -> tuple[dict, dict]:
     for f, g in zip(src, shapes):
         p = f["properties"]
         iso = _iso3(p)
-        if _geojson(g) is None:
+        if _geojson(g, ND) is None:
             continue                            # mc: Natural Earth's map colour (1-9, neighbours differ)
         parts.setdefault(iso, []).append((g, p.get("MAPCOLOR9") or 0, p.get("POP_EST") or 0))
         sov = sovs.get(p.get("SOV_A3")) if p.get("TYPE") in ("Dependency", "Country", "Disputed") else None
@@ -166,7 +169,7 @@ def build(countries_geojson: dict) -> tuple[dict, dict]:
                       "pop": p.get("POP_EST"), "gdp_musd": p.get("GDP_MD"), "aliases": sorted(names),
                       **({"sov": sov} if sov and sov != iso else {})}
     mc = {iso: max(v, key=lambda x: x[2])[1] for iso, v in parts.items()}      # its most populous unit's colour
-    feats = [{"type": "Feature", "id": k, "geometry": _geojson(shapely.union_all([g for g, _, _ in v])),
+    feats = [{"type": "Feature", "id": k, "geometry": _geojson(shapely.union_all([g for g, _, _ in v]), ND),
               "properties": {"iso": iso, "mc": mc.get(table[iso].get("sov"), mc[iso])}}
              for k, (iso, v) in enumerate(parts.items())]
     return ({"type": "FeatureCollection", "source": "Natural Earth 1:10m admin-0 countries (public domain)",
@@ -279,7 +282,7 @@ def land_fill(world_geojson: dict, islands: list | None = None, sov: dict | None
         whole = g if strip is None or strip.is_empty else shapely.union(g, strip)
         if i in extra:
             whole = shapely.union_all([whole, *extra[i]], grid_size=1e-6)
-        out.append({**f, "geometry": _geojson(whole)})
+        out.append({**f, "geometry": _geojson(whole, ND)})
     return {**world_geojson, "features": [f for f in out if f["geometry"]]}
 
 
@@ -472,7 +475,7 @@ def coarse(world_geojson: dict, precise_shapes: dict) -> dict:
         top = max(parts, key=lambda x: x.area)
         return _poly([x for x in parts if x.area >= SKERRY or x is top])
     shapes = shapely.coverage_simplify([big(precise_shapes[f["properties"]["iso"]]) for f in feats], BORDER_TOL)
-    out = [{**f, "geometry": geom} for f, s in zip(feats, shapes) if (geom := _geojson(_poly(shapely.make_valid(s))))]
+    out = [{**f, "geometry": geom} for f, s in zip(feats, shapes) if (geom := _geojson(_poly(shapely.make_valid(s)), ND))]
     return {**world_geojson, "features": out}
 
 
@@ -613,7 +616,7 @@ def build_disputed(geojson: dict, land=None, beside: list[dict] | None = None, c
             continue
         same = next((c for c in countries or [] if (x := shapely.intersection(g, c).area) > 0.9 * g.area and x > 0.9 * c.area), None)
         cut = same if same is not None else g if land is None else g.intersection(land)
-        geom = _geojson(shapely.simplify(cut if not cut.is_empty else g, TOL / 4, preserve_topology=True))
+        geom = _geojson(shapely.simplify(cut if not cut.is_empty else g, ZTOL, preserve_topology=True))   # drawn as a zone
         if geom is None:
             continue
         holder, claimants = FIX.get(name) or _note(note, "SELF")
@@ -632,7 +635,7 @@ def build_claims(geojson: dict) -> dict:
     """Claim lines drawn at sea (Natural Earth's China point of view: the nine-dash line) as map lines. Pure."""
     lines = [shapely.simplify(shape(f["geometry"]), TOL / 4) for f in geojson["features"] if f.get("geometry")]
     return {"type": "FeatureCollection", "source": "Natural Earth 1:10m maritime indicator, China (public domain)",
-            "features": [{"type": "Feature", "geometry": _geojson_lines(shapely.union_all(lines)),
+            "features": [{"type": "Feature", "geometry": _geojson_lines(shapely.union_all(lines), TOL / 4, ND),
                           "properties": {"name": "China's nine-dash line", "by": "CHN"}}] if lines else []}
 
 

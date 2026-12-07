@@ -270,7 +270,6 @@ ATLYNX_ZONES = ("sahel_polygons_oct2026",                 # when its config name
                 "somalia_polygons", "libya_polygons_oct2026", "CAR_polygons", "haiti_polygons_oct2026",
                 "colombia_groups_oct2026", "mozambique_ism_oct2026", "ambazonia_nov2026", "npa_nov2026", "papua_nov2026")
 ZONE_Z = 9                      # the zoom read: a unit ~19 m (measured on Beirut: ≤ 24 m off zoom 12, a few seconds a file)
-ZONE_TOL = 0.0005               # ° simplified: ≤ ~60 m (0.01 drew Beirut's Hezbollah ground 600 m past Atlynx's line)
 ZONE_KEYS = ("holder", "claimant", "WP_Name", "MapTint_3", "GENC_3", "Map_Label", "name", "groups", "state", "side_a", "side_b", "as_of",
              "confidence", "label", "g")
 
@@ -304,7 +303,8 @@ def _atlynx_zones() -> bytes:
 
 
 def _atlynx_archive(b: bytes) -> list[dict]:
-    """One archive's zones read at ZONE_Z: each feature's pieces across tiles unioned, simplified by ZONE_TOL."""
+    """One archive's zones read at ZONE_Z: each feature's pieces across tiles unioned, simplified by world.ZTOL (at
+    0.01° Beirut's Hezbollah ground grew a spike 600 m past Atlynx's line)."""
     from monitor.geo import pmtiles, world
     groups: dict[tuple, list] = {}
     for z, x, y, t in pmtiles.tiles(b, min(pmtiles.header(b)["maxzoom"], ZONE_Z)):
@@ -313,11 +313,11 @@ def _atlynx_archive(b: bytes) -> list[dict]:
                 props = tuple((k, str(f["props"][k]).strip()) for k in ZONE_KEYS if f["props"].get(k) is not None)
                 groups.setdefault((f["layer"], props), []).append(f["geometry"])
     return [{"layer": layer, "props": dict(props), "geometry": g} for (layer, props), parts in groups.items()
-            if (g := world._geojson(shapely.union_all(parts).simplify(ZONE_TOL))) is not None]
+            if (g := world._geojson(shapely.union_all(parts).simplify(world.ZTOL))) is not None]
 
 
 ENERGY_MONTH = "2026-10"                # the energy layer's month when the Atlynx config names none
-ENERGY_Z = 4                            # the pipelines read at this zoom (~0.01°), merged per line
+ENERGY_Z = 8                            # the pipelines read at this zoom (a unit ~40 m), merged per line
 PIPE_SHOWN = ("op", "con", "pro")       # operating, building, proposed (cancelled, shelved, retired, idle: not drawn)
 
 
@@ -341,8 +341,7 @@ def _atlynx_energy() -> bytes:
         got[name] = json.loads(_get(f"{ATLYNX}/data/energy-{name}-{month}.json", timeout=120))
     out = parse.atlynx_energy(got["lines"], got["lng"], got["oil-terminals"])
     out["pipes"] = [{**out["pipes"].get(i, {}), "id": i, "geometry": g} for i, parts in routes.items()
-                    if (g := world._geojson_lines(shapely.set_precision(
-                        shapely.line_merge(shapely.union_all(parts)).simplify(0.02), 0.01))) is not None]
+                    if (g := world._geojson_lines(shapely.line_merge(shapely.union_all(parts)))) is not None]
     out["month"] = month
     return json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode()
 

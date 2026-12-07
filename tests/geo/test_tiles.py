@@ -144,3 +144,19 @@ def test_osm_outlines_replace_natural_earths_units_on_one_island_the_rest_its_re
     assert got["TUR"] is units["TUR"]
     split = world.with_osm(units, {3: shapely.union(box(0, 6, 2, 7), box(8, 6, 10, 7))}, {"CYN": (3, (-1, 5))})
     assert split["CYN"].equals(box(0, 6, 2, 7))                                        # one relation, two units by longitude
+
+
+GLORIOSO = "MULTIPOLYGON (((47.2978592 -11.5930506, 47.2982025 -11.5928824, 47.2982025 -11.5933869, 47.2978592 -11.5930506)), ((47.3000908 -11.5695073, 47.3088455 -11.5774113, 47.3098755 -11.5794293, 47.3093605 -11.5826245, 47.3031807 -11.589351, 47.2995758 -11.5901918, 47.2978592 -11.5900237, 47.2896194 -11.5858196, 47.2887611 -11.583129, 47.2865295 -11.5812792, 47.2848129 -11.5767386, 47.2858429 -11.5737116, 47.2894478 -11.5706845, 47.2954559 -11.5681619, 47.3000908 -11.5695073)), ((47.3316765 -11.5710208, 47.3313332 -11.5716935, 47.3309898 -11.5713572, 47.3316765 -11.5710208)), ((47.3778534 -11.5249377, 47.3773384 -11.5246013, 47.3778534 -11.5242649, 47.3778534 -11.5249377)), ((47.3768234 -11.5193871, 47.3756218 -11.5173686, 47.3728752 -11.516864, 47.3776817 -11.5146773, 47.37957 -11.5151819, 47.3768234 -11.5193871)))"
+
+
+def test_a_shape_rounding_folds_is_snapped_whole_never_refused():
+    # Glorioso Islands as Atlynx draws them: rounded to the grid, an islet collapsed to too few points and repairing the
+    # result refused ("Overlay input is mixed-dimension") — the whole disputes archive was lost
+    g = world._geojson(shapely.from_wkt(GLORIOSO), nd=3)
+    assert g is not None and shapely.geometry.shape(g).is_valid and shapely.geometry.shape(g).area > 0
+
+
+def test_what_the_map_draws_over_the_tiles_keeps_four_decimals_the_build_files_three():
+    sq = box(10.00012, 0, 10.0006, 0.0004)
+    assert shapely.geometry.shape(world._geojson(sq)).bounds[0] == 10.0001          # ~11 m: a zone, a front
+    assert world._geojson(sq, nd=world.ND) is None                                  # world.json's 3 decimals: gone

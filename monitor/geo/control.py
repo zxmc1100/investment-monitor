@@ -283,7 +283,7 @@ def _active(iso: str, pts: list, districts: dict | None, src: str, rev: str, dra
         here = Counter(pts[i][2] for i in np.nonzero(shapely.contains_xy(u, xs, ys))[0])
         if here and not (drawn is not None and shapely.area(shapely.intersection(u, drawn)) > u.area / 2):
             ground.setdefault(max(sorted(here), key=here.get), []).append(u)
-    return [{"type": "Feature", "geometry": world._geojson(shapely.simplify(shapely.union_all(us), 0.01)),
+    return [{"type": "Feature", "geometry": world._geojson(shapely.simplify(shapely.union_all(us), world.ZTOL)),
              "properties": {"name": g, "kind": "presence", "holder": g, "claimants": [iso], "backer": None,
                             "src": src, "rev": rev, "towns": len(us), "edges": level}}
             for g, us in sorted(ground.items())]

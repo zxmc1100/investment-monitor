@@ -58,7 +58,7 @@ def deepstate(raw: bytes) -> dict:
         kind = "held" if fill in HELD_FILLS else "contested" if fill in CONTESTED_FILLS else None
         if kind is None:
             continue
-        geom = world.simplify(_flat(g), tol=0.01)
+        geom = world.simplify(_flat(g))
         if geom is None:
             continue
         name = str(p.get("name") or "").split("///")
@@ -856,7 +856,7 @@ def sea(raw: bytes) -> dict:
             if ps and ps not in names:
                 names.append(ps)
             edges.append([a, b, round(sum(km(p, q) for p, q in zip(line, line[1:]))), names.index(ps) if ps else -1,
-                          shapely.get_coordinates(shapely.simplify(shapely.linestrings(line), 0.05)).round(2).tolist()])
+                          shapely.get_coordinates(shapely.simplify(shapely.linestrings(line), 0.005)).round(3).tolist()])
     return {"nodes": nodes, "edges": edges, "passages": [PASSAGES.get(n, n.upper()) for n in names]}
 
 
