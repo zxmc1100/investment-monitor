@@ -20,3 +20,8 @@ def test_the_risk_column_sorts_by_severity_in_both_directions_and_no_risk_stays_
     assert key == "sev"
     assert [r["risk"] for r in sort_rows(p["rows"], key, "desc")] == ["WAR", "CONFLICT", "VIOLENCE", "TENSE", "SANCTIONED", None]
     assert [r["risk"] for r in sort_rows(p["rows"], key, "asc")] == ["SANCTIONED", "TENSE", "VIOLENCE", "CONFLICT", "WAR", None]
+
+
+def test_the_country_table_offers_a_find_field():
+    p = screen._countries({"A": {"name": "Calm", "deaths": None, "held": None, "univ": None}}, held=False)
+    assert p["find"] == "FIND A COUNTRY · ISO OR NAME"

@@ -260,6 +260,7 @@ function ui(pid) {
       S.tables[id].cursor = key; S.tables[id].reveal = true; rerender(id); followers(id);
     },
     toggleClosed(id) { const t = S.tables[id]; t.showClosed = !t.showClosed; rerender(id); },
+    redraw: (id) => rerender(id),                                     // a table's own state changed (its find field)
     followKey: (p) => (p.follows ? S.tables[p.follows]?.cursor ?? null : null),
     // a pick the panel no longer offers (PORT's book lost PRICE) gives way to its default
     pickOf: (p) => (p.picks?.includes(S.tables[p.id]?.pick) ? S.tables[p.id].pick : p.pick),

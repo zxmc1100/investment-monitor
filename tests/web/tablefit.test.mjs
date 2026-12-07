@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTextCol, pickCols, pickSort, dropOrder, pageChips } from "../../web/app/render/table.js";
+import { isTextCol, pickCols, pickSort, dropOrder, pageChips, findRows } from "../../web/app/render/table.js";
 
 test("only free-text columns shrink and ellipsize; numbers, tickers, dates and sparks keep their width", () => {
   assert.equal(isTextCol({ k: "name", fmt: "text" }), true);
@@ -59,4 +59,17 @@ test("page chips: all when few, else first, last and a window round the cursor's
   assert.deepEqual(pageChips(22, 0), [0, 1, 2, 3, 4, 5, null, 21]);
   assert.deepEqual(pageChips(22, 10), [0, null, 8, 9, 10, 11, 12, null, 21]);
   assert.deepEqual(pageChips(22, 21), [0, null, 16, 17, 18, 19, 20, 21]);
+});
+
+test("find: a row by its key or a text column, word starts first, case and accents ignored", () => {
+  const cols = [{ k: "iso", fmt: "tkr" }, { k: "name", fmt: "text" }, { k: "deaths", fmt: "int" }];
+  const rows = [{ iso: "BIH", name: "Bosnia and Herz.", deaths: 12 }, { iso: "NER", name: "Niger" }, { iso: "CUW", name: "Curaçao" },
+    { iso: "PRK", name: "N. Korea" }, { iso: "KOR", name: "S. Korea" }];
+  const iso = (q) => findRows(rows, cols, "iso", q).map((r) => r.iso);
+  assert.deepEqual(iso("ni"), ["NER", "BIH"]);           // Niger starts with it; Bosnia only holds it
+  assert.deepEqual(iso("CURACAO"), ["CUW"]);
+  assert.deepEqual(iso("korea"), ["PRK", "KOR"]);         // a word of the name, the table's order kept
+  assert.deepEqual(iso("ner"), ["NER"]);                  // the ISO
+  assert.deepEqual(iso("12"), []);                        // numbers are not searched
+  assert.equal(findRows(rows, cols, "iso", "  ").length, 5);
 });

@@ -24,6 +24,17 @@ export function startCursor(rows, key, current, hint) {
   return hit ? hit[key] : rows[0]?.[key] ?? null;
 }
 
+// rows whose key or a text column holds the query — case and accents ignored (Curaçao), a word starting with it first
+// (Niger before Bosnia for "ni"), else the table's order; an empty query keeps every row. Pure.
+export function findRows(rows, cols, key, q) {
+  const norm = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const want = norm(q).trim();
+  if (!want) return rows;
+  const ks = [key, ...cols.filter(isTextCol).map((c) => c.k)];
+  const score = (r) => Math.min(...ks.map((k) => { const v = ` ${norm(r[k])}`; return v.includes(` ${want}`) ? 0 : v.includes(want) ? 1 : 2; }));
+  return rows.map((r) => [score(r), r]).filter(([s]) => s < 2).sort((a, b) => a[0] - b[0]).map(([, r]) => r);
+}
+
 // A row may override a column's format (MKT: FX at 4 decimals, the US 10Y in basis points). Pure.
 export const cellFmt = (r, c) => r?._fmt?.[c.k] ?? c.fmt;
 
@@ -91,7 +102,7 @@ function paginate(body, t, st, p, ui) {
   const trs = [...t.tBodies[0]?.rows ?? []];
   trs.forEach((tr) => { tr.hidden = false; });
   const h = (el) => el?.getBoundingClientRect().height ?? 0;  // fractional: a 15.17px row is not 15 (offsetHeight)
-  const room = body.getBoundingClientRect().height - h(t.tHead) - h(t.tFoot) - h(body.querySelector(".more"));
+  const room = body.getBoundingClientRect().height - h(t.tHead) - h(t.tFoot) - h(body.querySelector(".more")) - h(body.querySelector(".find"));
   // a twentieth of a row's slack: 44 rows of 15.17 px measured 43.99 and a whole row stood empty (GEO's COUNTRIES)
   const { per, pages, page } = pageOf(trs.length, Math.floor(room / (h(trs[0]) || 1) + 0.05),
     trs.findIndex((tr) => tr.classList.contains("cur")));
@@ -150,7 +161,12 @@ export function table(body, p, ui) {
   const cols = p.picks ? pickCols(p.cols, ui.pickOf(p)) : p.cols;
   const src = followed(p, ui.followKey(p));
   const closed = src.rows.filter((r) => r._closed).length;
-  const rows = sortRows(src.rows.filter((r) => st.showClosed || !r._closed), sortBy(p.cols, st.sort[0]), st.sort[1]);
+  const all = sortRows(src.rows.filter((r) => st.showClosed || !r._closed), sortBy(p.cols, st.sort[0]), st.sort[1]);
+  let rows = p.find ? findRows(all, cols, p.key, st.find) : all;        // a `find` table: the field's matches only
+  if (rows !== all && st.reveal && st.cursor != null && !rows.some((r) => String(r[p.key]) === String(st.cursor))) {
+    st.find = "";                                    // the cursor sent to a row the field hides (a map click): it gives way
+    rows = all;
+  }
   st.cursor = startCursor(rows, p.key, st.cursor, p.cursor);
   if (!rows.length && (p.follows || p.empty)) { body.innerHTML = `<div class="empty">${esc((p.follows && src.context) || p.empty || "NO ROWS")}</div>`; return; }
 
@@ -175,11 +191,26 @@ export function table(body, p, ui) {
     ? `<tfoot><tr class="tot">${cols.map((c) => (c.k in p.total ? cell(p.total, c, "__total__") : blankCell(c))).join("")}${fill}</tr></tfoot>`
     : "";
   const more = closed ? `<div class="more" data-act="closed">${st.showClosed ? "− HIDE" : "+ SHOW"} ${closed} CLOSED</div>` : "";
-  body.innerHTML = `<table class="grid-table"><thead><tr>${head}${fill.replaceAll("td", "th")}</tr></thead><tbody>${tbody}</tbody>${foot}</table>${more}`;
+  const find = p.find ? `<label class="find"><input data-field="find" value="${esc(st.find ?? "")}" placeholder="${esc(p.find)}" spellcheck="false" autocomplete="off">`
+    + `${st.find?.trim() ? `<span>${rows.length} OF ${all.length}</span>` : ""}</label>` : "";
+  body.innerHTML = `${find}<table class="grid-table"><thead><tr>${head}${fill.replaceAll("td", "th")}</tr></thead><tbody>${tbody}</tbody>${foot}</table>${more}`;
 
   body.querySelectorAll("th[data-col]").forEach((th) => th.addEventListener("click", () => ui.sortBy(p.id, th.dataset.col)));
   body.querySelectorAll("tbody tr").forEach((tr) => tr.addEventListener("click", () => ui.setCursor(p.id, tr.dataset.key)));
   body.querySelector('[data-act="closed"]')?.addEventListener("click", () => ui.toggleClosed(p.id));
+  // typing: the rows narrow and the cursor (the map follows it) goes to the best match; Esc empties the field, then
+  // leaves it; Enter leaves it on the match (Enter again: the row's own action)
+  const box = body.querySelector(".find input");
+  box?.addEventListener("input", () => {
+    st.find = box.value;
+    const hit = findRows(all, cols, p.key, st.find)[0];
+    if (hit && String(hit[p.key]) !== String(st.cursor)) ui.setCursor(p.id, hit[p.key]);
+    else ui.redraw(p.id);
+  });
+  box?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && box.value) { e.preventDefault(); e.stopPropagation(); box.value = ""; box.dispatchEvent(new Event("input")); }
+    else if (e.key === "Enter") { e.preventDefault(); box.blur(); }
+  });
   // A table wider than its panel goes .tight: columns flagged lo give way and cells pad less — measured, so a mid-width
   // window drops SHRS / AVG instead of scrolling the table sideways.
   const t = body.querySelector("table.grid-table");

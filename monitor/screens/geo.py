@@ -271,6 +271,7 @@ def _countries(nodes: dict, held: bool) -> dict:
             {"k": "univ", "label": "STOCKS", "fmt": "int", "vis": PRIV, "align": "r"}]
     return {"id": "countries", "n": 2, "title": "COUNTRIES", "type": "table", "span": 4, "vis": PRIV, "fit": True, "whole": True,
             "key": "iso", "sort": ["deaths", "desc"], "cols": cols, "rows": rows, "enter": "UNIV {key}",
+            "find": "FIND A COUNTRY · ISO OR NAME",          # a field over the table: 250 rows on 7 pages (the owner)
             "context": {"text": "ENTER → ITS STOCKS"}}
 
 
