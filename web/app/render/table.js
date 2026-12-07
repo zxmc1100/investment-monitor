@@ -30,7 +30,7 @@ export function findRows(rows, cols, key, q) {
   const norm = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const want = norm(q).trim();
   if (!want) return rows;
-  const ks = [key, ...cols.filter(isTextCol).map((c) => c.k)];
+  const ks = [key, ...cols.filter(isTextCol).map((c) => c.k), "_find"];     // _find: a full name behind a short one
   const score = (r) => Math.min(...ks.map((k) => { const v = ` ${norm(r[k])}`; return v.includes(` ${want}`) ? 0 : v.includes(want) ? 1 : 2; }));
   return rows.map((r) => [score(r), r]).filter(([s]) => s < 2).sort((a, b) => a[0] - b[0]).map(([, r]) => r);
 }

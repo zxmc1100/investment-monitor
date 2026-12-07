@@ -73,3 +73,10 @@ test("find: a row by its key or a text column, word starts first, case and accen
   assert.deepEqual(iso("12"), []);                        // numbers are not searched
   assert.equal(findRows(rows, cols, "iso", "  ").length, 5);
 });
+
+test("find: a row's _find text counts too (the full name behind a short one)", () => {
+  const cols = [{ k: "iso", fmt: "tkr" }, { k: "name", fmt: "text" }];
+  const rows = [{ iso: "ARE", name: "UAE", _find: "United Arab Emirates" }, { iso: "GBR", name: "UK", _find: "United Kingdom" }];
+  assert.deepEqual(findRows(rows, cols, "iso", "emir").map((r) => r.iso), ["ARE"]);
+  assert.deepEqual(findRows(rows, cols, "iso", "united").map((r) => r.iso), ["ARE", "GBR"]);
+});

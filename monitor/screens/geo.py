@@ -14,6 +14,7 @@ quote = your holdings by home country and the broker universe's names per countr
 from __future__ import annotations
 
 import json
+import re
 
 from monitor.geo import blocs, model, sources, tiles, world
 from monitor.portfolio import meta, snapshot
@@ -269,12 +270,32 @@ def _risk(n: dict) -> str | None:
 RISKS = ("WAR", "CONFLICT", "VIOLENCE", "TENSE", "SANCTIONED", None)      # _risk's words, worst first
 
 
+# COUNTRIES' short names (the owner: a compact panel): whole names first, then words; the card keeps the full name
+SHORT = {"United Arab Emirates": "UAE", "United States of America": "USA", "United States": "USA", "United Kingdom": "UK",
+         "Central African Republic": "C. African Rep.", "Heard I. and McDonald Is.": "Heard & McDonald Is.",
+         "U.S. Minor Outlying Is.": "US Minor Is.", "Br. Indian Ocean Ter.": "Br. Indian Ocean", "S. Geo. and the Is.": "S. Georgia Is.",
+         "Fr. S. Antarctic Lands": "Fr. Antarctic Lands", "Cyprus U.N. Buffer Zone": "Cyprus UN Buffer",
+         "Southern Patagonian Ice Field": "Patagonian Ice Field", "USNB Guantanamo Bay": "Guantanamo (US)"}
+WORDS = ((r"\bRepublic\b", "Rep."), (r"\bDemocratic\b", "Dem."), (r"\bIslands\b", "Is."), (r"\bIsland\b", "I."),
+         (r"\bTerritor(?:y|ies)\b", "Ter."), (r"\bSaint\b", "St."), (r" and ", " & "), (r"\bU\.S\.", "US"), (r"\bU\.N\.", "UN"))
+
+
+def short_name(name: str) -> str:
+    """A country's name as COUNTRIES writes it: UAE, USA, Dominican Rep., Trinidad & Tobago. Pure."""
+    if name in SHORT:
+        return SHORT[name]
+    for a, b in WORDS:
+        name = re.sub(a, b, name)
+    return name
+
+
 def _countries(nodes: dict, held: bool) -> dict:
     # what an investor reads at a glance: how bad, how deadly, what you hold there, what you could buy there; the
     # detail (GPR, sanctions, tariffs, blocs, trade) is on the map's card. Every country keeps its row (a map click
     # moves the cursor there); after the deadliest, by risk, holding, stocks — the ones with nothing, last, A → Z
-    rows = sorted(({"iso": iso, "name": n["name"], "risk": (rk := _risk(n)), "sev": len(RISKS) - 1 - RISKS.index(rk) if rk else None, "deaths": n["deaths"] or None,
-                    "held": n["held"], "univ": n["univ"]} for iso, n in nodes.items()),
+    rows = sorted(({"iso": iso, "name": short_name(n["name"]), "risk": (rk := _risk(n)), "sev": len(RISKS) - 1 - RISKS.index(rk) if rk else None, "deaths": n["deaths"] or None,
+                    "held": n["held"], "univ": n["univ"], **({"_find": n["name"]} if short_name(n["name"]) != n["name"] else {})}
+                   for iso, n in nodes.items()),
                   key=lambda r: (RISKS.index(r["risk"]), -(r["held"] or 0), -(r["univ"] or 0), r["name"]))
     cols = [{"k": "iso", "label": "ISO", "fmt": "tkr", "vis": PRIV},
             {"k": "name", "label": "COUNTRY", "fmt": "text", "vis": PRIV},
