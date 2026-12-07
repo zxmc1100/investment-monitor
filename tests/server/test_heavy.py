@@ -168,6 +168,23 @@ def test_a_build_child_past_its_wall_clock_limit_is_killed_and_reaped(tmp_path, 
     assert _dead(int(pid.read_text(encoding="utf-8"))) and not eng._children
 
 
+def test_a_screen_may_give_its_build_its_own_wall_clock_limit(tmp_path, monkeypatch):
+    # RATINGS' daily build measured 70 min (49 min of prices, 21 min of the first SEC ask): the global 60 min killed it
+    # every day. A screen's build_limit_min replaces the global limit for its build, both ways.
+    from monitor import config
+    monkeypatch.setattr(config, "BUILD_TIMEOUT_MIN", 0.01)              # 0.6 s: would kill the 1.5 s child
+    eng, _, _, art, _ = _engine(tmp_path, monkeypatch, f"import time; time.sleep(1.5); open({str(tmp_path / 'artifact.pkl')!r}, 'w').write('x')")
+    eng.screens["FAKE"] = dataclasses.replace(eng.screens["FAKE"], build_limit_min=0.5)
+    eng.build("FAKE")
+    assert eng.runner.wait_idle(15)
+    assert eng.live("FAKE")["error"] is None and art.exists()
+    monkeypatch.setattr(config, "BUILD_TIMEOUT_MIN", 60)
+    eng.screens["FAKE"] = dataclasses.replace(eng.screens["FAKE"], build_limit_min=0.01, build_cmd=("-c", "import time; time.sleep(30)"))
+    eng.build("FAKE")
+    assert eng.runner.wait_idle(15)
+    assert eng.live("FAKE")["error"]["error"].startswith("BuildFailed: build timed out after 0.01 min")
+
+
 def test_a_failure_while_reading_the_child_kills_and_reaps_it(tmp_path, monkeypatch):
     pid = tmp_path / "pid"
     script = (f"import os, time; open({str(pid)!r}, 'w').write(str(os.getpid())); "

@@ -260,4 +260,4 @@ MOVERS_TTL_MIN = 15      # movers refetch at most this often (one batched downlo
 
 # Builds: screens whose heavy tier runs a child process (Screen.build_cmd — none in the core; monitor.plugins)
 SCHEDULE_FILE = BUFFER_DIR / "schedule.json"      # month-start rebuilds: the day each screen was last tried
-BUILD_TIMEOUT_MIN = 60    # a build child running longer is killed (and its build lock counts as stale)
+BUILD_TIMEOUT_MIN = 60    # a build child running longer is killed, unless its screen sets build_limit_min

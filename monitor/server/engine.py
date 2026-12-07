@@ -157,7 +157,7 @@ class Engine:
         """Run the screen's build as a child process — another interpreter, so it holds neither
         _NET_LOCK nor the GIL — relaying its `STAGE i/n NAME` lines as job progress. A non-zero exit
         raises BuildFailed(last stderr line): the job fails and the stored part (last good) stays. A
-        child running past config.BUILD_TIMEOUT_MIN is killed (BuildFailed: timed out); on any way out
+        child running past its screen's build_limit_min (else config.BUILD_TIMEOUT_MIN) is killed (BuildFailed: timed out); on any way out
         of here a child still running is killed and reaped."""
         proc = subprocess.Popen([sys.executable, *scr.build_cmd, *extra], cwd=config.REPO_ROOT, text=True, bufsize=1,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
@@ -167,7 +167,7 @@ class Engine:
         tail: collections.deque[str] = collections.deque(maxlen=20)
         drain = threading.Thread(target=lambda: tail.extend(ln.rstrip() for ln in proc.stderr), daemon=True)
         drain.start()
-        limit = config.BUILD_TIMEOUT_MIN
+        limit = scr.build_limit_min or config.BUILD_TIMEOUT_MIN
         timed_out = threading.Event()
 
         def overdue() -> None:

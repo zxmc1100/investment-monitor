@@ -131,6 +131,7 @@ class Screen:
     # makes every tier due.
     build_cmd: tuple[str, ...] = ()
     build_eta: str = ""
+    build_limit_min: float | None = None    # the build's own wall-clock limit; None = config.BUILD_TIMEOUT_MIN
     stamp: Callable[[Ctx], float | None] | None = None
     monthly: bool = False               # the server rebuilds it at each month's start (server/schedule.py)
     daily: bool = False                 # ... or once a day (each day a terminal tab is open)
