@@ -888,6 +888,31 @@ def test_pmtiles_reads_a_vector_tile_square_back_in_degrees_with_its_properties(
     assert (round(x0), round(x1)) == (-90, 90) and round(y0, 1) == -round(y1, 1) and y1 > 60   # Mercator: ±66.5°
 
 
+def test_an_atlynx_zone_keeps_its_drawing_to_tens_of_metres():
+    # read at zoom 7 and simplified by 0.01° (~1 km), Beirut's Hezbollah ground grew a spike 600 m past Atlynx's line
+    from shapely.geometry import Point, shape
+    from monitor.geo import pmtiles
+    zz = lambda v: (v << 1) ^ (v >> 31)
+    ring = [(1000, 1000), (3000, 1000), (3000, 3000), (2012, 3000), (2012, 3012), (2000, 3012), (2000, 3000), (1000, 3000)]
+    geom = [9, zz(ring[0][0]), zz(ring[0][1]), (len(ring) - 1) << 3 | 2]
+    for (ax, ay), (bx, by) in zip(ring, ring[1:]):
+        geom += [zz(bx - ax), zz(by - ay)]
+    geom.append(15)
+    feat = _pb(2, 2, b"".join(_pb_varint(t) for t in (0, 0))) + _pb(3, 0, 3) + _pb(4, 2, b"".join(_pb_varint(g) for g in geom))
+    tile = _pb(3, 2, _pb(1, 2, b"zones") + _pb(2, 2, feat) + _pb(3, 2, b"WP_Name") + _pb(4, 2, _pb(1, 2, b"Hezbollah")) + _pb(5, 0, 4096))
+    tid = 305834                                                         # zoom 9, x 256, y 255: just north of 0°, 0°
+    root = _pb_varint(1) + _pb_varint(tid) + _pb_varint(1) + _pb_varint(len(tile)) + _pb_varint(1)
+    head = bytearray(127)
+    head[:8] = b"PMTiles\x03"
+    struct.pack_into("<11Q", head, 8, 127, len(root), 0, 0, 0, 0, 127 + len(root), len(tile), 1, 1, 1)
+    head[97], head[98], head[99], head[100], head[101] = 1, 1, 1, 0, 9
+    (f,) = sources._atlynx_archive(bytes(head) + root + tile)
+    z, x, y = pmtiles._zxy(tid)
+    n, unit = 1 << z, 360 / (1 << z) / 4096
+    tip = Point(x * 360 / n - 180 + 2006 * unit, pmtiles.decode(tile, z, x, y)[0]["geometry"].bounds[1])   # the tooth's tip
+    assert f["props"] == {"WP_Name": "Hezbollah"} and shape(f["geometry"]).distance(tip) * 111_000 < 60
+
+
 def test_atlynx_zones_draw_who_holds_ground_never_a_state_on_its_own_and_replace_ours_where_they_cover():
     sq = lambda x, y, d=0.5: {"type": "Polygon", "coordinates": [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]]}
     files = {"sahel": [

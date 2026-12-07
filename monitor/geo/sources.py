@@ -269,7 +269,8 @@ ATLYNX_ZONES = ("sahel_polygons_oct2026",                 # when its config name
                 "ethiopia_eritrea_polygons_oct2026_v3", "ME_polygons11NOV2026b", "yemen_nov2026b", "myanmar_polygons",
                 "somalia_polygons", "libya_polygons_oct2026", "CAR_polygons", "haiti_polygons_oct2026",
                 "colombia_groups_oct2026", "mozambique_ism_oct2026", "ambazonia_nov2026", "npa_nov2026", "papua_nov2026")
-ZONE_Z = 7                      # the zoom read: ~0.01° detail, a second a file (z12 = 4,000× the tiles)
+ZONE_Z = 9                      # the zoom read: a unit ~19 m (measured on Beirut: ≤ 24 m off zoom 12, a few seconds a file)
+ZONE_TOL = 0.0005               # ° simplified: ≤ ~60 m (0.01 drew Beirut's Hezbollah ground 600 m past Atlynx's line)
 ZONE_KEYS = ("holder", "claimant", "WP_Name", "MapTint_3", "GENC_3", "Map_Label", "name", "groups", "state", "side_a", "side_b", "as_of",
              "confidence", "label", "g")
 
@@ -289,7 +290,7 @@ def _atlynx_zones() -> bytes:
     """The Atlynx de facto map's own zones (the owner's reference; their drawing, kept local): each Custom Borders
     archive read at ZONE_Z, a feature's pieces across tiles unioned — who holds it and its codes, no descriptions —
     and its dispute archives (who holds, who claims: Kashmir, the Armenia–Azerbaijan heights, Essequibo …)."""
-    from monitor.geo import parse, pmtiles, world
+    from monitor.geo import parse
     out, names, disputes = {}, [], []
     for js in _atlynx_scripts('Url)("'):
         names += parse.atlynx_zone_names(js)
@@ -297,18 +298,22 @@ def _atlynx_zones() -> bytes:
     urls = {n: ATLYNX_TILES + n for n in names or ATLYNX_ZONES}
     urls |= {n.split("/")[-1]: ATLYNX_ROOT + quote(n) for n in disputes or ATLYNX_DISPUTES}
     for name, url in urls.items():
-        b = _get(url + ".pmtiles")
-        groups: dict[tuple, list] = {}
-        for z, x, y, t in pmtiles.tiles(b, min(pmtiles.header(b)["maxzoom"], ZONE_Z)):
-            for f in pmtiles.decode(t, z, x, y):
-                if f["geometry"].geom_type.endswith("Polygon"):
-                    props = tuple((k, str(f["props"][k]).strip()) for k in ZONE_KEYS if f["props"].get(k) is not None)
-                    groups.setdefault((f["layer"], props), []).append(f["geometry"])
-        out[name] = [{"layer": layer, "props": dict(props), "geometry": g}
-                     for (layer, props), parts in groups.items()
-                     if (g := world._geojson(shapely.union_all(parts).simplify(0.01))) is not None]
+        out[name] = _atlynx_archive(_get(url + ".pmtiles"))
         time.sleep(1)
     return json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def _atlynx_archive(b: bytes) -> list[dict]:
+    """One archive's zones read at ZONE_Z: each feature's pieces across tiles unioned, simplified by ZONE_TOL."""
+    from monitor.geo import pmtiles, world
+    groups: dict[tuple, list] = {}
+    for z, x, y, t in pmtiles.tiles(b, min(pmtiles.header(b)["maxzoom"], ZONE_Z)):
+        for f in pmtiles.decode(t, z, x, y):
+            if f["geometry"].geom_type.endswith("Polygon"):
+                props = tuple((k, str(f["props"][k]).strip()) for k in ZONE_KEYS if f["props"].get(k) is not None)
+                groups.setdefault((f["layer"], props), []).append(f["geometry"])
+    return [{"layer": layer, "props": dict(props), "geometry": g} for (layer, props), parts in groups.items()
+            if (g := world._geojson(shapely.union_all(parts).simplify(ZONE_TOL))) is not None]
 
 
 ENERGY_MONTH = "2026-10"                # the energy layer's month when the Atlynx config names none
