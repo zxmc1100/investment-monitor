@@ -806,6 +806,10 @@ def map_lines(p: dict, w: int, ui) -> list:
                 if key == "en" and n.get("en") else "" if key == "en" else " ".join(n.get("blocs") or []))
         out.append(line(seg(" " + clip(f"{iso} {n['name']:<24} {text:>10}  {tail}", w - 1),
                             AMBER if iso == cur else TEXT)))
+        if key == "held" and iso == cur:     # what makes up the share (web map.js card), a fund with how much of it is there
+            for nm, pct, there in n.get("hp") or []:
+                etf = f" · ETF, {there:.1f} % of it in {n['name']}" if there is not None else ""
+                out.append(line(seg(" " + clip(f"    {nm:<28} {pct:>5.1f} %{etf}", w - 1), AMBER)))
     return out
 
 

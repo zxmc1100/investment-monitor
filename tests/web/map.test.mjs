@@ -213,3 +213,11 @@ test("a zone's tip names it: its holder, else its own name; the kind in words", 
   assert.deepEqual(zoneTip({ holder: "Hezbollah", full: "Party of God", kind: "held" }), ["Hezbollah", "Party of God", "HELD"]);
   assert.deepEqual(zoneTip({ kind: "contested" }), ["CONTESTED", null, "CONTESTED"]);
 });
+
+test("EXPOSURE's card names what makes up the share held, a fund with how much of it is there", async () => {
+  const { cardHtml } = await import("../../web/app/render/map.js");
+  const card = cardHtml("ITA", { name: "Italy", held: 6.5, hp: [["Alpha Bank", 6.0, null], ["World Index ETF", 0.5, 1.0]] }, "EXPOSURE", { nodes: {} });
+  assert.match(card, /HELD<\/span><b>6\.5 % OF YOUR BOOK/);
+  assert.match(card, /Alpha Bank<\/span><b>6\.0 %<\/b>/);
+  assert.match(card, /World Index ETF<\/span><b>0\.5 % · ETF, 1\.0 % OF IT IN ITALY/);
+});

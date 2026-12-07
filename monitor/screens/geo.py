@@ -87,32 +87,42 @@ def compute(tier: str, ctx: Ctx) -> dict:
     if tier == "daily":
         return model.gather(force=ctx.force)
     if tier == "quote":
-        return {"exposure": _exposure(ctx), **_universe()}
+        ex, parts = _exposure(ctx)
+        return {"exposure": ex, "held_parts": parts, **_universe()}
     raise ValueError(f"GEO has no {tier!r} tier")
 
 
-def _exposure(ctx: Ctx) -> dict[str, float]:
-    """Your book by home country, % of value (funds looked through by their index's countries)."""
+def _exposure(ctx: Ctx) -> tuple[dict, dict]:
+    """Your book by home country, % of value (funds looked through by their index's countries), and its lines there."""
     try:
         book = snapshot.load_book(ctx.portfolio_csv)
     except Exception:                       # noqa: BLE001 — no or unreadable trades: no EXPOSURE, the rest draws
-        return {}
+        return {}, {}
     if not book.get("transactions"):
-        return {}
+        return {}, {}
     q = snapshot.quote_tier(book, buffer_dir=ctx.buffer_dir)
     total = sum(p["position_value"] for p in q["positions"])
     if total <= 0:
-        return {}
+        return {}, {}
     ident = identify({p["ticker"] for p in q["positions"]}, buffer_dir=ctx.buffer_dir, max_asks=0)
     weights = {p["ticker"]: p["position_value"] / total for p in q["positions"]}
     labels = {t: r["country"] for t, r in ident.items()}
     splits = {t: r["countries"] for t, r in ident.items() if r.get("countries")}
-    out = {}
-    for r in exposure_breakdown(weights, "country", labels, splits):
+    return by_country(exposure_breakdown(weights, "country", labels, splits), weights, {t: r["name"] for t, r in ident.items()})
+
+
+def by_country(rows: list[dict], weights: dict[str, float], names: dict[str, str]) -> tuple[dict, dict]:
+    """exposure_breakdown's countries → ({iso: % of the book}, {iso: [[name, % of the book, % of the fund there]]}),
+    the lines largest first; the last item None for a line that is not a fund looked through. Pure."""
+    tot, parts = {}, {}
+    for r in rows:
         iso = world.iso3(r["label"])
-        if iso and r["w"] > 0:
-            out[iso] = out.get(iso, 0) + r["w"] * 100
-    return out
+        if not iso or r["w"] <= 0:
+            continue
+        tot[iso] = tot.get(iso, 0) + r["w"] * 100
+        parts.setdefault(iso, []).extend([names.get(tk) or tk, round(f * 100, 2), round(f / weights[tk] * 100, 1) if etf else None]
+                                         for tk, f, etf in r["parts"])
+    return tot, {iso: sorted(p, key=lambda x: -x[1]) for iso, p in parts.items()}
 
 
 # ISIN countries that issue for companies at home elsewhere: US / Canadian depositary lines, offshore domiciles
@@ -160,7 +170,7 @@ def _r(v, nd=1):
 
 
 def _nodes(d: dict, q: dict) -> dict:
-    ex, un = q.get("exposure", {}), q.get("universe", {})
+    ex, hp, un = q.get("exposure", {}), q.get("held_parts", {}), q.get("universe", {})
     names = list(d.get("minerals", {}).get("minerals", {}))
     out = {}
     for iso, n in d["nodes"].items():
@@ -187,7 +197,7 @@ def _nodes(d: dict, q: dict) -> dict:
                     # its retaliatory tariffs against US actions (ITA): [in force, listed]
                     "ret": [sum(m["state"] == "IN FORCE" for m in n["retaliation"]), len(n["retaliation"])]
                     if n.get("retaliation") else None,
-                    "measures": n.get("measures", []), "held": _r(ex.get(iso), 2), "univ": len(un.get(iso) or []) or None,
+                    "measures": n.get("measures", []), "held": _r(ex.get(iso), 2), "hp": hp.get(iso), "univ": len(un.get(iso) or []) or None,
                     # shares at the card's precision (one decimal): a 0.0 % line says nothing there
                     "min": [[names.index(m), round(s, 1), r] for m, s, r in n.get("minerals", []) if round(s, 1) > 0],
                     "ports": n.get("ports"),            # its three busiest ports [[name, vessels]]

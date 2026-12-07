@@ -310,6 +310,24 @@ def test_the_tui_lists_every_view(tmp_path):
     assert panels.LINES["map"](m, 80, ui)[1][0][0].startswith(" UKR")          # the cursor's country first
 
 
+
+def test_the_tuis_exposure_names_the_cursors_lines_a_fund_with_how_much_of_it_is_there():
+    from monitor.tui import panels
+    m = {"pick": "EXPOSURE", "nodes": {"ITA": {"name": "Italy", "held": 6.5, "hp": [["Alpha Bank", 6.0, None], ["World Index ETF", 0.5, 1.0]]},
+                                       "DEU": {"name": "Germany", "held": 44.0, "hp": [["Bravo", 44.0, None]]}}}
+
+    class Ui:
+        def pick_of(self, p):
+            return None
+
+        def follow_key(self, p):
+            return "ITA"
+    text = ["".join(s[0] for s in ln) for ln in panels.map_lines(m, 100, Ui())]
+    i = next(k for k, t in enumerate(text) if t.startswith(" ITA"))
+    assert "Alpha Bank" in text[i + 1] and "6.0 %" in text[i + 1]
+    assert "World Index ETF" in text[i + 2] and "ETF, 1.0 % of it in Italy" in text[i + 2]
+    assert not any("Bravo" in t for t in text)                                   # only the cursor's lines
+
 def _xlsx(sheets: dict[str, list[list]]) -> bytes:
     """A minimal workbook as World Mining Data writes one: shared strings, numbers inline."""
     strings, sheet_xml = [], {}
@@ -1370,3 +1388,15 @@ def test_a_country_natural_earth_draws_too_big_takes_its_finer_outline_and_gives
     assert round(out["FRA"].area, 6) == round(4 + 1 - 0.4 * 0.3, 6)        # the rest of the blob is France's (longest border)
     assert round(out["ITA"].area, 6) == round(4 - 0.1 * 0.3, 6)            # and what the outline reaches is Italy's no more
     assert round(sum(g.area for g in out.values()), 6) == round(4 + 1 + 4, 6)
+
+
+def test_your_book_by_country_names_each_line_and_how_much_of_a_fund_lies_there():
+    from monitor.portfolio.meta import exposure_breakdown
+    from monitor.screens import geo as screen
+    weights = {"AAA.MI": 0.06, "WLD.AS": 0.5, "BBB.DE": 0.44}
+    rows = exposure_breakdown(weights, "country", {"AAA.MI": "Italy", "BBB.DE": "Germany"},
+                              {"WLD.AS": {"Italy": 0.01, "Germany": 0.03, "United States": 0.96}})
+    tot, parts = screen.by_country(rows, weights, {"AAA.MI": "Alpha Bank", "WLD.AS": "World Index ETF"})
+    assert tot["ITA"] == pytest.approx(6.5)
+    assert parts["ITA"] == [["Alpha Bank", 6.0, None], ["World Index ETF", 0.5, 1.0]]   # the fund: 1 % of it is Italy
+    assert parts["DEU"][0] == ["BBB.DE", 44.0, None]                                      # no name: its ticker

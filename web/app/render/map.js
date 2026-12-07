@@ -596,7 +596,10 @@ export function cardHtml(iso, n, view, p = {}, bases = []) {
         + head("BY FUEL") + list(n.en[2], ([f, gw]) => row(f, `${gw} GW`)) : row("WRI POWER PLANTS", "NONE LISTED"));
       break;
     case "EXPOSURE":
-      body = row("HELD", n.held != null ? `${n.held.toFixed(1)} % OF YOUR BOOK` : "NOTHING") + row("BROKER NAMES", n.univ ? `${n.univ} · ENTER → UNIV` : "NONE");
+      body = row("HELD", n.held != null ? `${n.held.toFixed(1)} % OF YOUR BOOK` : "NOTHING")
+        + list(n.hp ?? [], ([nm, pct, there]) => row(nm, `${pct.toFixed(1)} %`
+          + (there != null ? ` · ETF, ${there.toFixed(1)} % OF IT IN ${(n.name ?? iso).toUpperCase()}` : "")))   // a fund looked through
+        + row("BROKER NAMES", n.univ ? `${n.univ} · ENTER → UNIV` : "NONE");
       break;
     default:
       body = row("ARMED CONFLICT", war);
