@@ -160,3 +160,18 @@ def test_what_the_map_draws_over_the_tiles_keeps_four_decimals_the_build_files_t
     sq = box(10.00012, 0, 10.0006, 0.0004)
     assert shapely.geometry.shape(world._geojson(sq)).bounds[0] == 10.0001          # ~11 m: a zone, a front
     assert world._geojson(sq, nd=world.ND) is None                                  # world.json's 3 decimals: gone
+
+
+def test_the_coast_by_a_border_is_shared_out_alike_when_the_fast_cut_refuses_a_shape(monkeypatch):
+    # GEOS's clip_by_rect refused a precise outline ("Invalid number of points in LinearRing found 3") 25 minutes into
+    # geo map: the exact intersection takes over
+    aaa, bbb = box(0, 0, 0.01, 0.01), box(0.01, 0, 0.05, 0.01)
+    fills = {"features": [{"properties": {"iso": "AAA"}, "geometry": box(-0.01, -0.01, 0.025, 0.01).__geo_interface__},
+                          {"properties": {"iso": "BBB"}, "geometry": box(0.025, -0.01, 0.06, 0.01).__geo_interface__}]}
+    want = world.precise_fill({"AAA": aaa, "BBB": bbb}, fills)
+
+    def refuse(*a, **k):
+        raise shapely.errors.GEOSException("IllegalArgumentException: Invalid number of points in LinearRing found 3")
+    monkeypatch.setattr(shapely, "clip_by_rect", refuse)
+    got = world.precise_fill({"AAA": aaa, "BBB": bbb}, fills)
+    assert all(got[k].symmetric_difference(want[k]).area < 1e-12 for k in want)

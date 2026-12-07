@@ -47,6 +47,15 @@ def _poly(g):
     return MultiPolygon(parts) if len(parts) != 1 else parts[0]
 
 
+def clip(g, x0: float, y0: float, x1: float, y1: float):
+    """g cut to a rectangle: GEOS's fast cut, else (it refuses a ring the cut leaves degenerate: "Invalid number of
+    points in LinearRing found 3", 25 minutes into geo map) the exact intersection."""
+    try:
+        return shapely.clip_by_rect(g, x0, y0, x1, y1)
+    except shapely.errors.GEOSException:
+        return shapely.intersection(shapely.make_valid(g), shapely.box(x0, y0, x1, y1))
+
+
 def _geojson(g, nd: int = ZND) -> dict | None:
     """A geometry snapped to an nd-decimal grid as GeoJSON lists, kept valid (a part that snaps to nothing goes); None
     when empty. Rounded alone, an islet fell to too few points and repairing that refused (Glorioso Islands)."""
@@ -386,7 +395,7 @@ def with_osm(units: dict, osm: dict, which: dict = OSM_UNITS, first=None) -> dic
         rel, lons = which[iso]
         if iso not in units or rel not in osm:
             continue
-        g = osm[rel] if lons is None else shapely.clip_by_rect(osm[rel], lons[0], -90, lons[1], 90)
+        g = osm[rel] if lons is None else clip(osm[rel], lons[0], -90, lons[1], 90)
         if not (g := _poly(shapely.difference(g, taken))).is_empty:
             new[iso], taken = g, shapely.union(taken, g)
     if not new:
@@ -510,11 +519,11 @@ def coast_ends(out: dict, shapes: dict, lines: list) -> dict:
             disc = shapely.difference(disc, shapely.union_all([shapely.buffer(shapely.Point(d), r, quad_segs=8) for d in before]))
         frame = (c[0] - 3 * r, c[1] - 3 * r, c[0] + 3 * r, c[1] + 3 * r)    # beyond any spot's nearest coast
         local = {isos[j]: g for j in ground_tree.query(shapely.box(*frame))
-                 if not (g := _poly(shapely.clip_by_rect(shapes[isos[j]], *frame))).is_empty}
+                 if not (g := _poly(clip(shapes[isos[j]], *frame))).is_empty}
         if len(local) < 2 or disc.is_empty:
             continue
         held = {keys[j]: g for j in fill_tree.query(disc)
-                if not (g := shapely.intersection(shapely.clip_by_rect(out[keys[j]], *frame), disc)).is_empty}
+                if not (g := shapely.intersection(clip(out[keys[j]], *frame), disc)).is_empty}
         sea = shapely.difference(shapely.union_all(list(held.values())),
                                  shapely.union_all([*local.values(), *(g for k, g in held.items() if k not in shapes)]))
         if sea.area < 1e-12:

@@ -485,7 +485,7 @@ def seaward(geometries: list[dict]) -> list[dict]:
         around = shapely.buffer(z, ZONE_SEA, quad_segs=2)
         b = around.bounds
         try:
-            sea = shapely.difference(around, shapely.union_all([shapely.clip_by_rect(land[k], *b) for k in near[i]]))
+            sea = shapely.difference(around, shapely.union_all([world.clip(land[k], *b) for k in near[i]]))
         except shapely.errors.GEOSException:
             out.append(world._geojson(z) or g)
             continue
@@ -512,7 +512,7 @@ def _fit(zs: list, coarse: dict, fine: dict) -> list:
             homes.append(k)
             if k in fine:
                 b = shapely.buffer(z, 3 * FIT, quad_segs=2).bounds
-                part = world._poly(shapely.intersection(shapely.clip_by_rect(fine[k], *b), z))
+                part = world._poly(shapely.intersection(world.clip(fine[k], *b), z))
             if not part.is_empty:
                 pieces.append(part)
                 mine.setdefault(k, []).append((i, part))
@@ -528,7 +528,7 @@ def _fit(zs: list, coarse: dict, fine: dict) -> list:
             continue
         zones = shapely.union_all([p for _, p in held])
         band = shapely.buffer(shapely.boundary(zones), 3 * FIT, quad_segs=2)
-        rest = shapely.difference(shapely.intersection(shapely.clip_by_rect(fine[k], *band.bounds), band), zones)
+        rest = shapely.difference(shapely.intersection(world.clip(fine[k], *band.bounds), band), zones)
         if rest.is_empty:
             continue
         thin = shapely.difference(rest, shapely.buffer(shapely.buffer(rest, -FIT, join_style="mitre"), FIT, join_style="mitre"))
