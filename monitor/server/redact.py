@@ -170,6 +170,8 @@ def _panel(p: dict) -> dict | None:
         picks = [k for k in p.get("picks") or [] if k in views]
         if not picks:
             return None
+        if len(picks) == 1:                               # one public view left: the plain panel, as if it stood alone
+            return {**views[picks[0]], **{k: p[k] for k in ("id", "n", "span") if k in p}}
         pick = p.get("pick") if p.get("pick") in picks else picks[0]
         return {**{k: p[k] for k in ("id", "n", "span") if k in p}, "vis": PUBLIC, "picks": picks, "pick": pick,
                 "views": {k: views[k] for k in picks}}

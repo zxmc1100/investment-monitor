@@ -193,3 +193,21 @@ def test_surviving_panels_keep_their_numbers():
                     P(id="c", n=3, title="C", type="ledger", lines=[P(label="x", v=1.0)]),
                     P(id="e", n=5, title="E", type="ledger", lines=[P(label="x", v=1.0)])]}
     assert [(q["id"], q["n"]) for q in public_view(p)["panels"]] == [("a", 1), ("c", 3), ("e", 5)]
+
+
+def _tbl(**kw):
+    return P(id="w", n=2, title="W", type="table", key="k", cols=[P(k="k", label="K")], rows=[{"k": "a"}], **kw)
+
+
+def test_a_views_container_left_with_one_public_view_publishes_as_that_view():
+    priv = {"id": "w", "n": 2, "title": "W", "type": "table", "key": "k", "cols": [{"k": "k", "label": "K"}],
+            "rows": [{"k": "SECRET"}]}
+    box = P(id="w", n=2, span=7, picks=["A", "B"], pick="B", views={"A": _tbl(), "B": priv})
+    got = public_view({"panels": [box]})["panels"]
+    assert got == public_view({"panels": [_tbl(span=7)]})["panels"]
+    assert "views" not in got[0] and "SECRET" not in json.dumps(got)
+
+
+def test_two_public_views_stay_a_container():
+    box = P(id="w", n=2, picks=["A", "B"], pick="A", views={"A": _tbl(), "B": _tbl()})
+    assert public_view({"panels": [box]})["panels"][0]["picks"] == ["A", "B"]

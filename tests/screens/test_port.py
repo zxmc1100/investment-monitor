@@ -191,7 +191,8 @@ def test_public_view_leaks_nothing_private(frozen, tmp_path):
     s = json.dumps(pub)
     assert "4242.4242" not in s and "5237.07" not in s
     assert [q["id"] for q in pub["panels"]] == ["summary", "risk", "positions", "book", "roi"]
-    assert list(next(q for q in pub["panels"] if q["id"] == "book")["views"]) == ["ALLOCATION"]   # the public view
+    book = next(q for q in pub["panels"] if q["id"] == "book")
+    assert "views" not in book and "sectors" in book   # one public view left: the plain panel
     assert [c["k"] for c in panel(pub, "positions")["cols"]] == ["tkr", "name", "day", "w1", "m1", "m3", "m6", "ytd",
                                                                 "y1", "all", "wt", "pnlp", "p1y"]
     assert [i["k"] for i in panel(pub, "summary")["items"]] == ["DAY", "TOTAL", "XIRR /YR", "YTD", "YTD TWR"]
@@ -315,7 +316,7 @@ def test_allocation_detail_covers_every_sector_and_country(frozen, tmp_path):
     assert sum(r["v"] for r in p["sectors"]) == pytest.approx(100.0)
     assert sum(r["v"] for r in p["countries"]) == pytest.approx(100.0)
     assert sum(r["v"] for r in p["regions"]) == pytest.approx(100.0)
-    pub = panel(public_view(build(tmp_path)), "allocation")
+    pub = next(q for q in public_view(build(tmp_path))["panels"] if q["id"] == "book")
     assert {"sectors", "countries", "regions"} <= set(pub) and "€" not in json.dumps(pub)
 
 
