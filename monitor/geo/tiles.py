@@ -63,8 +63,10 @@ def _packed(field: int, ints) -> bytes:
 def _paths(g, kind: int) -> list[np.ndarray]:
     """Integer paths in tile units: repeated points dropped; a polygon's rings closed by the command, its outer ring
     positive by the surveyor's formula (clockwise, y down), holes negative; what rounds to nothing left out."""
-    out = []
-    for part in shapely.get_parts(g):
+    out, parts = [], shapely.get_parts(g)
+    while any(p.geom_type.startswith(("Multi", "Geometry")) for p in parts):   # make_valid nests a MultiPolygon in a collection
+        parts = shapely.get_parts(parts)
+    for part in parts:
         if part.is_empty:                        # snapping to whole units emptied it
             continue
         if kind == 2 and part.geom_type == "LineString":

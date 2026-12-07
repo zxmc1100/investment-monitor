@@ -192,3 +192,11 @@ def test_the_precise_ground_reads_back_whole_or_by_country(tmp_path):
     assert set(world.load_precise(f)) == {"AAA", "BBB"}                # `geo tiles` reads it all
     assert set(world.load_precise(f, ["BBB", "CCC"])) == {"BBB"}
     assert world.load_precise(f, []) == {} and world.load_precise(tmp_path / "none.sqlite") == {}
+
+
+def test_a_mended_shape_nested_in_a_collection_is_drawn_whole():
+    # make_valid gave China as a GeometryCollection holding a MultiPolygon (and a stray line): the mainland, one level
+    # down, was skipped and z3's eastern China tile came out as open sea
+    g = shapely.GeometryCollection([shapely.MultiPolygon([box(0, 0, 10, 10), box(20, 0, 30, 10)]), shapely.LineString([(0, 0), (5, 5)])])
+    assert len(tiles._paths(g, 3)) == 2
+    assert len(tiles._paths(g, 2)) == 1
