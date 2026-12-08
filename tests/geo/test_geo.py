@@ -1489,3 +1489,12 @@ def test_the_tuis_control_says_what_the_cursors_country_reaches_and_what_reaches
     assert "IRN PROXY: Houthis" in text and "IRN MILITIA SITES: KH 2 · Badr 1" in text
     ui.cur = "EGY"
     assert "INFLUENCE OF: Saudi Arabia" in "\n".join("".join(s[0] for s in ln) for ln in panels.map_lines(m, 100, ui))
+
+
+def test_a_backed_breakaway_names_its_backer_on_its_node():
+    """N. Cyprus is Turkey's (world.BACKER): its node carries `bk`, so the map tints it in Turkey's reach and its card
+    says BACKED BY (the owner, 2026-12-08: "how is northern cyprus not under turkish influence")."""
+    from monitor.screens import geo as screen
+    nodes = screen._nodes({"nodes": {"CYN": {"name": "N. Cyprus", "align": "NONE", "blocs": []},
+                                     "CYP": {"name": "Cyprus", "align": "WESTERN", "blocs": ["EU"]}}}, {})
+    assert nodes["CYN"]["bk"] == "TUR" and nodes["CYP"].get("bk") is None

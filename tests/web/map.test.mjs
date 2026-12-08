@@ -307,3 +307,55 @@ test("every layer's expressions are ones MapLibre takes: zoom only atop an inter
   }
   assert.deepEqual(bad, []);
 });
+
+test("a state's backed breakaways join its reach: IT BACKS on its side, BACKED BY on theirs (N. Cyprus, Abkhazia)", async () => {
+  const { withBacks, reachOf, cardHtml } = await import("../../web/app/render/map.js");
+  const nodes = { TUR: { blocs: [], name: "Turkey" }, CYN: { blocs: [], bk: "TUR", name: "N. Cyprus" }, RUS: { blocs: [] }, GEO: { blocs: [] } };
+  const fc = { features: [{ properties: { name: "Abkhazia", kind: "self", backer: "RUS", claimants: ["GEO"], fc: 3 } }] };
+  const r = withBacks(REACH, nodes, fc);
+  assert.deepEqual(reachOf(r, "TUR").out, [["backs", ["CYN"]]]);
+  assert.deepEqual(reachOf(r, "CYN").on, [["backs", "TUR"]]);
+  assert.deepEqual(reachOf(r, "RUS").out, [["backs", ["Abkhazia"]]]);
+  assert.deepEqual(reachOf(r, "ARE"), reachOf(REACH, "ARE"));            // the rest as it was
+  const f = focus("TUR", nodes, [], {}, r);
+  assert.ok(f.fill.CYN && f.reach[0][0] === "IT BACKS" && f.label.CYN === "IT BACKS");
+  assert.ok(focus("RUS", nodes, [], {}, r).zones.Abkhazia);
+  assert.match(cardHtml("CYN", nodes.CYN, "CONTROL", { reach: r, nodes }), /BACKED BY<\/span><b>Turkey/);
+  assert.match(cardHtml("TUR", nodes.TUR, "CONTROL", { reach: r, nodes }), /IT BACKS<\/span><b>N\. Cyprus/);
+  assert.deepEqual(reachOf(withBacks(undefined, nodes, null), "TUR").out, [["backs", ["CYN"]]]);
+});
+
+test("another group on ground the pick tints keeps its own colour (Houthis on Yemen beside Saudi Arabia)", async () => {
+  const { besideGroups } = await import("../../web/app/render/map.js");
+  const fc = { features: [{ properties: { holder: "Houthis", claimants: ["YEM"], state: "YEM", kind: "held", fc: 1 } },
+    { properties: { holder: "AQAP", claimants: ["YEM"], state: "YEM", kind: "held", fc: 2 } },
+    { properties: { holder: "ELN", claimants: ["COL"], state: "COL", kind: "held", fc: 3 } }] };
+  const reach = { inf: { SAU: [["influence", ["YEM"]]], IRN: [["proxy", ["Houthis"]]] } };
+  const n = { SAU: { blocs: [] }, YEM: { blocs: [] }, IRN: { blocs: [] }, COL: { blocs: [] } };
+  assert.deepEqual(besideGroups(focus("SAU", n, [], {}, reach), "SAU", fc).sort(), ["AQAP", "Houthis"]);
+  assert.deepEqual(besideGroups(focus("IRN", n, [], {}, reach), "IRN", fc), []);     // Iran's own shade covers them
+});
+
+test("a picked group: whoever backs it and whom it is tied to, painted kind by kind, each country's word for its tip", async () => {
+  const { groupFocus } = await import("../../web/app/render/map.js");
+  const n = { IRN: { blocs: [] }, ETH: { blocs: [] }, SAU: { blocs: [] } };
+  const h = groupFocus("Houthis", n, REACH);
+  assert.ok(h.fill.IRN && !h.fill.SAU);
+  assert.deepEqual(h.reach.map(([w, , k]) => [w, k]), [["BACKER (PROXY)", 1]]);
+  assert.equal(h.label.IRN, "BACKER (PROXY)");
+  const rsf = groupFocus("Rapid Support Forces (Sudan)", n, REACH);
+  assert.equal(rsf.label.ETH, "REPORTED TIE");
+  assert.deepEqual(groupFocus("ELN", n, REACH), { fill: {}, zones: {}, reach: [], label: {} });
+});
+
+test("hover over a country: its name and the legend's word for its colour", () => {
+  const n = { SDN: { blocs: [], name: "Sudan" }, ERI: { blocs: [] }, EGY: { blocs: [] } };
+  const f = focus("SDN", n, [], {}, REACH);
+  assert.equal(f.label.ERI, "ALLIED");
+  assert.equal(focus("SAU", { ...n, SAU: { blocs: [] } }, [], {}, REACH).label.EGY, "INFLUENCE");
+  const t = focus("FRA", { FRA: { blocs: ["NATO"] }, DEU: { blocs: ["NATO"] }, GRL: { blocs: [], sov: "DNK" }, DNK: { blocs: ["NATO"] } },
+    [["NATO", "NATO"]], {});
+  assert.equal(t.label.DEU, "NATO");
+  assert.equal(t.label.GRL, "NATO");                                    // Greenland as Denmark
+  assert.equal(f.label.SDN, undefined);                                 // the pick itself: its name says it
+});
