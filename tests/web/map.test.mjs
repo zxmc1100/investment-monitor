@@ -255,11 +255,11 @@ test("CONTROL's card says what a state reaches and what reaches it", async () =>
   const { cardHtml } = await import("../../web/app/render/map.js");
   const p = { reach: REACH, nodes: { ARE: { name: "United Arab Emirates" }, KEN: { name: "Kenya" }, TCD: { name: "Chad" },
     MAR: { name: "Morocco" }, SDN: { name: "Sudan" }, SAU: { name: "Saudi Arabia" }, ERI: { name: "Eritrea" } } };
-  const are = cardHtml("ARE", p.nodes.ARE, "CONTROL", p);
+  const are = cardHtml("ARE", p.nodes.ARE, "CONTROL", p).replace(/<a [^>]*>|<\/a>/g, "");   // names as text (links: data-go)
   assert.match(are, /ITS REACH/);
   assert.match(are, /INFLUENCE<\/span><b>Kenya · Chad · Libyan National Army/);
   assert.match(are, /MINOR INFLUENCE<\/span><b>Morocco/);
-  const sdn = cardHtml("SDN", p.nodes.SDN, "CONTROL", p);
+  const sdn = cardHtml("SDN", p.nodes.SDN, "CONTROL", p).replace(/<a [^>]*>|<\/a>/g, "");
   assert.match(sdn, /ALLIED<\/span><b>Eritrea/);
   assert.match(sdn, /INFLUENCE OF<\/span><b>Saudi Arabia/);
   assert.doesNotMatch(cardHtml("KEN", { name: "Kenya" }, "CONTROL", { nodes: p.nodes }), /REACH/);
@@ -269,8 +269,8 @@ test("a group's card says whose proxy it is and whom it is tied to", () => {
   const fc = { features: [{ properties: { holder: "Houthis", claimants: ["YEM"], kind: "held", fc: 1 } },
     { properties: { holder: "Rapid Support Forces (Sudan)", claimants: ["SDN"], kind: "held", fc: 2 } }] };
   const nd = { IRN: { name: "Iran" }, ETH: { name: "Ethiopia" } };
-  assert.match(groupCard("Houthis", fc, nd, REACH), /PROXY OF<\/span><b>Iran/);
-  assert.match(groupCard("Rapid Support Forces (Sudan)", fc, nd, REACH), /REPORTED TIE<\/span><b>Ethiopia/);
+  assert.match((groupCard("Houthis", fc, nd, REACH)).replace(/<a [^>]*>|<\/a>/g, ""), /PROXY OF<\/span><b>Iran/);
+  assert.match(groupCard("Rapid Support Forces (Sudan)", fc, nd, REACH).replace(/<a [^>]*>|<\/a>/g, ""), /REPORTED TIE<\/span><b>Ethiopia/);
 });
 
 test("legend: a reached group's zone is probed by its shade", () => {
@@ -320,8 +320,8 @@ test("a state's backed breakaways join its reach: IT BACKS on its side, BACKED B
   const f = focus("TUR", nodes, [], {}, r);
   assert.ok(f.fill.CYN && f.reach[0][0] === "IT BACKS" && f.label.CYN === "IT BACKS");
   assert.ok(focus("RUS", nodes, [], {}, r).zones.Abkhazia);
-  assert.match(cardHtml("CYN", nodes.CYN, "CONTROL", { reach: r, nodes }), /BACKED BY<\/span><b>Turkey/);
-  assert.match(cardHtml("TUR", nodes.TUR, "CONTROL", { reach: r, nodes }), /IT BACKS<\/span><b>N\. Cyprus/);
+  assert.match(cardHtml("CYN", nodes.CYN, "CONTROL", { reach: r, nodes }), /BACKED BY<\/span><b><a class="go" data-go="TUR"[^>]*>Turkey<\/a>/);
+  assert.match(cardHtml("TUR", nodes.TUR, "CONTROL", { reach: r, nodes }), /IT BACKS<\/span><b><a class="go" data-go="CYN"[^>]*>N\. Cyprus<\/a>/);
   assert.deepEqual(reachOf(withBacks(undefined, nodes, null), "TUR").out, [["backs", ["CYN"]]]);
 });
 
@@ -382,4 +382,21 @@ test("a zone that is a reach-tinted country's own ground takes its colour and it
   assert.equal(f.zones["N. Cyprus"], f.fill.CYN);
   assert.equal(f.label["N. Cyprus"], "IT BACKS");
   assert.deepEqual(f.reach.map(([w, , k]) => [w, k]), [["IT BACKS", 1]]);       // counted once
+});
+
+test("a name in the card's reach rows is a link to look at it: a country by its iso, a group by its zones' key", async () => {
+  const { cardHtml, groupCard, goBox } = await import("../../web/app/render/map.js");
+  const reach = { inf: { ISR: [["partners", ["SOL", "Suwayda Druze Insurgency"]]] } };
+  const nodes = { ISR: { blocs: [], name: "Israel" }, SOL: { blocs: [], name: "Somaliland" } };
+  const html = cardHtml("ISR", nodes.ISR, "CONTROL", { reach, nodes });
+  assert.match(html, /PARTNERS<\/span><b><a class="go" data-go="SOL"[^>]*>Somaliland<\/a> · <a class="go" data-go="Suwayda Druze Insurgency"[^>]*>Suwayda Druze Insurgency<\/a><\/b>/);
+  assert.match(html, /title="PARTNERS · Somaliland · Suwayda Druze Insurgency"/);
+  const fc = { features: [{ properties: { org: "Suwayda Druze Insurgency", fc: 2 }, geometry: { type: "Polygon", coordinates: [[[36, 32], [37, 32], [37, 33], [36, 32]]] } },
+    { properties: { org: "Suwayda Druze Insurgency", fc: 2 }, geometry: { type: "Polygon", coordinates: [[[36.5, 32.5], [38, 32.5], [38, 32.8], [36.5, 32.5]]] } },
+    { properties: { name: "Golan Heights", fc: null }, geometry: { type: "Polygon", coordinates: [[[35, 33], [36, 33], [36, 34], [35, 33]]] } }] };
+  assert.deepEqual(goBox("Suwayda Druze Insurgency", { SOL: [43, 8, 49, 11] }, fc), [36, 32, 38, 33]);
+  assert.deepEqual(goBox("SOL", { SOL: [43, 8, 49, 11] }, fc), [43, 8, 49, 11]);
+  assert.equal(goBox("Golan Heights", {}, fc), null);                                // no group's zone, no country
+  assert.match(groupCard("Houthis", { features: [{ properties: { org: "Houthis", fc: 1, state: "YEM", kind: "held" } }] }, { IRN: { name: "Iran" } }, { inf: { IRN: [["proxy", ["Houthis"]]] } }),
+    /PROXY OF<\/span><b><a class="go" data-go="IRN"[^>]*>Iran<\/a>/);
 });

@@ -77,12 +77,21 @@ export function groupCard(key, fc, nodes = {}, reach = null) {
   const full = parts.find((q) => q.full && q.full !== title)?.full;
   return `<h4>${esc(title)}</h4>${full ? `<div class="sub">${esc(full)}</div>` : ""}<h5>GROUND</h5>`
     + Object.entries(where).map(([c, ks]) => `<div class="kv"><span>${esc(nodes[c]?.name ?? c)}</span><b>${esc([...ks].join(" · "))}</b></div>`).join("")
-    + reachRows(reachOf(reach, key), (q) => nodes[q]?.name ?? q, (k, v) => `<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`);
+    + reachRows(reachOf(reach, key), (q) => nodes[q]?.name ?? q);
 }
 // a reach's card rows: what it reaches kind by kind, its ties, then who reaches it ("INFLUENCE OF")
-function reachRows(r, name, row) {
-  const its = [...r.out, ...byKind(r.ties)].map(([k, ts]) => row(reachWord(k), ts.map(name).join(" · "))).join("");
-  return (its ? `<h5>ITS REACH</h5>${its}` : "") + byKind(r.on).map(([k, sts]) => row(onWord(k), sts.map(name).join(" · "))).join("");
+// — each name a link (`data-go`: a country's iso, a group's key) that only looks at it: the pick stays (goBox)
+function reachRows(r, name) {
+  const row = (k, ts) => `<div class="kv" title="${esc(`${k} · ${ts.map(name).join(" · ")}`)}"><span>${esc(k)}</span><b>${
+    ts.map((t) => `<a class="go" data-go="${esc(t)}">${esc(name(t))}</a>`).join(" · ")}</b></div>`;
+  const its = [...r.out, ...byKind(r.ties)].map(([k, ts]) => row(reachWord(k), ts)).join("");
+  return (its ? `<h5>ITS REACH</h5>${its}` : "") + byKind(r.on).map(([k, sts]) => row(onWord(k), sts)).join("");
+}
+// what a card link frames: the country's box, else the box of every piece of the group with that key; null: neither. Pure.
+export function goBox(key, cboxes, fc) {
+  if (cboxes?.[key]) return cboxes[key];
+  const pieces = (fc?.features ?? []).filter((f) => f.properties.fc != null && (f.properties.org ?? f.properties.holder ?? f.properties.name) === key);
+  return boxes({ features: pieces.map((f) => ({ ...f, properties: { iso: "g" } })) }).g ?? null;
 }
 // the militia sites (served): a point each — its groups by short name, its kind, whether only its area is known. Pure.
 export function sitePoints(r) {
@@ -645,7 +654,7 @@ export function cardHtml(iso, n, view, p = {}, bases = []) {
       const shared = bases.filter((b) => (b.partners ?? []).includes(iso));     // another's base it serves in (KFOR, EU missions)
       const zones = grouped(on, (a) => [a.label ?? a.name ?? name(a.holder),
         a.towns ? towns(a) : a.kind === "held" && a.state && a.state !== iso ? `BY ${a.state}` : KIND[a.kind]]);   // ELN is no state
-      body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war) + reachRows(reachOf(p.reach, iso), name, row)
+      body = row(`ARMED CONFLICT ${p.acd_year ?? ""}`.trim(), war) + reachRows(reachOf(p.reach, iso), name)
         + (n.ms ? head("MILITIA SITES · BY GROUP") + list(n.ms, ([g, c]) => row(g, `${c} ${c > 1 ? "SITES" : "SITE"}`)) : "")
         + (zones.length ? head("GROUND IT DOES NOT HOLD") + list(zones, (r) => r) : "")
         + (buffers.length ? head("ON ITS SOIL") + list(buffers, (a) => row(a.label ?? a.name ?? "?", KIND.buffer)) : "")
@@ -911,10 +920,14 @@ function select(m, p, iso, fly) {
   const n = iso ? p.nodes?.[iso] : null;
   // no country: the view stays where it is (that region in the world's colours, as Atlynx)
   if (!n || !fly) return;
-  const box = m.boxes?.[iso];                  // the whole country in view, clear of the card; across the antimeridian: its label point
+  frame(m, m.boxes?.[iso], n);
+}
+
+// the whole box in view, clear of the card; across the antimeridian (or no box): the node's label point
+function frame(m, box, n = null, duration = 1600) {
   if (box && box[2] - box[0] < 180) {
-    m.map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: { top: 50, bottom: 50, left: m.card.offsetWidth + 40, right: 70 }, maxZoom: FIT_MAX, duration: 1600, essential: true });
-  } else m.map.flyTo({ center: [n.lon, n.lat], zoom: 2.4, speed: 1.2, curve: 1.6, essential: true });
+    m.map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: { top: 50, bottom: 50, left: m.card.offsetWidth + 40, right: 70 }, maxZoom: FIT_MAX, duration, essential: true });
+  } else if (n) m.map.flyTo({ center: [n.lon, n.lat], zoom: 2.4, speed: 1.2, curve: 1.6, essential: true });
 }
 
 // iso → [west, south, east, north] of its shapes. Pure.
@@ -953,6 +966,13 @@ async function create(p, ui) {
   el.innerHTML = `<div class="mapbox"></div><div class="legend"></div><div class="card" hidden></div><div class="tip" hidden></div>`;
   const m = { wl: p.tiles_v ? "land" : undefined, el, card: el.querySelector(".card"), legend: el.querySelector(".legend"), tip: el.querySelector(".tip"), p, sel: null, pick: null, hover: null, areas: null };
   m.boxes = boxes(await WORLD);
+  m.card.addEventListener("click", (e) => {        // a name in the card: look at it — the pick and its card stay
+    const go = e.target.closest?.("a.go")?.dataset.go;
+    if (!go) return;
+    e.preventDefault();
+    e.stopPropagation();
+    frame(m, goBox(go, m.boxes, m.areasFc), m.p?.nodes?.[go], 1200);
+  });
   m.mc = Object.fromEntries((await WORLD).features.map((f) => [f.properties.iso, f.properties.mc]));
   m.map = new ML.Map({ container: el.querySelector(".mapbox"), style: style(await WORLD, sourcesOf(p), p.tiles_v), center: [20, 25], zoom: 1.3,
     attributionControl: false, renderWorldCopies: true, dragRotate: false, maxPitch: 0 });
@@ -1142,9 +1162,7 @@ async function create(p, ui) {
       m.group = key;
       m.free = true;
       apply(m, m.p, m.ui);
-      const box = boxes({ features: (m.areasFc?.features ?? []).filter((f) => f.properties.fc != null && (f.properties.org ?? f.properties.holder ?? f.properties.name) === key)
-        .map((f) => ({ ...f, properties: { iso: "g" } })) }).g;
-      if (box) m.map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: { top: 50, bottom: 50, left: m.card.offsetWidth + 40, right: 70 }, maxZoom: FIT_MAX, duration: 1200, essential: true });
+      frame(m, goBox(key, null, m.areasFc), null, 1200);
       return;
     }
     const iso = m.map.queryRenderedFeatures(e.point, { layers: ["land"] })[0]?.properties?.iso;

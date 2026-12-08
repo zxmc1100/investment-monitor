@@ -346,6 +346,8 @@ tr.dn td { color: var(--dn); }
 .geomap .card::-webkit-scrollbar { display: none; }
 .geomap .card .close { position: absolute; top: 2px; right: 4px; background: none; border: 0; color: var(--dim); font: 14px var(--mono); cursor: pointer; padding: 0 2px; }
 .geomap .card .close:hover { color: var(--amber); }
+.geomap .card a.go { color: inherit; cursor: pointer; text-decoration: underline dotted var(--dim); text-underline-offset: 2px; }
+.geomap .card a.go:hover { color: var(--amber); }   /* a name in the card: a click looks at it, the pick stays */
 .geomap .card h4 { margin: 0 0 4px; color: var(--amber); font-size: 12px; } .geomap .card h4 i { color: var(--dim); font-style: normal; font-weight: 400; }
 .geomap .card .kv { display: flex; gap: 8px; white-space: nowrap; line-height: 1.5; }
 /* the card never cuts a word: a long name wraps, its figure stays whole on the right */
