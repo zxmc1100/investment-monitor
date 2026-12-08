@@ -143,14 +143,14 @@ export function withBacks(reach, nodes, fc) {
   return { ...(reach ?? {}), inf };
 }
 
-// A picked armed group in its backer's palette (the owner, 2026-12-08: as the backer's own pick draws it): the backer
-// in its accent, the group in the shade the backer's pick gives it, its own ties and reach in lighter shades of that
-// accent; no backer: its own colour `own` is the accent. Countries in `fill`, groups in `zones` (itself too), legend rows
-// `reach` [[word, colour, count]], each one's word `label` (the hover tip), the group's own `colour`. Pure.
+// A picked armed group in its backer's palette, the pick strongest (the owner, 2026-12-09: Iran's strong colour read as
+// the selection): the group in the backer's accent, the backer a lighter shade of it, the group's own ties and reach
+// lighter still; no backer: its own colour `own` is the accent. Countries in `fill`, groups in `zones` (itself too),
+// legend rows `reach` [[word, colour, count]], each one's word `label` (the hover tip), the group's own `colour`. Pure.
+const GROUP_SHADE = [0.5, 0.7, 0.85];     // backer, then the ties kind by kind, toward white
 export function groupFocus(key, nodes, reach, mc = {}, own = FACTION[0]) {
   const r = reachOf(reach, key), fill = {}, zones = {}, rows = [], label = {}, backers = byKind(r.on);
-  const b = backers[0]?.[1][0], accent = b ? ACCENT[(mc[b] ?? 0) % ACCENT.length] : own;
-  const colour = b ? focus(b, nodes, [], mc, reach)?.zones[key] ?? mix(accent, "#ffffff", SHADE[0]) : own;
+  const b = backers[0]?.[1][0], colour = b ? ACCENT[(mc[b] ?? 0) % ACCENT.length] : own;
   zones[key] = colour;
   const paint = (word, ts, c) => {
     for (const t of ts) {
@@ -159,9 +159,10 @@ export function groupFocus(key, nodes, reach, mc = {}, own = FACTION[0]) {
     }
     rows.push([word, c, ts.length]);
   };
-  for (const [k, ts] of backers) paint(k === "backs" ? "BACKER" : `BACKER (${k.toUpperCase()})`, ts, accent);
+  const backer = mix(colour, "#ffffff", GROUP_SHADE[0]);
+  for (const [k, ts] of backers) paint(k === "backs" ? "BACKER" : `BACKER (${k.toUpperCase()})`, ts, backer);
   [...r.out, ...byKind(r.ties)].forEach(([k, ts], i) =>
-    paint(reachWord(k), ts, mix(accent, "#ffffff", SHADE[Math.min(i + (b ? 1 : 0), SHADE.length - 1)])));
+    paint(reachWord(k), ts, mix(colour, "#ffffff", GROUP_SHADE[Math.min(i + (b ? 1 : 0), GROUP_SHADE.length - 1)])));
   return { fill, zones, reach: rows, label, colour };
 }
 
