@@ -166,8 +166,12 @@ export function focus(cur, nodes, ties = [], mc = {}, reach = null) {
   [...r.out, ...byKind(r.ties)].forEach(([kind, targets], i) => {
     const colour = mix(accent, "#ffffff", SHADE[Math.min(i, SHADE.length - 1)]);
     for (const t of targets) {
-      if (t in nodes) { if (!(t in fill)) label[t] = reachWord(kind); fill[t] = rfill[t] = fill[t] ?? colour; }
-      else zones[t] ??= colour;
+      if (t in nodes) {
+        if (!(t in fill)) label[t] = reachWord(kind);
+        fill[t] = rfill[t] = fill[t] ?? colour;
+        const nm = nodes[t].name;                   // a zone drawn on its ground under its name (N. Cyprus) looks and reads as it
+        if (nm) { zones[nm] ??= fill[t]; label[nm] ??= label[t]; }
+      } else { zones[t] ??= colour; label[t] ??= reachWord(kind); }
     }
     rows.push([reachWord(kind), colour, targets.length]);
   });
@@ -1011,8 +1015,9 @@ async function create(p, ui) {
   m.map.on("mousemove", "areas-fill", (e) => {   // who holds it, by which source, as of when
     const a = e.features?.[0]?.properties;
     if (!a) return;
-    const [title, full, kind] = zoneTip(a);
-    m.tip.innerHTML = `<b>${esc(title)}</b>` + (full ? `<span>${esc(full)}</span>` : "") + `<span>${esc(kind)}</span>`;
+    const [title, full, kind] = zoneTip(a), word = m.wordOf?.(a.org ?? a.holder ?? a.name);   // + what its colour stands for
+    m.tip.innerHTML = `<b>${esc(title)}</b>` + (full ? `<span>${esc(full)}</span>` : "") + `<span>${esc(kind)}</span>`
+      + (word ? `<span>${esc(word)}</span>` : "");
     m.tip.style.left = `${e.point.x + 14}px`;
     m.tip.style.top = `${e.point.y + 14}px`;
     m.tip.hidden = false;

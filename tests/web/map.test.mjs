@@ -359,3 +359,13 @@ test("hover over a country: its name and the legend's word for its colour", () =
   assert.equal(t.label.GRL, "NATO");                                    // Greenland as Denmark
   assert.equal(f.label.SDN, undefined);                                 // the pick itself: its name says it
 });
+
+test("a zone that is a reach-tinted country's own ground takes its colour and its word (the N. Cyprus zone over CYN)", async () => {
+  const { withBacks } = await import("../../web/app/render/map.js");
+  const nodes = { TUR: { blocs: [], name: "Turkey" }, CYN: { blocs: [], bk: "TUR", name: "N. Cyprus" } };
+  const fc = { features: [{ properties: { name: "N. Cyprus", org: "N. Cyprus", kind: "self", backer: "TUR", claimants: ["CYP"], fc: 1 } }] };
+  const f = focus("TUR", nodes, [], {}, withBacks(null, nodes, fc));
+  assert.equal(f.zones["N. Cyprus"], f.fill.CYN);
+  assert.equal(f.label["N. Cyprus"], "IT BACKS");
+  assert.deepEqual(f.reach.map(([w, , k]) => [w, k]), [["IT BACKS", 1]]);       // counted once
+});
