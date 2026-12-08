@@ -15,6 +15,7 @@ from monitor.tui.ranges import (
     cut_horizon,
     default_range,
     expand_at,
+    growth_anchor,
     last_value,
     legend_rest,
     legend_value,
@@ -986,7 +987,9 @@ def _chart_model(p: dict, ui, key, off: frozenset) -> dict | None:
     has_inv = isinstance(p.get("inv"), list)
     twr, mwr = mode == "TWR", mode == "MWR" and has_inv
     roi_win = mode == "ROI" and rng != "ALL" and has_inv
-    sliced = slice_from(src["x"], src["series"], start, range_end(rng), twr or mwr or roi_win)
+    grow = p.get("growth") and rng != "ALL"  # a growth chart: from its 0 % — the point before, when that near
+    sliced = slice_from(src["x"], src["series"], start, range_end(rng),
+                        twr or mwr or roi_win or (grow and growth_anchor(src["x"], start)))
     x = sliced["x"]
     inv = p["inv"][sliced["start"] : sliced["start"] + len(x)] if mwr or roi_win else None
     series = (
@@ -997,7 +1000,7 @@ def _chart_model(p: dict, ui, key, off: frozenset) -> dict | None:
         else window_roi(sliced["series"], inv, inception)
         if roi_win
         else regrow(sliced["series"])
-        if p.get("growth") and rng != "ALL"
+        if grow
         else rebase(sliced["series"])
         if p.get("rebase")
         else sliced["series"]

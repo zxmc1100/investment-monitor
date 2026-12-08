@@ -162,9 +162,19 @@ export function rebase(series) {
   });
 }
 
-// Cumulative-growth lines (%, compounded) restarted at 0 on the window's first point: per line the first stretch of values
-// becomes ((1 + y/100) / (1 + y0/100) - 1) * 100; after its first gap values stay as sent. A band's lo / hi become the
-// min / max of those lines over its shaded points, so a shade never stretches the axis past the lines shown.
+// A growth chart's period opens on the point before it — its 0 % — when that point lies within 3 days of the period's
+// start (YTD over quarter ends: the year before's last; a daily line: the close before), never one a period back.
+export function growthAnchor(x, from) {
+  let i = 0;
+  while (i < x.length && x[i] < from) i++;
+  return i > 0 && x[i - 1] >= from - 3 * DAY;
+}
+
+// A growth chart (panel `growth`: cumulative % lines, compounded) restarted at 0 on the window's first point: per line the
+// first stretch of values becomes ((1 + y/100) / (1 + y0/100) - 1) * 100; after its first gap values stay as sent — the
+// contract: a sender restarts a line at 0 % after a gap (a gap inside one compounding stretch keeps the sender's base
+// after it). A band's lo / hi become ONE min / max of those lines over its shaded points, on every shaded point, so a
+// shade never stretches the axis past the lines shown.
 export function regrow(series) {
   const has = (v) => v !== null && v !== undefined;
   const isLine = (s) => s.kind !== "band" && s.kind !== "markers";
@@ -181,9 +191,10 @@ export function regrow(series) {
   const ls = lines.filter((s) => isLine(s) && s.y);
   return lines.map((s) => {
     if (s.kind !== "band" || !s.lo) return s;
-    const at = (k) => ls.map((l) => l.y[k]).filter(has);
-    const lo = s.lo.map((v, k) => (has(v) && at(k).length ? Math.min(...at(k)) : v));
-    return { ...s, lo, hi: s.hi.map((v, k) => (has(v) && at(k).length ? Math.max(...at(k)) : v)) };
+    let lo = Infinity, hi = -Infinity;
+    for (const l of ls) l.y.forEach((v, k) => { if (has(v) && has(s.lo[k])) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
+    if (lo > hi) return s;
+    return { ...s, lo: s.lo.map((v) => (has(v) ? lo : v)), hi: s.hi.map((v) => (has(v) ? hi : v)) };
   });
 }
 

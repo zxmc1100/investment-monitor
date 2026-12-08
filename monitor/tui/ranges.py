@@ -194,8 +194,19 @@ def rebase(series: list) -> list:
     return out
 
 
+def growth_anchor(x: list, start: float) -> bool:
+    """ranges.js growthAnchor: a growth chart's period opens on the point before it (its 0 %) when that point lies within
+    3 days of the period's start (YTD over quarter ends: the year before's last; a daily line: the close before)."""
+    i = 0
+    while i < len(x) and x[i] < start:
+        i += 1
+    return i > 0 and x[i - 1] >= start - 3 * DAY
+
+
 def regrow(series: list) -> list:
-    """Cumulative-growth lines restarted at 0 on the first point (ranges.js regrow); a band spans the lines."""
+    """A growth chart (panel `growth`: cumulative % lines) restarted at 0 on the first point (ranges.js regrow): the first
+    stretch rebased, after a gap values as sent — the contract: a sender restarts a line at 0 % after a gap (a gap inside
+    one compounding stretch keeps the sender's base after it). A band: ONE min / max of the lines over its shaded points."""
     is_line = lambda s: s.get("kind") not in ("band", "markers")  # noqa: E731
     lines = []
     for s in series:
@@ -221,10 +232,12 @@ def regrow(series: list) -> list:
         if s.get("kind") != "band" or not s.get("lo"):
             out.append(s)
             continue
-        at = lambda k: [l["y"][k] for l in ls if _has(l["y"][k])]  # noqa: E731
-        lo = [min(at(k)) if _has(v) and at(k) else v for k, v in enumerate(s["lo"])]
-        hi = [max(at(k)) if _has(v) and at(k) else v for k, v in enumerate(s["hi"])]
-        out.append({**s, "lo": lo, "hi": hi})
+        vs = [v for l in ls for k, v in enumerate(l["y"]) if _has(v) and _has(s["lo"][k])]
+        if not vs:
+            out.append(s)
+            continue
+        lo, hi = min(vs), max(vs)
+        out.append({**s, "lo": [lo if _has(v) else v for v in s["lo"]], "hi": [hi if _has(v) else v for v in s["hi"]]})
     return out
 
 

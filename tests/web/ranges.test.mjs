@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canNorm, chartModes, cutHorizon, defaultRange, expandAt, HORIZON_MONTHS, legendRest, legendValue, lastValue, normalize, rangeEnd, rangeStart, regrow, sliceFrom, valueAt, windowMwr, windowRoi } from "../../web/app/ranges.js";
+import { canNorm, chartModes, cutHorizon, defaultRange, expandAt, growthAnchor, HORIZON_MONTHS, legendRest, legendValue, lastValue, normalize, rangeEnd, rangeStart, regrow, sliceFrom, valueAt, windowMwr, windowRoi } from "../../web/app/ranges.js";
 
 const DAY = 86400;
 const END = Date.UTC(2026, 5, 30) / 1000;                 // 2026-06-30
@@ -210,6 +210,22 @@ test("regrow restarts growth lines at 0 and spans the band over them", () => {
   near(out[1].y, [null, 0, 10, null, null]);
   near(out[2].y, [0, 10, null, 0, 5]);
   near(out[3].y, [-100, -50, 0, null, null]);
-  near(out[4].lo, [null, -50, -4.545454545454545, 0, null]);
-  near(out[4].hi, [null, 10, 10, 0, null]);
+  near(out[4].lo, [null, -50, -50, -50, null]);                         // one lo, one hi over the shaded points: no fan
+  near(out[4].hi, [null, 10, 10, 10, null]);
+});
+
+test("a growth chart's period opens on the point before it when that point lies within 3 days of the period's start", () => {
+  const d = (s) => Date.parse(s) / 1000;
+  const first = (x, r) => { const from = rangeStart(x, r); return sliceFrom(x, [], from, Infinity, growthAnchor(x, from)).x[0]; };
+  const sep = ["2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map(d);
+  assert.equal(first(sep, "YTD"), d("2025-12-31"));                       // the year before's last point: the year's 0 %
+  assert.equal(first(sep, "1Y"), d("2025-09-30"));                        // unchanged: the point before is a quarter back
+  assert.equal(first(sep, "3M"), d("2026-06-30"));
+  assert.equal(first(sep, "6M"), d("2026-03-31"));
+  const dec = ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30", "2026-12-31"].map(d);
+  assert.equal(first(dec, "6M"), d("2026-06-30"));                        // from Jul 1: Jun 30 is its 0 %
+  const days = ["2025-12-29", "2025-12-30", "2025-12-31", "2026-01-02", "2026-01-05", "2026-01-06"].map(d);
+  assert.equal(first(days, "YTD"), d("2025-12-31"));                      // a daily line: the close before
+  assert.equal(first(days, "1W"), d("2025-12-29"));                       // from Dec 30 itself: the close before it
+  assert.equal(growthAnchor(days, -Infinity), false);
 });

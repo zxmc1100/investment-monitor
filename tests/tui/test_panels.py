@@ -432,5 +432,37 @@ def test_regrow_restarts_growth_lines_at_zero():
     ]  # fmt: skip
     for s, w in zip(out, want):
         assert all((x is None) == (y is None) and (x is None or abs(x - y) < 1e-9) for x, y in zip(s["y"], w))
-    assert all(abs(a - b) < 1e-9 for a, b in zip(out[4]["lo"][1:4], [-50, -4.545454545454545, 0]))
-    assert all(abs(a - b) < 1e-9 for a, b in zip(out[4]["hi"][1:4], [10, 10, 0]))
+    assert out[4]["lo"] == [None, -50, -50, -50, None]           # one lo, one hi over the shaded points: no fan
+    assert out[4]["hi"][::4] == [None, None] and all(abs(v - 10) < 1e-9 for v in out[4]["hi"][1:4])
+
+
+def _days(*ds):
+    from datetime import datetime, timezone
+
+    return [datetime.fromisoformat(d).replace(tzinfo=timezone.utc).timestamp() for d in ds]
+
+
+def test_a_growth_period_opens_on_the_point_before_it_within_3_days(app):
+    """YTD over quarter ends starts at the year before's last point (its 0 %), 6M ending Dec 31 at Jun 30, a daily line at
+    the close before; 1Y and 3M keep their first point (the one before is a quarter back). ALL: the lines as sent."""
+    from monitor.tui.ranges import growth_anchor, range_start, slice_from
+
+    def first(x, r):
+        start = range_start(x, r)
+        return slice_from(x, [], start, float("inf"), growth_anchor(x, start))["x"][0]
+
+    sep = _days("2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30")
+    assert [first(sep, r) for r in ("YTD", "1Y", "3M", "6M")] == _days("2025-12-31", "2025-09-30", "2026-06-30", "2026-03-31")
+    assert first(_days("2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30", "2026-12-31"), "6M") == _days("2026-06-30")[0]
+    days = _days("2025-12-29", "2025-12-30", "2025-12-31", "2026-01-02", "2026-01-05", "2026-01-06")
+    assert [first(days, r) for r in ("YTD", "1W")] == _days("2025-12-31", "2025-12-29")
+    assert growth_anchor(days, float("-inf")) is False
+    p = {"id": "gr", "type": "chart", "growth": True, "range": "YTD", "ranges": ["YTD", "1Y", "ALL"], "x": sep,
+         "series": [{"name": "B", "kind": "band", "lo": [-9.0] * 6, "hi": [99.0] * 6},
+                    {"name": "L", "kind": "line", "y": [(1.1**i - 1) * 100 for i in range(6)]}]}
+    m = P.chart_model(p, app)
+    band, line = m["series"]
+    assert m["x"][0] == sep[2] and all(abs(a - b) < 1e-9 for a, b in zip(line["y"], [0, 10, 21, 33.1]))
+    assert band["lo"] == [0] * 4 and all(abs(v - 33.1) < 1e-9 for v in band["hi"])
+    app.ranges["gr"] = "ALL"
+    assert P.chart_model(p, app)["series"] == p["series"]

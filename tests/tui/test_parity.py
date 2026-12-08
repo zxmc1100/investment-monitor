@@ -164,6 +164,10 @@ REGROW = [
     {"name": "m", "kind": "markers", "y": [1, 2, 3, 4, 5]},
     {"name": "band", "kind": "band", "lo": [None, -9, 9, 1, None], "hi": [None, 99, 9, 1, None]},
 ]
+# quarter ends (a growth chart's points): 2025-06-30 … 2026-09-30, then … 2026-12-31; a daily line over the new year
+QE = [1751241600, 1759190400, 1767139200, 1774915200, 1782777600, 1790726400]
+QE_DEC = [*QE[2:], 1798675200]
+DAYS = [1766966400, 1767052800, 1767139200, 1767312000, 1767571200, 1767657600]
 
 
 def _fmt_cases():
@@ -282,6 +286,15 @@ def _range_cases():
             ("ranges", "regrow", REGROW),
             lambda: R.regrow(REGROW),
         ),
+        **{
+            f"growth anchor {k} {r}": (
+                ("ranges", "growthAnchor", xs, R.range_start(xs, r)),
+                lambda xs=xs, r=r: R.growth_anchor(xs, R.range_start(xs, r)),
+            )
+            for k, xs, rs in (("qe", QE, ("YTD", "1Y", "6M", "3M")), ("dec", QE_DEC, ("6M",)), ("days", DAYS, ("YTD", "1W")))
+            for r in rs
+        },
+        "growth anchor all": (("ranges", "growthAnchor", QE, "__-INF__"), lambda: R.growth_anchor(QE, -INF)),
         "expand": (
             (
                 "ranges",

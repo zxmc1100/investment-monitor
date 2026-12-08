@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chartSource, nearestLine, nearestMark, plotData, pointTip, spreadLine, tradeTip } from "../../web/app/render/chart.js";
+import { chart, chartSource, nearestLine, nearestMark, plotData, pointTip, spreadLine, tradeTip } from "../../web/app/render/chart.js";
 import { followsLater } from "../../web/app/render/table.js";
 import { rebase } from "../../web/app/ranges.js";
 
@@ -97,4 +97,31 @@ test("an x sent as whole days comes back as epoch seconds", () => {
   assert.deepEqual(chartSource({ xd: [20000, 1, 3], series: [] }, null).x, [20000 * 86400, 20001 * 86400, 20004 * 86400]);
   const plain = { x: [5], series: [] };
   assert.equal(chartSource(plain, null), plain);          // epochs: the panel itself
+});
+
+test("a growth chart on YTD over quarter ends draws from the year before's last point at 0 %, its band one lo and one hi", () => {
+  // chart() with the DOM and uPlot stubbed: what it hands uPlot is what it draws
+  let drawn;
+  const node = () => ({ style: {}, appendChild: (c) => c, append() {}, addEventListener() {}, querySelector: () => null,
+    querySelectorAll: () => [], clientWidth: 400, clientHeight: 200 });
+  Object.assign(globalThis, { document: { createElement: node }, ResizeObserver: class { observe() {} },
+    uPlot: class { constructor(_o, data) { drawn = data; this.over = node(); } } });
+  const plot = node(), body = { querySelector: (s) => (s === ".plot" ? plot : null), querySelectorAll: () => [] };
+  const d = (s) => Date.parse(s) / 1000;
+  const x = ["2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map(d);
+  const p = { id: "t", growth: true, range: "YTD", ranges: ["YTD", "1Y", "ALL"], x, series: [
+    { name: "B", kind: "band", lo: x.map(() => -9), hi: x.map(() => 99) },
+    { name: "L", kind: "line", y: x.map((_, i) => (1.1 ** i - 1) * 100) }] };
+  let range = null;
+  const ui = { followKey: () => null, chartRange: () => range, chartMode: () => null, chartHorizon: () => null,
+    hiddenLines: () => new Set(), onDispose() {} };
+  const near = (a, b) => assert.ok(a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-9), `${a} vs ${b}`);
+  chart(body, p, ui);
+  assert.equal(drawn[0][0], d("2025-12-31"));
+  near(drawn[3], [0, 10, 21, 33.1]);
+  near(drawn[1], [0, 0, 0, 0]); near(drawn[2], [33.1, 33.1, 33.1, 33.1]);
+  range = "ALL";                                            // ALL: the lines as sent
+  chart(body, p, ui);
+  near(drawn[3], p.series[1].y);
+  near(drawn[1], p.series[0].lo);
 });
