@@ -195,7 +195,7 @@ def test_public_view_leaks_nothing_private(frozen, tmp_path):
     assert "views" not in book and "sectors" in book   # one public view left: the plain panel
     assert [c["k"] for c in panel(pub, "positions")["cols"]] == ["tkr", "name", "day", "w1", "m1", "m3", "m6", "ytd",
                                                                 "y1", "all", "wt", "pnlp", "p1y"]
-    assert [i["k"] for i in panel(pub, "summary")["items"]] == ["DAY", "TOTAL", "XIRR /YR", "YTD", "YTD TWR"]
+    assert [i["k"] for i in panel(pub, "summary")["items"]] == ["DAY", "TOTAL", "vs MSCI W", "YTD", "YTD TWR", "XIRR /YR"]
     assert not any("eur" in i for q in pub["panels"] for i in q.get("items", []))      # a pair's € half stays home
     private = set()
     for q in p["panels"]:
@@ -655,3 +655,14 @@ def test_a_windows_money_weighted_return_is_the_ytd_kpi(frozen, tmp_path):
     value = sum(r["position_value"] for r in q["positions"])
     yr = year_returns(d["hold"], q["txns"], q["dividends"], live_value=value, today=date(2026, 6, 30))[0]
     assert mwr == pytest.approx(yr["growth"], abs=0.02)
+
+
+def test_the_headline_is_you_vs_msci_world_on_the_same_cash(frozen, tmp_path, monkeypatch):
+    """A big KPI beside TOTAL: your ROI less MSCI World's on the same cash flows (pp) — the ROI chart's two lines at
+    today, the live point included: the world index fund is the alternative every pick is measured against."""
+    _live_up(monkeypatch)
+    pl = port.assemble(_parts(tmp_path), dict(META))
+    roi = {s["name"]: s for s in panel(pl, "roi")["series"]}
+    item = next(i for i in panel(pl, "summary")["items"] if i["k"] == "vs MSCI W")
+    assert (item["fmt"], item["size"], item["vis"]) == ("pp+", "big", "public")
+    assert item["v"] == pytest.approx(roi["YOU"]["y"][-1] - roi["MSCI W"]["y"][-1], abs=1e-6)

@@ -1344,7 +1344,7 @@ def layout(panels: list, w: int, room: int, ui) -> tuple:
         p, _, c, span, _ = placed[i]
         pid = p["id"]
         lines[pid] = safe_lines(p, width(c, span), ui)
-        head = 0 if p.get("type") == "banner" else 1 + len(note_under(p, width(c, span), ui))
+        head = 0 if p.get("type") == "banner" else 1
         if lines[pid] is not None:
             needs[pid] = head + len(lines[pid])
         elif p.get("type") == "scatter":
@@ -1423,12 +1423,33 @@ def title_parts(p: dict, key) -> tuple:
     return f" {p.get('n')}) {title}", f"{note} · {base}" if note else base
 
 
-def note_under(p: dict, w: int, ui) -> list:
-    """The title note's lines under the title when it does not fit beside the title and its period chips."""
-    left, ctx = title_parts(p, ui.follow_key(p))
-    picks = p.get("picks") or []
-    x = tw(left) + sum(tw(f" {k} ") for k in picks) + (2 if picks else 0)
-    return wrap(ctx, w - 2) if ctx and tw(ctx) > w - x - 2 else []
+def note_parts(note: str) -> list:
+    """A note's " · " parts, split outside brackets only — a part never loses its ")" (web render/head.js noteParts)."""
+    out, depth, start, i = [], 0, 0, 0
+    while i < len(note or ""):
+        c = note[i]
+        if c in "([":
+            depth += 1
+        elif c in ")]" and depth:
+            depth -= 1
+        elif not depth and note.startswith(" · ", i):
+            out.append(note[start:i])
+            start, i = i + 3, i + 3
+            continue
+        i += 1
+    return [*out, note[start:]] if note else []
+
+
+def note_fit(note: str, room: int) -> str:
+    """The title note on the title's one line (the owner, 2026-12-08: "compact and on one line"): its whole " · "
+    parts that fit in `room` columns, from the left — never a cut word; "" when not even the first fits (web
+    render/index.js notePartsKept)."""
+    kept = []
+    for part in note_parts(note):
+        if tw(" · ".join([*kept, part])) > room:
+            break
+        kept.append(part)
+    return " · ".join(kept)
 
 
 def draw_panel(v: Canvas, p: dict, lines: list | None, ui, windowed: bool = False) -> None:
@@ -1467,19 +1488,11 @@ def draw_panel(v: Canvas, p: dict, lines: list | None, ui, windowed: bool = Fals
             return x, hits
 
         x, hits = head(pg)
-        # a note too long for the room the title leaves is never cut: it wraps onto title lines under it (web .h .ctx)
-        under = wrap(ctx, v.w - 2)[: max(0, v.h - 2)] if ctx and tw(ctx) > v.w - x - 2 else []
-        if under and paged:  # fewer lines for the table: its pages again, and the chips counting them
-            lines, pg = page_lines(rows, v.h - 1 - len(under), ui, pid)
-            x, hits = head(pg)
         for h in hits:
             ui.hit(*h)
-        if ctx and not under:
-            v.put(v.w - tw(ctx) - 1, 0, ctx, style(BG, bg))
-        for i, text in enumerate(under, 1):
-            v.fill(0, i, v.w, 1, style(BG, bg))
-            v.put(v.w - tw(text) - 1, i, text, style(BG, bg))
-        body = v.view(0, 1 + len(under), v.w, v.h - 1 - len(under))
+        if shown := note_fit(ctx, v.w - x - 2):    # one title line: whole parts that fit (web render/index.js fitHead)
+            v.put(v.w - tw(shown) - 1, 0, shown, style(BG, bg))
+        body = v.view(0, 1, v.w, v.h - 1)
     else:
         body = v
     if p.get("type") == "chart":

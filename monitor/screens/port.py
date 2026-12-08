@@ -26,6 +26,7 @@ PAY_ASKS = 3               # US lines whose dividend pay dates are asked per quo
 BENCH = (("S&P 500", "SPX"), ("Nasdaq 100", "NDX"), ("MSCI World", "MSCI W"),
          ("FTSE All-World", "FTSE AW"), ("Euro Stoxx 50", "STOXX50"), ("Emerging Markets", "EM"),
          ("Gold", "GOLD"), ("Bitcoin", "BTC"), ("Fixed Income", "BONDS"))
+HEADLINE = "MSCI World"      # SUMMARY's vs: your ROI against this benchmark's on the same cash (pp)
 # each benchmark's colour on every chart (PORT, BOOKS): the slot it always had on PORT, after YOU (chart.js PALETTE)
 ROW_COLOR = "#ff4081"      # the POSITIONS cursor row's own line on the ROI chart (_rows): none of the benchmarks'
 BENCH_COLOR = {"SPX": "#4fc3f7", "NDX": "#e040fb", "MSCI W": "#00e676", "FTSE AW": "#ffeb3b", "STOXX50": "#ff7043",
@@ -41,6 +42,9 @@ HELP = [
      "proceeds and dividends received (after {taxed}) count as "
      "cash, so selling never reads as a loss. Bonus shares (Saveback) cost nothing, so their value "
      "is gain. Interest on cash is not included. Cumulative; ignores timing."},
+    {"h": "vs MSCI W", "vis": PUB, "body": "Your ROI less MSCI World's ROI on the same cash flows (the same "
+     "euros on the same days, the same order fee), in percentage points — the ROI chart's YOU and MSCI W lines today. "
+     "Above 0: your picks beat simply buying the world index fund with that money; below 0: they cost you."},
     {"h": "XIRR /YR", "vis": PUB, "body": "Money-weighted annual return on your dated cash flows "
      "(buys out; sells, dividends and today's value in). Rewards deploying early."},
     {"h": "YTD", "vis": PUB, "body": "This calendar year, two ways. YTD is how much your money grew: "
@@ -225,20 +229,33 @@ def _summary(q: dict, d: dict) -> dict:
             "items": _tiers([_kpi("VALUE", value, "eur"),
                              _pair("DAY", q["day_pct"], "pct+:2", q["day_pnl"]),
                              _pair("TOTAL", a["simple_roi"], "pct+", a["total_pnl"]),          # ROI and total P&L
-                             _kpi("XIRR /YR", a["mwr"] * 100 if a["mwr"] is not None else None, "pct+", PUB)],
+                             _kpi(f"vs {dict(BENCH)[HEADLINE]}", _vs_headline(q, d), "pp+", PUB)],
                             [_pair("YTD", cur.get("growth"), "pct+", cur.get("gain")),
                              _kpi("YTD TWR", cur.get("twr"), "pct+", PUB),
+                             _kpi("XIRR /YR", a["mwr"] * 100 if a["mwr"] is not None else None, "pct+", PUB),
                              _kpi("REALIZED", a["realized"], "eur+"),
-                             _kpi("UNREALIZED", a["unrealized"], "eur+"),
-                             _kpi("DIVIDENDS", a["dividends"], "eur+")],
+                             _kpi("UNREALIZED", a["unrealized"], "eur+")],
                             [_kpi("INVESTED", a["gross_deposits"], "eur"),
-                             _kpi("RETURNED", a["cash_returned"], "eur"),
+                             _kpi("DIVIDENDS", a["dividends"], "eur+"),
                              _kpi("NET INVESTED", a["net_invested"], "eur"),
                              _kpi("COST BASIS", a["net_cost_basis"], "eur"),
                              _kpi("BONUS", a["bonus"], "eur+"),
                              _kpi("INTEREST", a["interest"], "eur+")]),
             "years": [{"label": str(y["year"]), "v": _num(y["growth"]), "v2": _num(y["twr"]), "first": _num(y["first"]),
                        "end": _num(y["end"]), "gain": _num(y["gain"]), "fmt": "pct+", "vis": PUB} for y in years]}
+
+
+def _vs_headline(q: dict, d: dict) -> float | None:
+    """Your ROI less the HEADLINE benchmark's on the same cash flows, in pp: the ROI chart's two lines at today (the
+    live point included) — the world index fund, the alternative every pick is measured against."""
+    s = (d.get("bm_series") or {}).get(HEADLINE)
+    you = q["acct"]["simple_roi"]
+    if s is None or s.empty or you is None:
+        return None
+    today = date.fromisoformat(q["as_of"][:10]) if q.get("as_of") else date.today()
+    live = _live_points(q, d, today) if "hold" in d else {}
+    bm = _at(s, today, live.get(dict(BENCH)[HEADLINE], (None,))[0])
+    return you - float(bm.iloc[-1])
 
 
 def _risk(q: dict, d: dict) -> dict:

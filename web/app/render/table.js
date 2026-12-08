@@ -1,6 +1,7 @@
 import { esc } from "../dom.js";
 import { fmt } from "../fmt.js";
 import { sortBy, sortRows } from "../tablesort.js";
+import { fitHead } from "./head.js";
 import { spark } from "./spark.js";
 
 // A table that follows another table's cursor (`follows` + `rows_by_key`, e.g. OPT's TICKET
@@ -155,7 +156,7 @@ function paginate(body, t, st, p, ui) {
   }
   const head = body.parentElement?.querySelector(":scope > .h");
   head?.querySelector(".pages")?.remove();
-  if (!head || pages < 2) return;
+  if (!head || pages < 2) return fitHead(head);          // chips gone: the note may have room again
   const chips = document.createElement("span");
   chips.className = "picks pages";
   chips.innerHTML = pageChips(pages, page).map((k) => (k === null ? `<span class="gap">·</span>`
@@ -165,6 +166,7 @@ function paginate(body, t, st, p, ui) {
     ui.setCursor(p.id, trs[starts[Number(c.dataset.page)]]?.dataset.key);
   }));
   head.insertBefore(chips, head.querySelector(".ctx"));
+  fitHead(head);
 }
 
 // No table cuts its text: every text column is at least as wide as its longest cell (colWidths → the header's
@@ -196,6 +198,7 @@ function fitWidth(body, t, cols, whole) {   // every page has the same widths (c
     hint.textContent = `+${gone} COL${gone > 1 ? "S" : ""}`;
     head.insertBefore(hint, head.querySelector(".ctx"));
   }
+  fitHead(head);
 }
 
 export function table(body, p, ui) {

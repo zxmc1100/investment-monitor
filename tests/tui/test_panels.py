@@ -135,16 +135,21 @@ def test_a_sentence_wraps_onto_more_lines_of_its_own_row(app):
     assert pg["page"] == 1 and [ln.key for ln in paged[1:]] == ["R2"] and app.pages["w"]["firsts"] == ["R1", "R2"]
 
 
-def test_a_title_note_too_long_wraps_under_the_title_never_cut(app):
+def test_a_title_is_one_line_its_note_gives_way_a_whole_part_at_a_time(app):
+    """The owner (2026-12-08): "compact and on one line" — a note too long for the room beside the title loses whole
+    " · " parts from the right, never a cut word, and the table keeps every row under one title line."""
     from monitor.tui.term import Canvas
-    note = " ".join(f"WORD{i}" for i in range(20))
+    note = " · ".join(f"PART{i} WORDS" for i in range(12))
     p = {"id": "x", "n": 1, "title": "T", "type": "table", "key": "k", "cols": [{"k": "k", "label": "K", "fmt": "tkr"}],
          "rows": [{"k": "A"}], "context": {"text": note}}
     c = Canvas(40, 8)
     P.draw_panel(c.view(0, 0, 40, 8), p, P.table_lines(p, 40, app), app)
     rows = ["".join(r) for r in c.ch]
-    assert not any("…" in r for r in rows) and " ".join(" ".join(rows).split()).count("WORD19") == 1
-    assert rows[0].startswith(" 1) T") and "K" in " ".join(rows[1:6])
+    assert rows[0].startswith(" 1) T") and "PART0 WORDS · PART1 WORDS" in rows[0] and "PART11" not in rows[0]
+    assert rows[1].split()[0] == "K" and not any("…" in r for r in rows)
+    assert P.note_fit("A · BB · CCC", 6) == "A · BB" and P.note_fit("A · BB · CCC", 12) == "A · BB · CCC"
+    assert P.note_fit("LONGWORD · B", 3) == "" and P.note_fit("", 9) == ""
+    assert P.note_fit("A (B · C) · D", 9) == "A (B · C)" and P.note_fit("A (B · C) · D", 6) == ""   # never a lone "("
 
 
 def test_positions_table_marks_cursor_closed_stale(app):

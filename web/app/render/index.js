@@ -1,5 +1,7 @@
 // Panel frame + dispatch to the renderer for the panel's type.
 import { esc } from "../dom.js";
+import { fitHead } from "./head.js";
+export { notePartsKept } from "./head.js";
 import { banner } from "./banner.js";
 import { bars } from "./bars.js";
 import { chart, chartSource } from "./chart.js";
@@ -47,6 +49,12 @@ export function renderPanel(panel, ui) {
     e.stopPropagation();                             // a chip, not the title bar: no maximize on a tap
     ui.setPick(p.id, s.dataset.pick);
   }));
+  const head = el.querySelector(":scope > .h");
+  if (head && typeof ResizeObserver === "function") {   // laid out, resized, maximized: the note fits again
+    const ro = new ResizeObserver(() => fitHead(head));
+    ro.observe(head);
+    ui.onDispose?.(() => ro.disconnect());
+  }
   const body = el.querySelector(".body");
   const render = RENDER[p.type];
   if (render) render(body, p, ui);

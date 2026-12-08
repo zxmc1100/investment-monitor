@@ -62,9 +62,10 @@ body {
   gap: 1px; background: var(--line); overflow: auto; align-content: stretch; }
 #grid:empty { background: var(--bg); }
 .panel { grid-column: span var(--span); grid-row: span var(--rows); background: var(--bg); min-width: 0; display: flex; flex-direction: column; }
-.panel > .h { background: var(--amber); color: #000; font-weight: 700; padding: 0 6px; display: flex; flex-wrap: wrap; column-gap: 8px; white-space: nowrap; }
+.panel > .h { background: var(--amber); color: #000; font-weight: 700; padding: 0 6px; display: flex; column-gap: 8px; white-space: nowrap; overflow: hidden; }
 /* a title's note is never cut: longer than the room the title leaves, it wraps onto more title lines (each one row) */
-.panel > .h .ctx { margin-left: auto; font-weight: 400; white-space: normal; text-align: right; flex: 0 1 auto; min-width: 24ch; }
+/* one line: the note keeps the whole " · " parts that fit (render/head.js fitHead), never a cut word */
+.panel > .h .ctx { margin-left: auto; font-weight: 400; flex: 0 0 auto; }
 .panel > .h .picks { display: flex; gap: 2px; margin-left: 10px; font-weight: 400; }
 .panel > .h .picks span { padding: 0 4px; cursor: pointer; } .panel > .h .picks span.on { background: #000; color: var(--amber); }
 .panel.focus > .h { background: var(--cmd); }

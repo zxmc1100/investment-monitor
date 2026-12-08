@@ -123,3 +123,25 @@ test("a text column is never narrower than its header and the sort arrow: HORIZO
   const cols = [{ k: "h", label: "HORIZON", fmt: "text" }, { k: "n", label: "N", fmt: "num:0" }];
   assert.deepEqual(colWidths(cols, [{ h: "6M", n: 12345 }]), { h: 9, n: 6 });   // "12,345"; a number's header grows its column itself
 });
+
+test("a title note keeps the whole parts that fit, from the left: one line, never a cut word", async () => {
+  const { notePartsKept } = await import("../../web/app/render/index.js");
+  assert.equal(notePartsKept([10, 5, 8], 3, 20), 2);      // 10 + 3 + 5 = 18 fits, + 3 + 8 does not
+  assert.equal(notePartsKept([10, 5, 8], 3, 29), 3);
+  assert.equal(notePartsKept([30, 5], 3, 20), 0);         // the first part alone is too wide: no note at all
+  assert.equal(notePartsKept([], 3, 20), 0);
+});
+
+test("view chips farthest from the chosen one give way first, the chosen never", async () => {
+  const { chipsGiveWay } = await import("../../web/app/render/head.js");
+  assert.deepEqual(chipsGiveWay(5, 0), [4, 3, 2, 1]);
+  assert.deepEqual(chipsGiveWay(5, 2), [4, 0, 3, 1]);      // equal distance: the right one first
+  assert.deepEqual(chipsGiveWay(1, 0), []);
+});
+
+test("a note splits on ' · ' outside brackets only: a part never loses its ')'", async () => {
+  const { noteParts } = await import("../../web/app/render/head.js");
+  assert.deepEqual(noteParts("L0 = HELD + DAX (LISTS AS OF NDX 1 · DAX 2) · CUT 50"), ["L0 = HELD + DAX (LISTS AS OF NDX 1 · DAX 2)", "CUT 50"]);
+  assert.deepEqual(noteParts("A · B"), ["A", "B"]);
+  assert.deepEqual(noteParts(""), []);
+});

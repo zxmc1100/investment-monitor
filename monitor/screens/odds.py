@@ -146,9 +146,8 @@ def _events(d: dict) -> dict:
     tables = {th: {"id": "events", "n": 2, "title": title(th), "type": "table", "span": 8, "vis": PRIV, "key": "k",
                    "sort": ["_i", "asc"], "cols": EVENT_COLS, "rows": rows, "fit": True, "grow": True, "focus": True,
                    "empty": empty or ("NO MARKET FAILS QC" if th == "REJECTED" else "NONE"),
-                   "context": {"text": "CLEAN EVENTS, MOST 24 H VOLUME FIRST · LEADS = THE FAVOURITE (A LADDER: ITS "
-                               "MOST TRADED MARKET)" if th != "REJECTED" else "EVENTS WHOSE LEAD FAILS QC — "
-                               "THEIR PRICE IS NOT A PROBABILITY", "vis": PRIV}}
+                   "context": {"text": "CLEAN EVENTS · MOST 24 H VOLUME FIRST · LEAD = THE FAVOURITE" if th != "REJECTED"
+                               else "LEAD FAILS QC · PRICE IS NO PROBABILITY", "vis": PRIV}}
               for th, rows in views.items()}
     return {"id": "events", "n": 2, "span": 8, "vis": PRIV, "picks": list(tables), "pick": next(iter(tables)),
             "views": tables}
@@ -165,8 +164,8 @@ def _outcomes(d: dict) -> dict:
         lead = e["lead"]
         ctx = " · ".join(x for x in (
             f"{e['n']} MARKET{'S' if e['n'] > 1 else ''}" + (f", {OUT_N} SHOWN" if e["n"] > OUT_N else ""),
-            f"Σ {e['sum'] * 100:.1f} % (OUTCOMES EXCLUDE EACH OTHER)" if lead["x"] and e["n"] > 1 else
-            ("A LADDER: EACH MARKET ITS OWN QUESTION" if e["n"] > 1 else ""),
+            f"Σ {e['sum'] * 100:.1f} % · EXCLUSIVE" if lead["x"] and e["n"] > 1 else
+            ("A LADDER" if e["n"] > 1 else ""),
             f"ENDS {lead['end']}" if lead["end"] else "", VENUE[e["v"]] + " " + e["url"].removeprefix("https://")) if x)
         blk = {"rows": rows, "context": ctx}
         cost = len(json.dumps(blk)) + len(e["key"]) + 4
@@ -196,8 +195,8 @@ def _cross(d: dict) -> dict:
             for i, r in enumerate(d["cross"])]
     return {"id": "cross", "n": 5, "title": "BOTH VENUES", "type": "table", "span": 5, "vis": PRIV, "key": "k",
             "sort": ["_i", "asc"], "cols": CROSS_COLS, "rows": rows, "fit": True,
-            "context": {"text": "THE SAME QUESTION ON POLYMARKET AND KALSHI, CLEAN PAIRS FIRST, LARGEST GAP FIRST — CHECK BOTH QUESTIONS",
-                        "vis": PRIV}, "empty": "NO QUESTION FOUND ON BOTH"}
+            "context": {"text": "CLEAN PAIRS FIRST · LARGEST GAP FIRST · CHECK BOTH QUESTIONS", "vis": PRIV},
+            "empty": "NO QUESTION FOUND ON BOTH"}
 
 
 def _interest(d: dict) -> dict:
