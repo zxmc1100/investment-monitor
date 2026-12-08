@@ -18,7 +18,8 @@ export const followsLater = (panels) =>
 // The cursor keeps its row; a new table starts on the payload's hint (`cursor`), else row one.
 // Keys compare as strings (the DOM's data-key is one; MKT's board `#` is a number) and the
 // row's own key is kept. Pure.
-export function startCursor(rows, key, current, hint) {
+export function startCursor(rows, key, current, hint, top = false) {
+  if (top) return rows[0]?.[key] ?? null;            // a new sort shows the top of the new order: page 1
   const find = (v) => (v === null || v === undefined ? undefined : rows.find((r) => String(r[key]) === String(v)));
   const hit = find(current) ?? find(hint);
   return hit ? hit[key] : rows[0]?.[key] ?? null;
@@ -38,14 +39,19 @@ export function findRows(rows, cols, key, q) {
 // A row may override a column's format (MKT: FX at 4 decimals, the US 10Y in basis points). Pure.
 export const cellFmt = (r, c) => r?._fmt?.[c.k] ?? c.fmt;
 
-// Free-text columns (names, sectors, rules, messages) shrink and ellipsize to fit the panel; numbers,
-// tickers, dates, marks and sparklines keep their full width — a table never scrolls sideways. Pure.
+// Free-text columns (names, sectors, rules, messages) are never cut: each keeps the width of its longest cell (a
+// sentence longer than WRAP_AT wraps instead); a table too wide for its panel drops whole columns from the right.
+// Numbers, tickers, dates, marks and sparklines keep their full width — a table never scrolls sideways. Pure.
 export const isTextCol = (c) => !c.fmt || c.fmt === "text";
+export const WRAP_AT = 60;
+// The text columns that wrap: those whose widest cell (colWidths) is longer than WRAP_AT — sentences, not names. Keys.
+export const wrapCols = (cols, wide) => cols.filter((c) => isTextCol(c) && (wide[c.k] ?? 0) > WRAP_AT).map((c) => c.k);
 
 // The classes every cell of a column carries — header, rows and the blank cells of a total row
 // alike: a text column stays one (a bare blank <td> would make it a width:1% column and starve
 // it), and a `lo` column hides in every row. Pure.
-export const colClass = (c) => [c.align === "r" ? "r" : "", c.hl ? "hl" : "", isTextCol(c) ? "tx" : "", c.lo ? "lo" : ""]
+export const colClass = (c) => [c.align === "r" ? "r" : "", c.hl ? "hl" : "", isTextCol(c) ? "tx" : "", c.wrap ? "wr" : "",
+  c.lo ? "lo" : ""]
   .filter(Boolean).join(" ");
 export const blankCell = (c) => `<td class="${colClass(c)}"></td>`;
 
@@ -96,11 +102,12 @@ export function colWidths(cols, rows) {
   return out;
 }
 
-// A `whole` table's columns that give way, first to last, when its names would not fit whole: from the right, never
-// the first column nor the first text column (what a row is); `lo` columns already went with .tight. Indices. Pure.
+// A table's columns that give way, first to last, when its text would not fit whole: from the right, never the first
+// column nor the first text column (what a row is) nor a wrapping one (what a row says); `lo` columns already went
+// with .tight. Indices. Pure.
 export function dropOrder(cols) {
   const keep = new Set([0, cols.findIndex(isTextCol)]);
-  return cols.map((_, i) => i).filter((i) => !keep.has(i) && !cols[i].lo).reverse();
+  return cols.map((_, i) => i).filter((i) => !keep.has(i) && !cols[i].lo && !cols[i].wrap).reverse();
 }
 
 // The page chips a title shows: all up to `max`, else the first, the last and a window around the cursor's page, a
@@ -114,11 +121,19 @@ export function pageChips(pages, page, max = 9) {
   return [...out, pages - 1];
 }
 
-// Rows per page and the page the cursor is on: `per` whole rows fit; the cursor's page shows. Pure.
-export function pageOf(n, per, cursorAt) {
-  const size = Math.max(1, per), pages = Math.max(1, Math.ceil(n / size));
-  return { per: size, pages, page: Math.min(pages - 1, Math.floor(Math.max(0, cursorAt) / size)) };
+// Each page's first row: rows fill a page while their measured heights fit `room` (a twentieth of a row's slack —
+// 44 rows of 15.17 px measured 43.99); a wrapped row is taller and never split, one taller than the room alone. Pure.
+export function pageStarts(heights, room) {
+  const starts = [0];
+  let used = 0;
+  heights.forEach((h, i) => {
+    if (i > starts.at(-1) && used + h > room + 0.05 * h) { starts.push(i); used = 0; }
+    used += h;
+  });
+  return starts;
 }
+// The page holding row i. Pure.
+export const pageAt = (starts, i) => Math.max(0, starts.findLastIndex((s) => s <= i));
 
 // A `fit` table (MKT's movers, PORT's book) never scrolls and never cuts: its rows come in pages of what fits whole
 // in its panel — the title's chips (the usual menu: 1 · 2 · …) go to a page, PgDn / PgUp turn one, and the cursor
@@ -128,13 +143,13 @@ function paginate(body, t, st, p, ui) {
   trs.forEach((tr) => { tr.hidden = false; });
   const h = (el) => el?.getBoundingClientRect().height ?? 0;  // fractional: a 15.17px row is not 15 (offsetHeight)
   const room = body.getBoundingClientRect().height - h(t.tHead) - h(t.tFoot) - h(body.querySelector(".more")) - h(body.querySelector(".find"));
-  // a twentieth of a row's slack: 44 rows of 15.17 px measured 43.99 and a whole row stood empty (GEO's COUNTRIES)
-  const { per, pages, page } = pageOf(trs.length, Math.floor(room / (h(trs[0]) || 1) + 0.05),
-    trs.findIndex((tr) => tr.classList.contains("cur")));
-  st.per = per;
-  trs.forEach((tr, i) => { tr.hidden = Math.floor(i / per) !== page; });
+  const starts = pageStarts(trs.map(h), room);           // a wrapped row is taller: pages by the rows' own heights
+  const pages = starts.length, page = pageAt(starts, trs.findIndex((tr) => tr.classList.contains("cur")));
+  const end = starts[page + 1] ?? trs.length;
+  st.starts = starts;
+  trs.forEach((tr, i) => { tr.hidden = i < starts[page] || i >= end; });
   if (!t.tFoot && !body.querySelector(".more")) {        // the filler carries the banding on from the page's last row
-    const grey = (Math.min(trs.length, (page + 1) * per) - 1) % 2 === 1;
+    const grey = (end - 1) % 2 === 1;
     body.style.setProperty("--band-a", grey ? "var(--bg)" : "var(--stripe)");
     body.style.setProperty("--band-b", grey ? "var(--stripe)" : "var(--bg)");
   }
@@ -147,17 +162,19 @@ function paginate(body, t, st, p, ui) {
     : `<span class="${k === page ? "on" : ""}" data-page="${k}">${k + 1}</span>`)).join("");
   chips.querySelectorAll("[data-page]").forEach((c) => c.addEventListener("click", (e) => {
     e.stopPropagation();                                 // a chip, not the title bar: no maximize on a tap
-    ui.setCursor(p.id, trs[Number(c.dataset.page) * per]?.dataset.key);
+    ui.setCursor(p.id, trs[starts[Number(c.dataset.page)]]?.dataset.key);
   }));
   head.insertBefore(chips, head.querySelector(".ctx"));
 }
 
-// A `whole` table never cuts a name: it takes its natural width (every text whole); wider than its panel, `lo` columns
-// give way (.tight), then whole columns by dropOrder — the title counts them and a click on it maximizes the panel,
-// where they come back. Only when even the essential columns are too wide do names ellipsize again.
-function wholeNames(body, t, cols) {      // measured on the page shown: every page has the same widths (colWidths)
-  t.classList.add("natural");
-  t.classList.remove("tight");
+// No table cuts its text: every text column is at least as wide as its longest cell (colWidths → the header's
+// min-width; a sentence column wraps). A `whole` table sits at that natural width (its slack in an empty last cell),
+// any other gives its slack to its text. Wider than its panel, `lo` columns give way (.tight), then whole columns by
+// dropOrder — the title counts them and a click on it maximizes the panel, where they come back. Only when even the
+// essential columns are too wide does every text column wrap (.squeeze): longer rows, never "…".
+function fitWidth(body, t, cols, whole) {   // every page has the same widths (colWidths): measured once
+  t.classList.toggle("natural", !!whole);
+  t.classList.remove("tight", "squeeze");
   t.querySelectorAll(".gone").forEach((c) => c.classList.remove("gone"));
   const over = () => t.scrollWidth > body.clientWidth + 1;
   if (over()) t.classList.add("tight");
@@ -167,7 +184,7 @@ function wholeNames(body, t, cols) {      // measured on the page shown: every p
     for (const row of t.rows) row.cells[i]?.classList.add("gone");
     gone++;
   }
-  if (over()) t.classList.remove("natural");
+  if (over()) { t.classList.remove("natural"); t.classList.add("squeeze"); }
   const head = body.parentElement?.querySelector(":scope > .h");
   head?.querySelector(".hid")?.remove();
   if (head && gone) {
@@ -177,13 +194,11 @@ function wholeNames(body, t, cols) {      // measured on the page shown: every p
     hint.textContent = `+${gone} COL${gone > 1 ? "S" : ""}`;
     head.insertBefore(hint, head.querySelector(".ctx"));
   }
-  const ctx = head?.querySelector(".ctx");             // a title's note shows whole or not at all (its title keeps it)
-  if (ctx) { ctx.hidden = false; if (ctx.scrollWidth > ctx.clientWidth + 1) ctx.hidden = true; }
 }
 
 export function table(body, p, ui) {
   const st = ui.tableState(p);
-  const cols = p.picks ? pickCols(p.cols, ui.pickOf(p)) : p.cols;
+  let cols = p.picks ? pickCols(p.cols, ui.pickOf(p)) : p.cols;
   const src = followed(p, ui.followKey(p));
   const closed = src.rows.filter((r) => r._closed).length;
   const all = sortRows(src.rows.filter((r) => st.showClosed || !r._closed), sortBy(p.cols, st.sort[0]), st.sort[1]);
@@ -192,7 +207,8 @@ export function table(body, p, ui) {
     st.find = "";                                    // the cursor sent to a row the field hides (a map click): it gives way
     rows = all;
   }
-  st.cursor = startCursor(rows, p.key, st.cursor, p.cursor);
+  st.cursor = startCursor(rows, p.key, st.cursor, p.cursor, st.top);   // a new sort: the top row, page 1
+  st.top = false;
   if (!rows.length && (p.follows || p.empty)) { body.innerHTML = `<div class="empty">${esc((p.follows && src.context) || p.empty || "NO ROWS")}</div>`; return; }
 
   const cell = (r, c, rowKey) => {
@@ -201,13 +217,15 @@ export function table(body, p, ui) {
     return `<td class="${`${colClass(c)} ${f.cls}`.trim()}" data-cell="${esc(`${p.id}|${rowKey}|${c.k}`)}"${isTextCol(c) ? ` title="${esc(f.text)}"` : ""}>${esc(f.text)}</td>`;
   };
   const every = everyRow(p), share = textShares(cols, every), wide = colWidths(cols, every);
+  const wraps = wrapCols(cols, wide);
+  if (wraps.length) cols = cols.map((c) => (wraps.includes(c.k) ? { ...c, wrap: true } : c));   // sentences wrap
   const head = cols.map((c) => {
     const on = st.sort[0] === c.k;
-    const css = [Object.hasOwn(share, c.k) ? `width:${share[c.k]}%` : "", Object.hasOwn(wide, c.k) ? `--w:${wide[c.k]}ch` : ""];
+    const css = [Object.hasOwn(share, c.k) ? `width:${share[c.k]}%` : "", Object.hasOwn(wide, c.k) && !c.wrap ? `--w:${wide[c.k]}ch` : ""];
     const w = css.some(Boolean) ? ` style="${css.filter(Boolean).join(";")}"` : "";
     return `<th class="${`${colClass(c)} ${on ? "sorted" : ""}`.trim()}"${w} data-col="${esc(c.k)}">${esc(c.label)}${on ? (st.sort[1] === "desc" ? " ▼" : " ▲") : ""}</th>`;
   }).join("");
-  const fill = p.whole ? '<td class="fill"></td>' : "";      // a whole table's columns sit side by side: the slack goes last
+  const fill = p.whole && !wraps.length ? '<td class="fill"></td>' : "";   // a whole table's slack goes last (else to its sentence)
   const tbody = rows.map((r) => {
     const k = r[p.key];
     const cls = [k === st.cursor ? "cur" : "", r._closed ? "closed" : "", r._stale ? "stale" : "", r._hot ? "hot" : "", r._dn ? "dn" : ""].join(" ").trim();
@@ -237,14 +255,14 @@ export function table(body, p, ui) {
     if (e.key === "Escape" && box.value) { e.preventDefault(); e.stopPropagation(); box.value = ""; box.dispatchEvent(new Event("input")); }
     else if (e.key === "Enter") { e.preventDefault(); box.blur(); }
   });
-  // A table wider than its panel goes .tight: columns flagged lo give way and cells pad less — measured, so a mid-width
-  // window drops SHRS / AVG instead of scrolling the table sideways.
+  // Widths first (fitWidth: lo columns, then whole columns give way; a wrapped sentence makes its row taller), then the
+  // pages by the rows' measured heights — measured again on every resize.
   const t = body.querySelector("table.grid-table");
   if (t) {
     const fit = () => {
+      if (p.fit) [...t.tBodies[0]?.rows ?? []].forEach((tr) => { tr.hidden = false; });
+      fitWidth(body, t, cols, p.whole);
       if (p.fit) paginate(body, t, st, p, ui);
-      if (p.whole) wholeNames(body, t, cols);
-      else { t.classList.remove("tight"); if (t.scrollWidth > body.clientWidth + 1) t.classList.add("tight"); }
     };
     const ro = new ResizeObserver(fit);
     ro.observe(body);

@@ -1567,18 +1567,26 @@ class App:
             st = self.table_state(p)
             cols = P.pick_cols(p.get("cols") or [], self.pick_of(p)) if p.get("picks") else p.get("cols") or []
             st["sort"] = [C.next_sort_col(cols, st["sort"][0], d, st.get("hidden") or set()), "desc"]
+            self.resorted(p, st)
 
     def sort_flip(self) -> None:
         p = self.focused_table()
         if p:
             st = self.table_state(p)
             st["sort"] = [st["sort"][0], "asc" if st["sort"][1] == "desc" else "desc"]
+            self.resorted(p, st)
 
     def sort_dir(self, direction: str) -> None:
         p = self.focused_table()
         if p:
             st = self.table_state(p)
             st["sort"] = [st["sort"][0], direction]
+            self.resorted(p, st)
+
+    def resorted(self, p: dict, st: dict) -> None:
+        """app.js resorted: a new sort shows the top of the new order (page 1), and what follows the cursor moves with it."""
+        rows = P.shown_rows(p, st, self.follow_key(p))
+        self.set_cursor(p["id"], rows[0].get(p["key"]) if rows else None)
 
     def toggle_closed(self) -> None:
         t = next((p for p in self.panels() if any(r.get("_closed") for r in p.get("rows") or [])), None)
@@ -2546,6 +2554,9 @@ class App:
             st["sort"] = (
                 [act[2], "asc" if st["sort"][1] == "desc" else "desc"] if st["sort"][0] == act[2] else [act[2], "desc"]
             )
+            p = next((q for q in self.panels() if q["id"] == act[1]), None)
+            if p:
+                self.resorted(p, st)
         elif kind == "closed":
             st = self.tables[act[1]]
             st["show_closed"] = not st["show_closed"]

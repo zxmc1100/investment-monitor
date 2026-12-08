@@ -100,6 +100,8 @@ TABLE_COLS = [
     {"k": "name", "label": "NAME", "fmt": "text"},
     {"k": "rule", "label": "RULE"},
 ]
+WRAP_COLS = [{"k": "rule"}, {"k": "res", "fmt": "badge"}, {"k": "why", "wrap": True}, {"k": "src", "fmt": "badge"},
+             {"k": "n", "fmt": "num", "lo": True}]
 TABLE_ROWS = [
     {"tkr": "ACME.DE", "name": "Acme", "rule": "a much longer rule text"},
     {"tkr": "GLOBEX.F", "name": "Globex Corporation", "rule": "short"},
@@ -522,6 +524,14 @@ def _misc_cases():
             ("table", "startCursor", TABLE_ROWS, "tkr", None, None),
             lambda: P.start_cursor(TABLE_ROWS, "tkr", None, None),
         ),
+        # a new sort: the top row; text never cut — sentences wrap, columns give way, pages by the rows' heights
+        "cursor top": (("table", "startCursor", TABLE_ROWS, "tkr", "GLOBEX.F", None, True),
+                       lambda: P.start_cursor(TABLE_ROWS, "tkr", "GLOBEX.F", None, True)),
+        "wrap cols": (("table", "wrapCols", TABLE_COLS, {"tkr": 99, "name": 61}),
+                      lambda: P.wrap_cols(TABLE_COLS, {"tkr": 99, "name": 61})),
+        "drop order": (("table", "dropOrder", WRAP_COLS), lambda: P.drop_order(WRAP_COLS)),
+        "page starts": (("table", "pageStarts", [1, 2, 1, 1, 3, 1], 3), lambda: P.page_starts([1, 2, 1, 1, 3, 1], 3)),
+        "page at": (("table", "pageAt", [0, 2, 4, 5], 3), lambda: P.page_at([0, 2, 4, 5], 3)),
         "followed": (
             (
                 "table",

@@ -62,8 +62,9 @@ body {
   gap: 1px; background: var(--line); overflow: auto; align-content: stretch; }
 #grid:empty { background: var(--bg); }
 .panel { grid-column: span var(--span); grid-row: span var(--rows); background: var(--bg); min-width: 0; display: flex; flex-direction: column; }
-.panel > .h { background: var(--amber); color: #000; font-weight: 700; padding: 0 6px; display: flex; gap: 8px; white-space: nowrap; }
-.panel > .h .ctx { margin-left: auto; font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.panel > .h { background: var(--amber); color: #000; font-weight: 700; padding: 0 6px; display: flex; flex-wrap: wrap; column-gap: 8px; white-space: nowrap; }
+/* a title's note is never cut: longer than the room the title leaves, it wraps onto more title lines (each one row) */
+.panel > .h .ctx { margin-left: auto; font-weight: 400; white-space: normal; text-align: right; flex: 0 1 auto; min-width: 24ch; }
 .panel > .h .picks { display: flex; gap: 2px; margin-left: 10px; font-weight: 400; }
 .panel > .h .picks span { padding: 0 4px; cursor: pointer; } .panel > .h .picks span.on { background: #000; color: var(--amber); }
 .panel.focus > .h { background: var(--cmd); }
@@ -101,10 +102,10 @@ td, th { padding: 0 5px; white-space: nowrap; }
    one row grid all panels share (the stripes of neighbouring panels line up, as in a terminal) */
 th { color: var(--amber); font-weight: 400; text-align: left; box-shadow: inset 0 -1px var(--line);
   position: sticky; top: 0; background: var(--bg); cursor: pointer; user-select: none; }
-/* grid tables: free-text columns take what the numbers leave and ellipsize (title carries the full
-   text); every other column shrinks to its content. Scoped to .grid-table — legends, ledgers, bars and
-   the year table keep their own layout. */
-td.tx, th.tx { max-width: 0; min-width: 6ch; overflow: hidden; text-overflow: ellipsis; }
+/* grid tables: free-text columns take what the numbers leave, never narrower than their longest cell (no "…": a table
+   too wide drops whole columns, render/table.js fitWidth); every other column shrinks to its content. Scoped to
+   .grid-table — legends, ledgers, bars and the year table keep their own layout. */
+td.tx, th.tx { max-width: 0; min-width: 6ch; overflow: hidden; }
 .grid-table td:not(.tx), .grid-table th:not(.tx) { width: 1%; }
 /* a `whole` table (render/table.js wholeNames): names at their natural width, whole columns give way instead */
 table.natural td.tx, table.natural th.tx { max-width: none; overflow: visible; }
@@ -113,10 +114,15 @@ table.natural :is(td, th).tx { width: 1% !important; }            /* names as lo
 .grid-table :is(td, th).fill { width: auto; padding: 0; }         /* … but the empty last one */
 /* a column keeps one width on every page, under a find and on every key a follower shows: its header's min-width is
    its widest cell over all of them (render/table.js colWidths → --w, in ch; border-box, so the padding is added) */
-.grid-table th:not(.tx) { min-width: calc(var(--w) + 10px); }
-table.natural th.tx { min-width: calc(var(--w) + 10px); }
-table.tight th:not(.tx) { min-width: calc(var(--w) + 6px); }
-table.natural.tight th.tx { min-width: calc(var(--w) + 6px); }
+.grid-table th { min-width: calc(var(--w) + 10px); }
+table.tight th { min-width: calc(var(--w) + 6px); }
+/* a sentence (a text column longer than WRAP_AT, .wr) wraps inside its column — the row grows by whole rows — and
+   takes the slack; past every column that could give way, all text wraps (.squeeze) rather than be cut */
+.grid-table th.wr { min-width: 24ch; }
+.grid-table td.wr, table.squeeze td.tx { white-space: normal; overflow-wrap: anywhere; }
+table.squeeze th.tx { min-width: 6ch; }
+table.natural :is(td, th).tx.wr { width: auto !important; }
+table.natural td.wr { max-width: 0; overflow: hidden; }
 .grid-table .gone { display: none; }
 .panel > .h .hid { font-weight: 400; cursor: pointer; }
 .panel > .h .picks .gap { cursor: default; opacity: .6; }
@@ -308,8 +314,8 @@ tr.dn td { color: var(--dn); }
 .paste .pv { max-height: 42vh; overflow: auto; }
 .panel[data-type="banner"] > .body { overflow: hidden; }
 .banner { display: flex; gap: 12px; align-items: center; padding: 2px 6px; background: var(--note-bg); color: var(--amber); white-space: nowrap; min-width: 0; }
-.banner .msg { overflow: hidden; text-overflow: ellipsis; min-width: 0; } .banner b { color: var(--cmd); }
-.banner .ctx { margin-left: auto; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.banner .msg { white-space: normal; min-width: 0; } .banner b { color: var(--cmd); }
+.banner .ctx { margin-left: auto; white-space: normal; text-align: right; min-width: 0; }
 .banner.dn { background: var(--dn-bg); color: var(--dn); } .banner.dn b { color: var(--dn); }
 /* a question sits just under the command bar, where the eye is, and leaves the panels below clickable */
 #overlay.ask { inset: calc(var(--max-top, 23px) + 22px) 22% auto; outline: 0; } #overlay.ask p { white-space: normal; margin: 4px 0 8px; }

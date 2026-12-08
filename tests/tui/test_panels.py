@@ -72,7 +72,7 @@ ROWS = [{"t": "ACME.DE", "n": "A very long company name indeed", "a": 1234.5, "b
 def test_text_takes_what_numbers_leave():
     shown, w, gap = P.col_widths(COLS, ROWS, 60, "t")
     assert [c["k"] for c in shown] == ["t", "n", "a", "b"]
-    assert sum(w.values()) + gap * 3 == 60 and w["n"] > 6
+    assert sum(w.values()) + gap * 3 == 60 and w["n"] >= len(ROWS[0]["n"])        # a name is never cut
 
 
 def test_follower_columns_keep_one_width_over_every_key(app):
@@ -89,10 +89,52 @@ def test_follower_columns_keep_one_width_over_every_key(app):
 
 
 def test_lo_columns_give_way_then_the_padding_then_the_right():
-    assert "a" not in [c["k"] for c in P.col_widths(COLS, ROWS, 30, "t")[0]]
-    shown, w, gap = P.col_widths(COLS, ROWS, 19, "t")
-    assert gap == 1 and sum(w[c["k"]] for c in shown) + gap * (len(shown) - 1) <= 19
-    assert len(P.col_widths(COLS, ROWS, 8, "t")[0]) == 1
+    shown, w, gap = P.col_widths(COLS, ROWS, 30, "t")
+    assert [c["k"] for c in shown] == ["t", "n"] and gap == 1        # lo, the padding, then BBB: the name never goes
+    assert w["n"] == 30 - 7 - 1 and shown[1].get("wrap")             # too narrow even then: the name wraps, never "…"
+    assert len(P.col_widths(COLS, ROWS, 8, "t")[0]) == 1               # not even that fits: the first column alone
+
+
+def test_a_name_keeps_its_width_and_whole_columns_go_from_the_right():
+    cols = [*COLS[:2], COLS[3], {"k": "s", "label": "SECTOR", "fmt": "text"}]
+    rows = [{**ROWS[0], "s": "Consumer Discretionary"}]
+    shown, w, gap = P.col_widths(cols, rows, 50, "t")
+    assert [c["k"] for c in shown] == ["t", "n", "b"] and w["n"] >= 31 and not any(c.get("wrap") for c in shown)
+
+
+SENTENCE = ("estimates being cut for the second quarter running while the price held near its high, the business "
+            "and not the market")
+
+
+def test_a_sentence_wraps_onto_more_lines_of_its_own_row(app):
+    p = {"id": "w", "key": "rule", "cols": [{"k": "rule", "label": "RULE", "fmt": "text"},
+                                            {"k": "res", "label": "", "fmt": "badge"},
+                                            {"k": "why", "label": "WHY", "fmt": "text"}],
+         "rows": [{"rule": "R1", "res": "PASS", "why": SENTENCE}, {"rule": "R2", "res": "FAIL", "why": "short"}]}
+    lines = P.table_lines(p, 60, app)
+    body = lines[1:]
+    r1 = [ln for ln in body if ln.key == "R1"]
+    assert len(r1) >= 3 and [ln.cont for ln in r1] == [False] + [True] * (len(r1) - 1)
+    assert not any("…" in t for t in text(lines))
+    assert " ".join(" ".join(t.split()) for t in text(r1)).replace("R1 PASS ", "") == SENTENCE
+    assert body[len(r1)].key == "R2"
+    paged, pg = P.page_lines(lines, len(r1) + 1, app, "w")          # header + R1's lines: R2 goes to page 2 whole
+    assert pg["pages"] == 2 and [ln.key for ln in paged[1:]] == ["R1"] * len(r1)
+    app.table_state(p)["cursor"] = "R2"
+    paged, pg = P.page_lines(P.table_lines(p, 60, app), len(r1) + 1, app, "w")
+    assert pg["page"] == 1 and [ln.key for ln in paged[1:]] == ["R2"] and app.pages["w"]["firsts"] == ["R1", "R2"]
+
+
+def test_a_title_note_too_long_wraps_under_the_title_never_cut(app):
+    from monitor.tui.term import Canvas
+    note = " ".join(f"WORD{i}" for i in range(20))
+    p = {"id": "x", "n": 1, "title": "T", "type": "table", "key": "k", "cols": [{"k": "k", "label": "K", "fmt": "tkr"}],
+         "rows": [{"k": "A"}], "context": {"text": note}}
+    c = Canvas(40, 8)
+    P.draw_panel(c.view(0, 0, 40, 8), p, P.table_lines(p, 40, app), app)
+    rows = ["".join(r) for r in c.ch]
+    assert not any("…" in r for r in rows) and " ".join(" ".join(rows).split()).count("WORD19") == 1
+    assert rows[0].startswith(" 1) T") and "K" in " ".join(rows[1:6])
 
 
 def test_positions_table_marks_cursor_closed_stale(app):
@@ -479,3 +521,10 @@ def test_a_growth_period_opens_on_the_point_before_it_within_3_days(app):
     assert band["lo"] == [0] * 4 and all(abs(v - 33.1) < 1e-9 for v in band["hi"])
     app.ranges["gr"] = "ALL"
     assert P.chart_model(p, app)["series"] == p["series"]
+
+
+def test_a_banner_too_long_wraps_never_cut(app):
+    msg = " ".join(f"part{i}" for i in range(30))
+    lines = text(P.banner_lines({"type": "banner", "text": msg, "context": {"text": "AS OF TODAY"}}, 40, app))
+    assert len(lines) > 2 and not any("…" in t for t in lines)
+    assert " ".join(" ".join(lines).split()) == f"{msg} AS OF TODAY"

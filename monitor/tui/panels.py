@@ -62,6 +62,7 @@ NARROW = 100  # cells: below it every panel takes the whole width (terminal.css 
 GROWS = {"chart", "scatter"}  # app.js fitRows: a heatmap is fixed rows — grown, only blank lines
 LO_BELOW = 60  # a `lo` column gives way in a panel narrower than this (@container 420px)
 SPARK_W, MIN_TEXT = 8, 6
+WRAP_AT, MIN_WRAP = 60, 24  # render/table.js WRAP_AT: a text column longer wraps (a sentence); terminal.css th.wr 24ch
 CHART_MIN, SCATTER_MIN = 6, 8  # plot rows a chart keeps; terminal rows are dearer than 190px
 LEGEND_W = 21
 OFF_FG = "#4a4a4a"  # a legend line hidden from its chart (chart.js .legend tr.off)
@@ -80,7 +81,7 @@ class Line(list):
     caret; `pop` (x, lines) a list floating under this row; `rule` a ledger's group rule (outside the banding)."""
 
     act = bg = key = caret = pop = None
-    cur = sticky = rule = False
+    cur = sticky = rule = cont = False  # cont: a wrapped row's next line (same key, band and page)
 
 
 def seg(text, fg: str = FG, bg: str | None = None, bold: bool = False, act=None) -> tuple:
@@ -236,7 +237,10 @@ def every_row(p: dict) -> list:
     return [*(p.get("rows") or []), *keyed, *([p["total"]] if p.get("total") else [])]
 
 
-def start_cursor(rows: list, key: str, current, hint):
+def start_cursor(rows: list, key: str, current, hint, top: bool = False):
+    if top:  # a new sort shows the top of the new order: page 1
+        return rows[0].get(key) if rows else None
+
     def find(v):
         return None if v is None else next((r for r in rows if js_str(r.get(key)) == js_str(v)), None)
 
@@ -264,9 +268,23 @@ def text_shares(cols: list, rows: list) -> dict:
     return {c["k"]: n / sum(need) for c, n in zip(tx, need)}
 
 
+def wrap_cols(cols: list, wide: dict) -> list:
+    """render/table.js wrapCols: the text columns longer than WRAP_AT wrap (sentences, not names)."""
+    return [c["k"] for c in cols if is_text(c) and (wide.get(c["k"]) or 0) > WRAP_AT]
+
+
+def drop_order(cols: list) -> list:
+    """render/table.js dropOrder: the columns that give way, from the right — never the first, the first text column
+    (what a row is) nor a wrapping one (what a row says); `lo` columns went before. Indices."""
+    keep = {0, next((i for i, c in enumerate(cols) if is_text(c)), -1)}
+    return [i for i in reversed(range(len(cols))) if i not in keep and not cols[i].get("lo") and not cols[i].get("wrap")]
+
+
 def col_widths(cols: list, rows: list, w: int, sort_col: str, extra_first: int = 0) -> tuple:
-    """Which columns show and how wide, in `w` cells: a table never scrolls sideways. Numbers keep their full width; text
-    columns take what is left; `lo` columns go first, then the padding, then whatever is rightmost. (columns, widths, gap)"""
+    """Which columns show and how wide, in `w` cells: a table never scrolls sideways and never cuts text (web
+    render/table.js fitWidth). Every column keeps its widest cell's width (a sentence, wrap_cols, wraps and takes the
+    slack); too wide, `lo` columns go first, then the padding, then whole columns by drop_order; still too wide, every
+    text column wraps; past that, the rightmost go. (columns — a wrapping one flagged `wrap` —, widths, gap)"""
     need = {}
     for c in cols:
         head = tw(c.get("label") or "") + (2 if sort_col == c["k"] else 0)
@@ -276,26 +294,37 @@ def col_widths(cols: list, rows: list, w: int, sort_col: str, extra_first: int =
             need[c["k"]] = max([head, *(tw(fmt(r[c["k"]], cell_fmt(r, c))[0]) for r in rows if c["k"] in r)])
     if cols:
         need[cols[0]["k"]] += extra_first
+    wraps = set(wrap_cols(cols, need))
+    cols = [{**c, "wrap": True} if c["k"] in wraps else c for c in cols]
 
-    def size(cs, gap):
-        return sum(MIN_TEXT if is_text(c) else need[c["k"]] for c in cs) + gap * max(0, len(cs) - 1)
+    def size(cs, gap, least=MIN_WRAP):
+        return sum(least if c.get("wrap") else need[c["k"]] for c in cs) + gap * max(0, len(cs) - 1)
 
     shown = [c for c in cols if not c.get("lo")] if w < LO_BELOW else list(cols)
     gap = 2
     if size(shown, gap) > w:
         shown = [c for c in shown if not c.get("lo")]
         gap = 1
-    while len(shown) > 1 and size(shown, gap) > w:
+    for k in [shown[i]["k"] for i in drop_order(shown)]:
+        if size(shown, gap) <= w:
+            break
+        shown = [c for c in shown if c["k"] != k]
+    if size(shown, gap) > w:  # even so too wide: every text column wraps
+        shown = [{**c, "wrap": True} if is_text(c) else c for c in shown]
+    while len(shown) > 1 and size(shown, gap, MIN_TEXT) > w:
         shown = shown[:-1]
-    fixed = sum(need[c["k"]] for c in shown if not is_text(c)) + gap * max(0, len(shown) - 1)
+    wrapping = [c for c in shown if c.get("wrap")]
+    fixed = sum(need[c["k"]] for c in shown if not c.get("wrap")) + gap * max(0, len(shown) - 1)
     room = max(0, w - fixed)
-    texts = [c for c in shown if is_text(c)]
-    widths = {c["k"]: need[c["k"]] for c in shown if not is_text(c)}
-    if texts:
-        share = text_shares(texts, rows)
-        for c in texts:
-            widths[c["k"]] = max(MIN_TEXT, int(room * share[c["k"]]) if share else room)
-        widths[texts[-1]["k"]] += max(0, room - sum(widths[c["k"]] for c in texts))
+    widths = {c["k"]: need[c["k"]] for c in shown if not c.get("wrap")}
+    takers = wrapping or [c for c in shown if is_text(c)]  # the slack: to the sentences, else to the names
+    if takers:
+        share = text_shares(takers, rows)
+        for c in takers:
+            widths[c["k"]] = widths.get(c["k"], 0) + (int(room * share[c["k"]]) if share else 0)
+        widths[takers[-1]["k"]] += max(0, room - sum(int(room * share[c["k"]]) for c in takers) if share else room)
+        for c in wrapping:
+            widths[c["k"]] = max(MIN_TEXT, widths[c["k"]])
     elif shown:  # numbers only: spread them across the panel, as a 100% table does
         spare = room // len(shown)
         for c in shown:
@@ -329,11 +358,17 @@ def view_sort(view: dict, sort: list) -> list:
     return list(view.get("sort") or [view.get("key"), "asc"])
 
 
+def shown_rows(p: dict, st: dict, key) -> list:
+    """The rows a table shows, in its order: the followed key's (or its own), closed ones only when shown, sorted."""
+    src = followed(p, key)[0]
+    return sort_rows([r for r in src if st["show_closed"] or not r.get("_closed")], sort_by(p.get("cols"), st["sort"][0]), st["sort"][1])
+
+
 def table_lines(p: dict, w: int, ui) -> list:
     st = ui.table_state(p)
     src, context = followed(p, ui.follow_key(p))
     closed = sum(1 for r in src if r.get("_closed"))
-    rows = sort_rows([r for r in src if st["show_closed"] or not r.get("_closed")], sort_by(p.get("cols"), st["sort"][0]), st["sort"][1])
+    rows = shown_rows(p, st, ui.follow_key(p))
     st["cursor"] = start_cursor(rows, p["key"], st["cursor"], p.get("cursor"))
     st["rows"] = rows
     if not rows and (p.get("follows") or p.get("empty")):
@@ -389,7 +424,18 @@ def table_lines(p: dict, w: int, ui) -> list:
         k = r.get(p["key"])
         cur = js_str(k) == js_str(st["cursor"])
         fg = DIM if r.get("_closed") else CMD if r.get("_hot") else DN if r.get("_dn") else None
-        out.append(cells(line(act=("row", pid, k), key=k, cur=cur, bg=CURSOR if cur else None), r, k, fg))
+        # a wrapping column's text over as many lines of this row as it needs (web td.wr): never cut
+        parts = {c["k"]: wrap(fmt(r[c["k"]], cell_fmt(r, c))[0], widths[c["k"]]) for c in shown if c.get("wrap") and c["k"] in r}
+        first = {**r, **{c: v[0] for c, v in parts.items()}, "_fmt": {**(r.get("_fmt") or {}), **{c: "text" for c in parts}}}
+        out.append(cells(line(act=("row", pid, k), key=k, cur=cur, bg=CURSOR if cur else None), first, k, fg))
+        for i in range(1, max((len(v) for v in parts.values()), default=1)):
+            ln = line(seg(" "), act=("row", pid, k), key=k, cur=cur, bg=CURSOR if cur else None, cont=True)
+            for j, c in enumerate(shown):
+                more = parts.get(c["k"]) or []
+                ln.append(seg(pad(more[i] if i < len(more) else "", widths[c["k"]]), fg or FG))
+                if j < len(shown) - 1:
+                    ln.append(sep)
+            out.append(ln)
     if total:
         ln = line(seg(" "))
         for i, c in enumerate(shown):
@@ -535,13 +581,19 @@ def banner_lines(p: dict, w: int, ui) -> list:
     msg = [seg(" ")]
     if title:
         msg += [seg(title, DN if dn else CMD, None, True), seg(" — ", fg)]
-    left = room - seg_w(msg)
-    msg.append(seg(clip(text, left), fg))
+    indent = seg_w(msg)
+    parts = wrap(text, room - indent) if tw(text) > room - indent else [text]  # never cut: more lines (web .banner .msg)
+    msg.append(seg(parts[0], fg))
     msg += [seg(" "), button] if button else []
-    gap = w - seg_w(msg) - 1
-    if right and gap > 8:
-        msg += [seg(" " * max(1, gap - min(tw(right), gap - 2))), seg(clip(right, gap - 2), DIM)]
-    return [line(*msg, bg=bg)]
+    out = [line(*msg, bg=bg), *(line(seg(" " * indent), seg(t, fg), bg=bg) for t in parts[1:])]
+    if right:
+        last = out[-1]
+        gap = w - seg_w(last) - 1
+        if tw(right) <= gap - 2:
+            last += [seg(" " * (gap - tw(right))), seg(right, DIM)]
+        else:
+            out += [line(seg(" " * max(0, w - 1 - tw(t))), seg(t, DIM), bg=bg) for t in wrap(right, w - 2)]
+    return out
 
 
 # ── form, paste ──────────────────────────────────────────────────────────────────────────────────
@@ -1286,7 +1338,7 @@ def layout(panels: list, w: int, room: int, ui) -> tuple:
         p, _, c, span, _ = placed[i]
         pid = p["id"]
         lines[pid] = safe_lines(p, width(c, span), ui)
-        head = 0 if p.get("type") == "banner" else 1
+        head = 0 if p.get("type") == "banner" else 1 + len(note_under(p, width(c, span), ui))
         if lines[pid] is not None:
             needs[pid] = head + len(lines[pid])
         elif p.get("type") == "scatter":
@@ -1314,72 +1366,114 @@ def band(lines: list, h: int) -> list:
     for ln in out:
         if ln.sticky or ln.rule:
             continue
+        n -= 1 if ln.cont else 0  # a wrapped row's next line keeps its row's band
         if n % 2 and ln.bg is None:
             ln.bg = STRIPE
         n += 1
     return out
 
 
-def page_of(n: int, per: int, cursor_at: int) -> dict:
-    """render/table.js pageOf: `per` whole rows a page, the page the cursor is on."""
-    size = max(1, per)
-    pages = max(1, -(-n // size))
-    return {"per": size, "pages": pages, "page": min(pages - 1, max(0, cursor_at) // size)}
+def page_starts(heights: list, room: float) -> list:
+    """render/table.js pageStarts: each page's first row — rows fill a page while their heights (lines) fit `room`; a
+    wrapped row is never split, one taller than the room alone on its page."""
+    starts, used = [0], 0.0
+    for i, h in enumerate(heights):
+        if i > starts[-1] and used + h > room + 0.05 * h:
+            starts.append(i)
+            used = 0.0
+        used += h
+    return starts
+
+
+def page_at(starts: list, i: int) -> int:
+    """render/table.js pageAt: the page holding row i."""
+    return max(0, max((k for k, s in enumerate(starts) if s <= i), default=0))
 
 
 def page_lines(lines: list, h: int, ui, pid: str) -> tuple:
-    """A fit table (MKT's movers, PORT's book) never scrolls and never cuts: its rows in pages of what fits under its
-    header, the cursor's page shown. ui.pages[pid]: the page size and each page's first row (title chips, PgDn)."""
+    """A fit table (MKT's movers, PORT's book) never scrolls and never cuts: its rows (a wrapped one's lines kept
+    together) in pages of what fits under its header, the cursor's page shown. ui.pages[pid]: the rows on the cursor's
+    page (PgDn's step), the pages and each page's first row (title chips)."""
     head = lines[:1] if lines and lines[0].sticky else []
-    body = lines[len(head) :]
-    pg = page_of(len(body), h - len(head), next((i for i, ln in enumerate(body) if ln.cur), 0))
-    per = pg["per"]
-    ui.pages[pid] = {**pg, "firsts": [body[i].key for i in range(0, len(body), per)]}
-    return [*head, *body[pg["page"] * per : (pg["page"] + 1) * per]], pg
+    rows: list = []
+    for ln in lines[len(head) :]:
+        if ln.cont and rows:
+            rows[-1].append(ln)
+        else:
+            rows.append([ln])
+    starts = page_starts([len(r) for r in rows], h - len(head))
+    page = page_at(starts, next((i for i, r in enumerate(rows) if r[0].cur), 0))
+    end = starts[page + 1] if page + 1 < len(starts) else len(rows)
+    pg = {"per": max(1, end - starts[page]), "pages": len(starts), "page": page}
+    ui.pages[pid] = {**pg, "firsts": [rows[s][0].key for s in starts if s < len(rows)]}
+    return [*head, *(ln for r in rows[starts[page] : end] for ln in r)], pg
+
+
+def title_parts(p: dict, key) -> tuple:
+    """A panel's title row: its title (" n) TITLE") and its note (the followed key's context, a chart's note)."""
+    title = str(p.get("title") or "").replace("{key}", js_str(key) if key is not None else "—")
+    note = (chart_source(p, key) or {}).get("note") if p.get("follows") and p.get("series_by_key") else None
+    base = followed(p, key)[1] if p.get("follows") and p.get("rows_by_key") else (p.get("context") or {}).get("text") or ""
+    return f" {p.get('n')}) {title}", f"{note} · {base}" if note else base
+
+
+def note_under(p: dict, w: int, ui) -> list:
+    """The title note's lines under the title when it does not fit beside the title and its period chips."""
+    left, ctx = title_parts(p, ui.follow_key(p))
+    picks = p.get("picks") or []
+    x = tw(left) + sum(tw(f" {k} ") for k in picks) + (2 if picks else 0)
+    return wrap(ctx, w - 2) if ctx and tw(ctx) > w - x - 2 else []
 
 
 def draw_panel(v: Canvas, p: dict, lines: list | None, ui, windowed: bool = False) -> None:
     pid = p["id"]
     key = ui.follow_key(p)
     pg = None
-    if lines is not None and p.get("fit") and p.get("type") == "table" and not windowed:
-        lines, pg = page_lines(lines, v.h - 1, ui, pid)
+    paged = lines is not None and p.get("fit") and p.get("type") == "table" and not windowed
+    rows = lines
+    if paged:
+        lines, pg = page_lines(rows, v.h - 1, ui, pid)
     if p.get("type") != "banner":
-        title = str(p.get("title") or "").replace("{key}", js_str(key) if key is not None else "—")
-        note = (chart_source(p, key) or {}).get("note") if p.get("follows") and p.get("series_by_key") else None
-        base = (
-            followed(p, key)[1]
-            if p.get("follows") and p.get("rows_by_key")
-            else (p.get("context") or {}).get("text") or ""
-        )
-        ctx = f"{note} · {base}" if note else base
+        left, ctx = title_parts(p, key)
         bg = CMD if ui.focus == pid else AMBER
-        v.fill(0, 0, v.w, 1, style(BG, bg))
-        left = f" {p.get('n')}) {title}"
-        ui.hit(v.ox, v.oy, v.ox + v.w, v.oy + 1, ("head", pid))
-        x = v.put(0, 0, clip(left, v.w), style(BG, bg, True))
-        pick = ui.pick_of(p) if p.get("picks") else None
-        for i, k in enumerate(p.get("picks") or []):  # a table's period chips (POSITIONS: 1D 1W … ALL)
-            chip = f" {k} "
-            if x + (2 if i == 0 else 0) + tw(chip) > v.w - 2:
-                break
-            x += 2 if i == 0 else 0
-            nx = v.put(x, 0, chip, style(AMBER, BG) if k == pick else style(BG, bg))
-            ui.hit(v.ox + x, v.oy, v.ox + nx, v.oy + 1, ("pick", pid, k))
-            x = nx
-        for k in range(pg["pages"] if pg and pg["pages"] > 1 else 0):  # a paged table's pages: the usual menu
-            chip = f" {k + 1} "
-            if x + (2 if k == 0 else 0) + tw(chip) > v.w - 2:
-                break
-            x += 2 if k == 0 else 0
-            nx = v.put(x, 0, chip, style(AMBER, BG) if k == pg["page"] else style(BG, bg))
-            ui.hit(v.ox + x, v.oy, v.ox + nx, v.oy + 1, ("page", pid, k))
-            x = nx
-        room = v.w - x - 2
-        if ctx and room > 3:
-            text = clip(ctx, room)
-            v.put(v.w - tw(text) - 1, 0, text, style(BG, bg))
-        body = v.view(0, 1, v.w, v.h - 1)
+
+        def head(pg) -> tuple:  # the title row: title, chips; its click targets and where the chips end
+            v.fill(0, 0, v.w, 1, style(BG, bg))
+            hits = [(v.ox, v.oy, v.ox + v.w, v.oy + 1, ("head", pid))]
+            x = v.put(0, 0, clip(left, v.w), style(BG, bg, True))
+            pick = ui.pick_of(p) if p.get("picks") else None
+            for i, k in enumerate(p.get("picks") or []):  # a table's period chips (POSITIONS: 1D 1W … ALL)
+                chip = f" {k} "
+                if x + (2 if i == 0 else 0) + tw(chip) > v.w - 2:
+                    break
+                x += 2 if i == 0 else 0
+                nx = v.put(x, 0, chip, style(AMBER, BG) if k == pick else style(BG, bg))
+                hits.append((v.ox + x, v.oy, v.ox + nx, v.oy + 1, ("pick", pid, k)))
+                x = nx
+            for k in range(pg["pages"] if pg and pg["pages"] > 1 else 0):  # a paged table's pages: the usual menu
+                chip = f" {k + 1} "
+                if x + (2 if k == 0 else 0) + tw(chip) > v.w - 2:
+                    break
+                x += 2 if k == 0 else 0
+                nx = v.put(x, 0, chip, style(AMBER, BG) if k == pg["page"] else style(BG, bg))
+                hits.append((v.ox + x, v.oy, v.ox + nx, v.oy + 1, ("page", pid, k)))
+                x = nx
+            return x, hits
+
+        x, hits = head(pg)
+        # a note too long for the room the title leaves is never cut: it wraps onto title lines under it (web .h .ctx)
+        under = wrap(ctx, v.w - 2)[: max(0, v.h - 2)] if ctx and tw(ctx) > v.w - x - 2 else []
+        if under and paged:  # fewer lines for the table: its pages again, and the chips counting them
+            lines, pg = page_lines(rows, v.h - 1 - len(under), ui, pid)
+            x, hits = head(pg)
+        for h in hits:
+            ui.hit(*h)
+        if ctx and not under:
+            v.put(v.w - tw(ctx) - 1, 0, ctx, style(BG, bg))
+        for i, text in enumerate(under, 1):
+            v.fill(0, i, v.w, 1, style(BG, bg))
+            v.put(v.w - tw(text) - 1, i, text, style(BG, bg))
+        body = v.view(0, 1 + len(under), v.w, v.h - 1 - len(under))
     else:
         body = v
     if p.get("type") == "chart":

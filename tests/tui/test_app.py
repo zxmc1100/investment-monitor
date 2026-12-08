@@ -337,10 +337,12 @@ def test_sort_keys(app):
     assert st["sort"] == ["wt", "desc"]
 
 
-def test_the_cursor_keeps_its_row_through_a_sort(app):
+def test_a_sort_moves_the_cursor_to_the_new_top(app):
+    """The owner (2026-12-08): sorting from page 2 must show the top — the cursor no longer keeps its row."""
     press(app, "j")
     press(app, ">", "s")
-    assert cursor(app) == "GLOBEX.F"
+    p = app.panel(app.focus)
+    assert cursor(app) == app.row_keys(p)[0]
 
 
 def test_tab_and_ctrl_w_move_focus(app):
@@ -1087,7 +1089,28 @@ def test_a_fit_table_never_scrolls_or_cuts_its_rows_come_in_pages(app):
     app.do_act(("page", "positions", 0), 0)
     app.draw()
     assert app.pages["positions"]["page"] == 0 and app.table_state(p)["cursor"] == keys[0]
-    assert A.P.page_of(40, 26, 26) == {"per": 26, "pages": 2, "page": 1}   # render/table.js pageOf
+    assert A.P.page_starts([1] * 40, 26) == [0, 26]                        # render/table.js pageStarts
+
+
+def test_a_new_sort_shows_the_top_of_the_new_order(app):
+    """app.js resorted: < > / s / a header click — the cursor goes to the new order's first row (page 1)."""
+    p = app.panel("positions")
+    p["fit"] = True
+    app.size = (160, 24)                                                   # less room than its 30 rows
+    app.focus = "positions"
+    app.draw()
+    keys = app.row_keys(p)
+    app.set_cursor("positions", keys[-1])
+    app.draw()
+    assert app.pages["positions"]["page"] > 0
+    for k in (">", "s"):
+        press(app, k)
+        assert app.table_state(p)["cursor"] == app.row_keys(p)[0] and app.pages["positions"]["page"] == 0
+        app.set_cursor("positions", app.row_keys(p)[-1])
+        app.draw()
+    app.do_act(("sort", "positions", p["cols"][1]["k"]), 0)
+    app.draw()
+    assert app.table_state(p)["cursor"] == app.row_keys(p)[0] and app.pages["positions"]["page"] == 0
 
 
 def test_an_aka_word_opens_its_screen_on_its_panel_as_a_fresh_open(app):

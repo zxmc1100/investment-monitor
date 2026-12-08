@@ -10,7 +10,7 @@ import { rank } from "./fuzzy.js";
 import { ASK_MS, bindKeys, NAV_PAGE } from "./keys.js";
 import { askFull, framed, listen, switchTo } from "./peer.js";
 import { chartModes } from "./ranges.js";
-import { followsLater, pickCols, pickSort, viewSort } from "./render/table.js";
+import { followsLater, pageAt, pickCols, pickSort, viewSort } from "./render/table.js";
 import { renderPanel, viewOf } from "./render/index.js";
 import { changesHash, hashOf, keyOf, popBack, pushBack, routeOf } from "./route.js";
 import { fitHidden, metaBadges } from "./status.js";
@@ -265,13 +265,21 @@ function linkPeriod(from, name) {
   }
 }
 
+// A new sort shows the top of the new order (page 1): the cursor goes to its first row, and what follows the cursor
+// (a WHY panel, a chart) moves with it.
+function resorted(id) {
+  S.tables[id].top = true;
+  rerender(id);
+  followers(id);
+}
+
 function ui(pid) {
   return {
     tableState: (p) => (S.tables[p.id] ??= { sort: p.sort ?? [p.key, "asc"], cursor: null, showClosed: false }),
     sortBy(id, col) {
       const t = S.tables[id];
       t.sort = t.sort[0] === col ? [col, t.sort[1] === "desc" ? "asc" : "desc"] : [col, "desc"];
-      rerender(id);
+      resorted(id);
     },
     setCursor(id, key) {
       Object.assign(S, { focus: id, typed: false });              // Del may delete again: the cursor just moved
@@ -887,8 +895,13 @@ const keyHandlers = {
     const keys = [...document.querySelectorAll(`#grid .panel[data-id="${CSS.escape(p.id)}"] tbody tr`)].map((tr) => tr.dataset.key);
     if (!keys.length) return;
     const t = ui(p.id).tableState(p);
-    if (p.fit && t.per && Math.abs(d) === NAV_PAGE) d = Math.sign(d) * t.per;   // a paged table: PgDn / PgUp turn a page
-    ui(p.id).setCursor(p.id, keys[Math.max(0, Math.min(keys.length - 1, keys.indexOf(String(t.cursor)) + d))]);
+    const i = keys.indexOf(String(t.cursor));
+    if (p.fit && t.starts && Math.abs(d) === NAV_PAGE) {       // a paged table: PgDn / PgUp turn a page, same place on it
+      const pg = pageAt(t.starts, i), to = pg + Math.sign(d);
+      if (to < 0 || to >= t.starts.length) d = Math.sign(d) * keys.length;
+      else { ui(p.id).setCursor(p.id, keys[Math.min(t.starts[to] + i - t.starts[pg], (t.starts[to + 1] ?? keys.length) - 1)]); return; }
+    }
+    ui(p.id).setCursor(p.id, keys[Math.max(0, Math.min(keys.length - 1, i + d))]);
   },
   focusPanel(d) {
     const ids = S.payload?.panels.map((p) => p.id) ?? [];
@@ -903,14 +916,14 @@ const keyHandlers = {
     const hidden = new Set([...document.querySelectorAll(`#grid .panel[data-id="${CSS.escape(p.id)}"] th[data-col]`)]
       .filter((th) => getComputedStyle(th).display === "none").map((th) => th.dataset.col));
     t.sort = [nextSortCol(p.picks ? pickCols(p.cols, ui(p.id).pickOf(p)) : p.cols, t.sort[0], d, hidden), "desc"];
-    rerender(p.id);
+    resorted(p.id);
   },
   sortDir(dir) {
     const p = focusedTable();
     if (!p) return;
     const t = ui(p.id).tableState(p);
     t.sort = [t.sort[0], dir];
-    rerender(p.id);
+    resorted(p.id);
   },
   drill() {
     const fp = S.payload?.panels.find((q) => q.id === S.focus);

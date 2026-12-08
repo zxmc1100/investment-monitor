@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isTextCol, pickCols, pickSort, dropOrder, pageChips, findRows } from "../../web/app/render/table.js";
 
-test("only free-text columns shrink and ellipsize; numbers, tickers, dates and sparks keep their width", () => {
+test("only free-text columns are text: they wrap or give way, never cut; numbers, tickers, dates and sparks keep their width", () => {
   assert.equal(isTextCol({ k: "name", fmt: "text" }), true);
   assert.equal(isTextCol({ k: "x" }), true);                       // no fmt = text
   for (const fmt of ["pct+", "num:2", "eur", "int", "mult", "bp+", "tkr", "date", "mark", "side", "spark"])
@@ -37,15 +37,6 @@ test("period chips: a table shows the chosen period's columns, and a sort on one
   assert.deepEqual(pickCols(cols, "1W").map((c) => c.k), ["tkr", "w1", "w1e", "wt"]);
   assert.equal(pickSort(cols, "daye", "DAY", "1W"), "w1e");
   assert.equal(pickSort(cols, "wt", "DAY", "1W"), "wt");                 // not a period column: stays
-});
-
-test("a fit table's pages: what fits whole per page, the page the cursor is on — never cut", async () => {
-  const { pageOf } = await import("../../web/app/render/table.js");
-  assert.deepEqual(pageOf(40, 26, 0), { per: 26, pages: 2, page: 0 });
-  assert.deepEqual(pageOf(40, 26, 26), { per: 26, pages: 2, page: 1 });    // row 27 is on page 2
-  assert.deepEqual(pageOf(40, 26, 39), { per: 26, pages: 2, page: 1 });
-  assert.deepEqual(pageOf(10, 26, 3), { per: 26, pages: 1, page: 0 });     // it all fits: one page, no chips
-  assert.deepEqual(pageOf(40, 0, -1), { per: 1, pages: 40, page: 0 });     // no room measured yet, no cursor
 });
 
 test("a whole table gives way from the right, never its first column nor its name, lo columns already gone", () => {
@@ -94,4 +85,35 @@ test("a column takes one width over every row the table can show: all pages, the
               total: { a: 4444 } };
   assert.deepEqual(everyRow(p).map((r) => r.a), [1, 22, 333, 4444]);
   assert.deepEqual(everyRow({ rows: [{ a: 1 }] }), [{ a: 1 }]);
+});
+
+test("a sort shows the top: the cursor goes to the first row of the new order (its page 1)", async () => {
+  const { startCursor } = await import("../../web/app/render/table.js");
+  const rows = [{ k: "A" }, { k: "B" }, { k: "C" }];
+  assert.equal(startCursor(rows, "k", "C", null), "C");                 // a re-render keeps the cursor where it was
+  assert.equal(startCursor(rows, "k", "C", null, true), "A");           // a new sort: the top row
+  assert.equal(startCursor([], "k", "C", null, true), null);
+});
+
+test("text is never cut: a column longer than WRAP_AT wraps, every other text column keeps its width", async () => {
+  const { wrapCols, colClass, WRAP_AT } = await import("../../web/app/render/table.js");
+  const cols = [{ k: "tkr", fmt: "tkr" }, { k: "name" }, { k: "why", fmt: "text" }, { k: "n", fmt: "num" }];
+  assert.deepEqual(wrapCols(cols, { tkr: 99, name: WRAP_AT, why: WRAP_AT + 1, n: 200 }), ["why"]);   // text only
+  assert.equal(colClass({ k: "why", wrap: true }), "tx wr");
+});
+
+test("a sentence column never gives way: dropOrder skips it", () => {
+  const cols = [{ k: "rule" }, { k: "res", fmt: "badge" }, { k: "why", wrap: true }, { k: "src", fmt: "badge" }];
+  assert.deepEqual(dropOrder(cols), [3, 1]);
+});
+
+test("pages break where the rows' measured heights fill the room — a wrapped row is taller, never split", async () => {
+  const { pageStarts, pageAt } = await import("../../web/app/render/table.js");
+  assert.deepEqual(pageStarts([1, 1, 1, 1, 1], 2), [0, 2, 4]);         // uniform rows: what fits, whole
+  assert.deepEqual(pageStarts([1, 2, 1, 1, 3, 1], 3), [0, 2, 4, 5]);    // a 3-line row alone on its page
+  assert.deepEqual(pageStarts([15.17, 15.17, 15.17], 45.5), [0]);      // a twentieth of a row's slack
+  assert.deepEqual(pageStarts([], 10), [0]);
+  assert.equal(pageAt([0, 2, 4, 5], 3), 1);
+  assert.equal(pageAt([0, 2, 4, 5], 5), 3);
+  assert.equal(pageAt([0, 2, 4, 5], -1), 0);
 });
