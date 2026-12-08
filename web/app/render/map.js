@@ -93,7 +93,7 @@ export function sitePoints(r) {
 const lineOf = (cur) => ["any", ["==", ["get", "holder"], cur], ["==", ["get", "claimant"], cur]];   // a front: its two sides
 // with a country under the cursor: zones on its ground (or held by it) as above, the rest faint (named, not painted)
 const reached = (keys) => (keys.length ? [["in", GKEY, ["literal", keys]], ZONE_OPACITY(true)] : []);   // a group it reaches: full
-const besides = (keys) => (keys.length ? [groupIn(keys), ZONE_OPACITY(true)] : []);   // another's group on its tint: full
+const besides = (keys) => (keys.length ? [groupIn(keys), 1] : []);   // another's group on a tint: opaque, muted (besideGroups)
 const zoneOpacity = (sat, cur = null, groups = [], keys = [], beside = []) => (sat ? 0 : cur ? ["case", mine(cur, groups), ZONE_OPACITY(true),
   ...reached(keys), ...besides(beside), ["!=", ["get", "hmc"], null], 1, ["!=", ["get", "fc"], null], 0.22, 0] : ZONE_OPACITY());
 const CAMP = { WESTERN: "#2f6fb3", EASTERN: "#b3402f", BOTH: "#8a55b3", NONE: "#3a3f47" };
@@ -134,22 +134,26 @@ export function withBacks(reach, nodes, fc) {
   return { ...(reach ?? {}), inf };
 }
 
-// A picked armed group (its own Atlynx-style focus): whoever backs it, then whom it reaches and is tied to, kind by
-// kind in the tie colours: countries in `fill`, groups in `zones`, legend rows `reach` [[word, colour, count]], each
-// one's word `label` (the hover tip). Pure.
-export function groupFocus(key, nodes, reach) {
-  const r = reachOf(reach, key), fill = {}, zones = {}, rows = [], label = {};
-  const kinds = [...byKind(r.on).map(([k, ts]) => [k === "backs" ? "BACKER" : `BACKER (${k.toUpperCase()})`, ts]),
-    ...[...r.out, ...byKind(r.ties)].map(([k, ts]) => [reachWord(k), ts])];
-  kinds.forEach(([word, ts], i) => {
-    const colour = TIE[i % TIE.length];
+// A picked armed group in its backer's palette (the owner, 2026-12-08: as the backer's own pick draws it): the backer
+// in its accent, the group in the shade the backer's pick gives it, its own ties and reach in lighter shades of that
+// accent; no backer: its own colour `own` is the accent. Countries in `fill`, groups in `zones` (itself too), legend rows
+// `reach` [[word, colour, count]], each one's word `label` (the hover tip), the group's own `colour`. Pure.
+export function groupFocus(key, nodes, reach, mc = {}, own = FACTION[0]) {
+  const r = reachOf(reach, key), fill = {}, zones = {}, rows = [], label = {}, backers = byKind(r.on);
+  const b = backers[0]?.[1][0], accent = b ? ACCENT[(mc[b] ?? 0) % ACCENT.length] : own;
+  const colour = b ? focus(b, nodes, [], mc, reach)?.zones[key] ?? mix(accent, "#ffffff", SHADE[0]) : own;
+  zones[key] = colour;
+  const paint = (word, ts, c) => {
     for (const t of ts) {
-      if (t in nodes) fill[t] ??= colour; else zones[t] ??= colour;
+      if (t in nodes) fill[t] ??= c; else zones[t] ??= c;
       label[t] ??= word;
     }
-    rows.push([word, colour, ts.length]);
-  });
-  return { fill, zones, reach: rows, label };
+    rows.push([word, c, ts.length]);
+  };
+  for (const [k, ts] of backers) paint(k === "backs" ? "BACKER" : `BACKER (${k.toUpperCase()})`, ts, accent);
+  [...r.out, ...byKind(r.ties)].forEach(([k, ts], i) =>
+    paint(reachWord(k), ts, mix(accent, "#ffffff", SHADE[Math.min(i + (b ? 1 : 0), SHADE.length - 1)])));
+  return { fill, zones, reach: rows, label, colour };
 }
 
 // The cursor's country and what hangs on it (Atlynx's selection): {accent, held (its ground beyond its border, lighter),
@@ -191,13 +195,20 @@ export function focus(cur, nodes, ties = [], mc = {}, reach = null) {
   return { accent, held: mix(accent, "#ffffff", 0.4), fill, ties: shown, zones, rfill, reach: rows, label };
 }
 
-// The armed groups on ground the pick tints (its reach, its allies) that are neither its own nor one it reaches: drawn
-// in their own colour, so the tint never reads as theirs (the Houthis on Yemen beside Saudi Arabia). Pure.
-export function besideGroups(f, cur, fc) {
-  if (!f) return [];
-  const own = new Set(groupsOn(fc, cur));
-  return [...new Set(Object.keys(f.fill).filter((k) => k !== cur).flatMap((k) => groupsOn(fc, k)))]
-    .filter((g) => !own.has(g) && !(g in f.zones));
+// The armed groups on ground the pick tints (its reach, its allies) that are neither its own nor one it reaches (the
+// Houthis on Yemen beside Saudi Arabia) — {group: colour}: muted and opaque — what the untinted map would show there (its country's muted colour under a faint
+// 0.22 of its own; DRK: the dark land) —, so neither the tint nor its own bright colour reads as highlighted. Pure.
+export function besideGroups(f, cur, fc, mc = {}, night = false) {
+  if (!f) return {};
+  const own = new Set(groupsOn(fc, cur)), out = {};
+  for (const iso of Object.keys(f.fill).filter((k) => k !== cur)) {
+    for (const q of (fc?.features ?? []).map((x) => x.properties)) {
+      const g = q.org ?? q.holder ?? q.name;
+      if (q.fc == null || g in out || own.has(g) || g in f.zones || !(q.state === iso || (q.claimants ?? []).includes(iso))) continue;
+      out[g] = night ? DARK_LAND : mix(MC[(mc[iso] ?? 0) % MC.length], FACTION[q.fc % FACTION.length], 0.22);
+    }
+  }
+  return out;
 }
 const NODATA = "#23272e";
 // DARK (Atlynx's): black land, a slate sea, borders and zones as lines; a data view keeps its colours
@@ -782,11 +793,14 @@ function paint(m, p, view, iso) {
   const { fill, legend } = viewPaint(view, p.nodes, view === "TRADE WAR" ? m.defence : m.trade, iso);
   const reach = m.reach ?? p.reach;
   const f = view === "CONTROL" ? focus(iso, p.nodes, p.ties, m.mc, reach) : null;
-  const gf = view === "CONTROL" && !f && m.group ? groupFocus(m.group, p.nodes, reach) : null;   // a picked group's own focus
+  const gfc = view === "CONTROL" && !f && m.group ? (m.areasFc?.features ?? []).find((x) => x.properties.fc != null
+    && (x.properties.org ?? x.properties.holder ?? x.properties.name) === m.group)?.properties : null;
+  const gf = view === "CONTROL" && !f && m.group                    // a picked group: its backer's palette
+    ? groupFocus(m.group, p.nodes, reach, m.mc, FACTION[(gfc?.fc ?? 0) % FACTION.length]) : null;
   const rk = f ? Object.keys(f.zones) : [];
   const world = view === "CONTROL" && !f && !gf, pal = world ? WORLD_MC : MC;    // no country: every one in its colour, no lines
   const groups = f ? groupsOn(m.areasFc, iso) : [];
-  const beside = besideGroups(f, iso, m.areasFc);
+  const besideC = besideGroups(f ?? gf, iso, m.areasFc, m.mc, m.dark && view === "CONTROL"), beside = Object.keys(besideC);
   const nd = (c) => (m.dark && c === NODATA ? DARK_LAND : c);       // no data: the dark land, not a grey on the slate sea
   const night = m.dark && view === "CONTROL";
   map.setPaintProperty("land", "fill-color", fill ? matchExpr(Object.fromEntries(Object.entries(fill).map(([k, c]) => [k, nd(c)])), nd(NODATA))
@@ -794,8 +808,8 @@ function paint(m, p, view, iso) {
     : f ? matchExpr(f.fill, controlColour()) : gf ? matchExpr(gf.fill, controlColour()) : controlColour(pal));
   const zf = f && zoneFill(MC_HELD, factionsBeside(f.accent));
   map.setPaintProperty("areas-fill", "fill-color", f ? ["case", ["all", ["==", ["get", "state"], iso], ["==", ["get", "kind"], "held"]], f.held,
-    rk.length ? ["match", GKEY, ...Object.entries(f.zones).flat(), zf] : zf]
-    : gf && Object.keys(gf.zones).length ? ["match", GKEY, ...Object.entries(gf.zones).flat(), zoneFill(pal)] : zoneFill(pal));
+    rk.length || beside.length ? ["match", GKEY, ...Object.entries({ ...besideC, ...f.zones }).flat(), zf] : zf]
+    : gf ? ["match", GKEY, ...Object.entries({ ...besideC, ...gf.zones }).flat(), zoneFill(pal)] : zoneFill(pal));
   // WAR: every country in the deaths' colour, zones as lines (still hovered, picked); DARK: no colour but a picked
   // country's own zones
   map.setPaintProperty("areas-fill", "fill-opacity", view === "WAR" || m.sat || (night && world) ? 0
@@ -818,7 +832,7 @@ function paint(m, p, view, iso) {
     ["all", ["==", ["get", "kind"], "contested"], ["in", ["get", "name"], ["literal", contestedBy(m.areasFc, m.group).map((q) => q.name)]]]] : null;
   map.setFilter("group-line", g ?? NEVER);
   if (g && !m.sat) map.setPaintProperty("areas-fill", "fill-opacity", ["case", g, 0.9, ...reached(gf ? Object.keys(gf.zones) : []),
-    ["!=", ["get", "hmc"], null], 1, 0.22]);
+    ...besides(beside), ["!=", ["get", "hmc"], null], 1, 0.22]);
   map.setFilter("fronts", f ? lineOf(iso) : world || gf ? NEVER : null);
   for (const id of ["claims-line", "claims-label"]) map.setFilter(id, f ? ["==", ["get", "by"], iso] : NEVER);   // a claim at sea: its claimant's
   // its bases abroad and the bases on its soil, every one drawn (WAR: every base, colliding: fewer when far)
@@ -847,10 +861,9 @@ function paint(m, p, view, iso) {
   m.zoneOf = f ? (k) => f.zones[k] ?? null : gf ? (k) => gf.zones[k] ?? null : () => null;
   // the hover tip's word for a country: the legend row its colour stands for
   m.wordOf = (i) => (f ?? gf)?.label[i] ?? (view === "BLOCS" ? p.nodes[i]?.align ?? null : null);
-  const gfc = gf && (m.areasFc?.features ?? []).find((x) => x.properties.fc != null && (x.properties.org ?? x.properties.holder ?? x.properties.name) === m.group)?.properties;
   m.rowsIso = f ? iso : null;
   m.zonesBare = view === "WAR" || m.sat || (night && world);
-  m.rows = [...(gf ? [[(gfc?.label ?? m.group).toUpperCase(), FACTION[(gfc?.fc ?? 0) % FACTION.length], "group"],
+  m.rows = [...(gf ? [[(gfc?.label ?? m.group).toUpperCase(), gf.colour, "group"],
     ...gf.reach.map(([w, c, k]) => [`${w} · ${k}`, c, `c:${c}`])] : f ? [[(p.nodes[iso]?.name ?? iso).toUpperCase(), f.accent], ["ITS GROUND BEYOND ITS BORDER", f.held, "beyond"], ["ITS CLAIM, HELD BY ANOTHER", `claim:${f.accent}`, "claim"],
     ...f.reach.map(([w, c, k]) => [`${w} · ${k}`, c, `c:${c}`]),
     ...(st ? [["MILITIA SITE", ACCENT[(m.mc?.[m.sites.by] ?? 0) % ACCENT.length], "site:garrison"], ["WEAPONS DEPOT (WHITE RING)", "#ffffff", "site:depot"],

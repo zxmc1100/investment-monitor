@@ -332,20 +332,34 @@ test("another group on ground the pick tints keeps its own colour (Houthis on Ye
     { properties: { holder: "ELN", claimants: ["COL"], state: "COL", kind: "held", fc: 3 } }] };
   const reach = { inf: { SAU: [["influence", ["YEM"]]], IRN: [["proxy", ["Houthis"]]] } };
   const n = { SAU: { blocs: [] }, YEM: { blocs: [] }, IRN: { blocs: [] }, COL: { blocs: [] } };
-  assert.deepEqual(besideGroups(focus("SAU", n, [], {}, reach), "SAU", fc).sort(), ["AQAP", "Houthis"]);
-  assert.deepEqual(besideGroups(focus("IRN", n, [], {}, reach), "IRN", fc), []);     // Iran's own shade covers them
+  const f = focus("SAU", n, [], {}, reach), b = besideGroups(f, "SAU", fc);
+  assert.deepEqual(Object.keys(b).sort(), ["AQAP", "Houthis"]);                      // ELN: Colombia is not tinted
+  assert.match(b.Houthis, /^#[0-9a-f]{6}$/);
+  assert.notEqual(b.Houthis, f.fill.YEM);                                           // muted, opaque: never the tint
+  assert.notEqual(b.Houthis, b.AQAP);                                               // each its own faint hue
+  assert.equal(besideGroups(f, "SAU", fc, {}, true).Houthis, "#111316");            // DRK: the dark land
+  assert.deepEqual(besideGroups(focus("IRN", n, [], {}, reach), "IRN", fc), {});     // Iran's own shade covers them
 });
 
-test("a picked group: whoever backs it and whom it is tied to, painted kind by kind, each country's word for its tip", async () => {
+test("a picked group in its backer's palette: the backer in its accent, the group as the backer's pick shades it, its ties lighter", async () => {
   const { groupFocus } = await import("../../web/app/render/map.js");
-  const n = { IRN: { blocs: [] }, ETH: { blocs: [] }, SAU: { blocs: [] } };
-  const h = groupFocus("Houthis", n, REACH);
-  assert.ok(h.fill.IRN && !h.fill.SAU);
-  assert.deepEqual(h.reach.map(([w, , k]) => [w, k]), [["BACKER (PROXY)", 1]]);
+  const n = { IRN: { blocs: [] }, ETH: { blocs: [] }, SAU: { blocs: [] }, ARE: { blocs: [] }, KEN: { blocs: [] } };
+  const mc = { IRN: 4, ARE: 2 }, iran = focus("IRN", n, [], mc, REACH);
+  const h = groupFocus("Houthis", n, REACH, mc);
+  assert.equal(h.fill.IRN, iran.accent);                                         // Iran as when Iran is picked
+  assert.equal(h.zones.Houthis, iran.zones.Houthis);                             // the Houthis as Iran's pick draws them
+  assert.equal(h.colour, iran.zones.Houthis);
+  assert.ok(!h.fill.SAU && !h.zones.Hezbollah);                                  // Iran's other proxies: not this group's
+  assert.deepEqual(h.reach.map(([w, c, k]) => [w, c, k]), [["BACKER (PROXY)", iran.accent, 1]]);
   assert.equal(h.label.IRN, "BACKER (PROXY)");
-  const rsf = groupFocus("Rapid Support Forces (Sudan)", n, REACH);
+  const R = { ...REACH, inf: { ...REACH.inf, ARE: [["influence", ["KEN", "Rapid Support Forces (Sudan)"]]] } };
+  const uae = focus("ARE", n, [], mc, R), rsf = groupFocus("Rapid Support Forces (Sudan)", n, R, mc);
+  assert.equal(rsf.fill.ARE, uae.accent);
+  assert.equal(rsf.zones["Rapid Support Forces (Sudan)"], uae.zones["Rapid Support Forces (Sudan)"]);
   assert.equal(rsf.label.ETH, "REPORTED TIE");
-  assert.deepEqual(groupFocus("ELN", n, REACH), { fill: {}, zones: {}, reach: [], label: {} });
+  assert.ok(![uae.accent, rsf.colour].includes(rsf.fill.ETH) && !rsf.fill.KEN);  // a tie: a lighter shade of the same accent
+  const eln = groupFocus("ELN", n, R, mc, "#6f8f3a");                            // no backer, no tie: its own colour
+  assert.deepEqual(eln, { fill: {}, zones: { ELN: "#6f8f3a" }, reach: [], label: {}, colour: "#6f8f3a" });
 });
 
 test("hover over a country: its name and the legend's word for its colour", () => {
