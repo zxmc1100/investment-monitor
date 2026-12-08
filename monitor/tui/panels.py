@@ -229,6 +229,13 @@ def followed(p: dict, key) -> tuple:
     return p.get("rows") or [], (p.get("context") or {}).get("text") or ""
 
 
+def every_row(p: dict) -> list:
+    """Every row a table can show (closed ones, each key a follower shows, the total): columns are sized over them all,
+    so paging or a leader's cursor never shifts a column sideways (web render/table.js everyRow)."""
+    keyed = [r for h in (p.get("rows_by_key") or {}).values() for r in ((h or {}).get("rows") or [])]
+    return [*(p.get("rows") or []), *keyed, *([p["total"]] if p.get("total") else [])]
+
+
 def start_cursor(rows: list, key: str, current, hint):
     def find(v):
         return None if v is None else next((r for r in rows if js_str(r.get(key)) == js_str(v)), None)
@@ -337,8 +344,8 @@ def table_lines(p: dict, w: int, ui) -> list:
     pid, cols = p["id"], p.get("cols") or []
     if p.get("picks"):
         cols = pick_cols(cols, ui.pick_of(p))
-    every = [*rows, total] if total else rows
-    stale = any(r.get("_stale") for r in rows)
+    every = every_row(p)
+    stale = any(r.get("_stale") for r in every)
     shown, widths, gap = col_widths(cols, every, w - 2, st["sort"][0], 2 if stale else 0)
     st["hidden"] = {c["k"] for c in cols} - {c["k"] for c in shown}
     sep = seg(" " * gap)

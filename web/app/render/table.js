@@ -75,6 +75,27 @@ export function textShares(cols, rows) {
   return Object.fromEntries(tx.map((c, i) => [c.k, Math.round((need[i] / sum) * 1000) / 10]));
 }
 
+// Every row a table can show — all its pages, the rows a find hides, the closed ones, each key a follower shows, the
+// total: its columns are sized over them all, so turning a page, typing or moving a leader's cursor never shifts a
+// column sideways. Pure.
+export const everyRow = (p) => [...(p.rows ?? []), ...Object.values(p.rows_by_key ?? {}).flatMap((h) => h?.rows ?? []),
+  ...(p.total ? [p.total] : [])];
+
+// Each column's widest cell in characters over `rows` (the header shows on every page and counts itself); none for a
+// sparkline, which has its own width; a stale row's " ●" counts on the first. {k: ch}, sent as the header's --w
+// (terminal.css: its min-width). Pure.
+export function colWidths(cols, rows) {
+  const out = {};
+  for (const c of cols) {
+    if (c.fmt === "spark") continue;
+    let n = 0;
+    for (const r of rows) if (r && Object.hasOwn(r, c.k)) n = Math.max(n, fmt(r[c.k], cellFmt(r, c)).text.length);
+    out[c.k] = n;
+  }
+  if (cols[0] && Object.hasOwn(out, cols[0].k) && rows.some((r) => r?._stale)) out[cols[0].k] += 2;
+  return out;
+}
+
 // A `whole` table's columns that give way, first to last, when its names would not fit whole: from the right, never
 // the first column nor the first text column (what a row is); `lo` columns already went with .tight. Indices. Pure.
 export function dropOrder(cols) {
@@ -134,7 +155,7 @@ function paginate(body, t, st, p, ui) {
 // A `whole` table never cuts a name: it takes its natural width (every text whole); wider than its panel, `lo` columns
 // give way (.tight), then whole columns by dropOrder — the title counts them and a click on it maximizes the panel,
 // where they come back. Only when even the essential columns are too wide do names ellipsize again.
-function wholeNames(body, t, cols) {      // the page shown: one long name on page 17 must not empty page 1
+function wholeNames(body, t, cols) {      // measured on the page shown: every page has the same widths (colWidths)
   t.classList.add("natural");
   t.classList.remove("tight");
   t.querySelectorAll(".gone").forEach((c) => c.classList.remove("gone"));
@@ -179,10 +200,11 @@ export function table(body, p, ui) {
     const f = fmt(r[c.k], cellFmt(r, c));
     return `<td class="${`${colClass(c)} ${f.cls}`.trim()}" data-cell="${esc(`${p.id}|${rowKey}|${c.k}`)}"${isTextCol(c) ? ` title="${esc(f.text)}"` : ""}>${esc(f.text)}</td>`;
   };
-  const share = textShares(cols, p.total ? [...rows, p.total] : rows);
+  const every = everyRow(p), share = textShares(cols, every), wide = colWidths(cols, every);
   const head = cols.map((c) => {
     const on = st.sort[0] === c.k;
-    const w = Object.hasOwn(share, c.k) ? ` style="width:${share[c.k]}%"` : "";
+    const css = [Object.hasOwn(share, c.k) ? `width:${share[c.k]}%` : "", Object.hasOwn(wide, c.k) ? `--w:${wide[c.k]}ch` : ""];
+    const w = css.some(Boolean) ? ` style="${css.filter(Boolean).join(";")}"` : "";
     return `<th class="${`${colClass(c)} ${on ? "sorted" : ""}`.trim()}"${w} data-col="${esc(c.k)}">${esc(c.label)}${on ? (st.sort[1] === "desc" ? " ▼" : " ▲") : ""}</th>`;
   }).join("");
   const fill = p.whole ? '<td class="fill"></td>' : "";      // a whole table's columns sit side by side: the slack goes last

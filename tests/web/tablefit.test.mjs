@@ -80,3 +80,18 @@ test("find: a row's _find text counts too (the full name behind a short one)", (
   assert.deepEqual(findRows(rows, cols, "iso", "emir").map((r) => r.iso), ["ARE"]);
   assert.deepEqual(findRows(rows, cols, "iso", "united").map((r) => r.iso), ["ARE", "GBR"]);
 });
+
+test("a column takes one width over every row the table can show: all pages, the rows a find hides, each key a follower shows", async () => {
+  const { colWidths, everyRow } = await import("../../web/app/render/table.js");
+  const cols = [{ k: "iso", label: "ISO", fmt: "tkr" }, { k: "name", label: "COUNTRY", fmt: "text" },
+                { k: "killed", label: "KILLED", fmt: "int", align: "r" }, { k: "trend", label: "2Y", fmt: "spark" }];
+  const rows = [{ iso: "UKR", name: "Ukraine", killed: 70219, trend: [1, 2] }, { iso: "PNG", name: "Papua New Guinea", killed: 58 }];
+  const w = colWidths(cols, rows);
+  assert.deepEqual(w, { iso: 3, name: 16, killed: 6 });               // "70,219" on page 1 holds KILLED's width on page 9 too
+  assert.ok(!("trend" in w));                                          // a sparkline has its own fixed width
+  assert.equal(colWidths(cols, [...rows, { iso: "SDN", _stale: true }]).iso, 5);   // " ●" on a stale row's first cell
+  const p = { follows: "events", rows: [{ a: 1 }], rows_by_key: { X: { rows: [{ a: 22 }] }, Y: { rows: [{ a: 333 }], context: "" } },
+              total: { a: 4444 } };
+  assert.deepEqual(everyRow(p).map((r) => r.a), [1, 22, 333, 4444]);
+  assert.deepEqual(everyRow({ rows: [{ a: 1 }] }), [{ a: 1 }]);
+});

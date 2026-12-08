@@ -75,6 +75,19 @@ def test_text_takes_what_numbers_leave():
     assert sum(w.values()) + gap * 3 == 60 and w["n"] > 6
 
 
+def test_follower_columns_keep_one_width_over_every_key(app):
+    """A table following another's cursor: its columns are as wide on every key as on the widest one."""
+    p = {"id": "why", "key": "f", "follows": "names", "cols": [{"k": "f", "label": "F", "fmt": "tkr"},
+         {"k": "v", "label": "V", "fmt": "int", "align": "r"}, {"k": "n", "label": "NOTE", "fmt": "text"}],
+         "rows": [], "rows_by_key": {"A": {"rows": [{"f": "X", "v": 1, "n": "a"}]},
+                                     "B": {"rows": [{"f": "LONGER", "v": 1234567, "n": "b"}]}}}
+    heads = []
+    for k in ("A", "B"):
+        app.follow_key = lambda q, k=k: k
+        heads.append(text(P.table_lines(p, 60, app))[0])
+    assert heads[0] == heads[1]
+
+
 def test_lo_columns_give_way_then_the_padding_then_the_right():
     assert "a" not in [c["k"] for c in P.col_widths(COLS, ROWS, 30, "t")[0]]
     shown, w, gap = P.col_widths(COLS, ROWS, 19, "t")

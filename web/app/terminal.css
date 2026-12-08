@@ -111,6 +111,12 @@ table.natural td.tx, table.natural th.tx { max-width: none; overflow: visible; }
 table.natural th.tx { width: auto !important; }
 table.natural :is(td, th).tx { width: 1% !important; }            /* names as long as they are: no column takes slack … */
 .grid-table :is(td, th).fill { width: auto; padding: 0; }         /* … but the empty last one */
+/* a column keeps one width on every page, under a find and on every key a follower shows: its header's min-width is
+   its widest cell over all of them (render/table.js colWidths → --w, in ch; border-box, so the padding is added) */
+.grid-table th:not(.tx) { min-width: calc(var(--w) + 10px); }
+table.natural th.tx { min-width: calc(var(--w) + 10px); }
+table.tight th:not(.tx) { min-width: calc(var(--w) + 6px); }
+table.natural.tight th.tx { min-width: calc(var(--w) + 6px); }
 .grid-table .gone { display: none; }
 .panel > .h .hid { font-weight: 400; cursor: pointer; }
 .panel > .h .picks .gap { cursor: default; opacity: .6; }
