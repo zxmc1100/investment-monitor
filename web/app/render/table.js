@@ -169,22 +169,24 @@ function paginate(body, t, st, p, ui) {
 
 // No table cuts its text: every text column is at least as wide as its longest cell (colWidths → the header's
 // min-width; a sentence column wraps). A `whole` table sits at that natural width (its slack in an empty last cell),
-// any other gives its slack to its text. Wider than its panel, `lo` columns give way (.tight), then whole columns by
-// dropOrder — the title counts them and a click on it maximizes the panel, where they come back. Only when even the
-// essential columns are too wide does every text column wrap (.squeeze): longer rows, never "…".
+// any other gives its slack to its text. Wider than its panel, `lo` columns give way (.tight), then long text wraps down
+// to 24ch (.soft: names and notes on two lines rather than a column lost), then whole columns by dropOrder — the title
+// counts them and a click on it maximizes the panel, where they come back. Only when even the essential columns are
+// too wide does every text column wrap (.squeeze): longer rows, never "…".
 function fitWidth(body, t, cols, whole) {   // every page has the same widths (colWidths): measured once
   t.classList.toggle("natural", !!whole);
-  t.classList.remove("tight", "squeeze");
+  t.classList.remove("tight", "soft", "squeeze");
   t.querySelectorAll(".gone").forEach((c) => c.classList.remove("gone"));
   const over = () => t.scrollWidth > body.clientWidth + 1;
   if (over()) t.classList.add("tight");
+  if (over()) t.classList.add("soft");
   let gone = t.classList.contains("tight") ? cols.filter((c) => c.lo).length : 0;
   for (const i of dropOrder(cols)) {
     if (!over()) break;
     for (const row of t.rows) row.cells[i]?.classList.add("gone");
     gone++;
   }
-  if (over()) { t.classList.remove("natural"); t.classList.add("squeeze"); }
+  if (over()) { t.classList.remove("natural", "soft"); t.classList.add("squeeze"); }   // .soft's 24ch floor would outrank it
   const head = body.parentElement?.querySelector(":scope > .h");
   head?.querySelector(".hid")?.remove();
   if (head && gone) {

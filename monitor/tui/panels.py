@@ -283,8 +283,8 @@ def drop_order(cols: list) -> list:
 def col_widths(cols: list, rows: list, w: int, sort_col: str, extra_first: int = 0) -> tuple:
     """Which columns show and how wide, in `w` cells: a table never scrolls sideways and never cuts text (web
     render/table.js fitWidth). Every column keeps its widest cell's width (a sentence, wrap_cols, wraps and takes the
-    slack); too wide, `lo` columns go first, then the padding, then whole columns by drop_order; still too wide, every
-    text column wraps; past that, the rightmost go. (columns — a wrapping one flagged `wrap` —, widths, gap)"""
+    slack); too wide, `lo` columns go first, then the padding, then long text wraps down to MIN_WRAP, then whole columns
+    by drop_order; still too wide, every text column wraps; past that, the rightmost go. (columns — a wrapping one flagged `wrap` —, widths, gap)"""
     need = {}
     for c in cols:
         head = tw(c.get("label") or "") + (2 if sort_col == c["k"] else 0)
@@ -305,7 +305,11 @@ def col_widths(cols: list, rows: list, w: int, sort_col: str, extra_first: int =
     if size(shown, gap) > w:
         shown = [c for c in shown if not c.get("lo")]
         gap = 1
-    for k in [shown[i]["k"] for i in drop_order(shown)]:
+    order = [shown[i]["k"] for i in drop_order(shown)]  # what gives way, decided before names wrap
+    over = size(shown, gap) > w  # long text (names, notes) wraps down to MIN_WRAP before a whole column is lost
+    soft = {c["k"] for c in shown if over and is_text(c) and not c.get("wrap") and need[c["k"]] > MIN_WRAP}
+    shown = [{**c, "wrap": True} if c["k"] in soft else c for c in shown]
+    for k in order:
         if size(shown, gap) <= w:
             break
         shown = [c for c in shown if c["k"] != k]
@@ -329,6 +333,8 @@ def col_widths(cols: list, rows: list, w: int, sort_col: str, extra_first: int =
         spare = room // len(shown)
         for c in shown:
             widths[c["k"]] += spare
+    # a name that wrapped to save a column but got its whole width after all (a column went anyway) stays one line
+    shown = [{**c, "wrap": False} if c["k"] in soft and widths[c["k"]] >= need[c["k"]] else c for c in shown]
     return shown, widths, gap
 
 

@@ -102,6 +102,16 @@ def test_a_name_keeps_its_width_and_whole_columns_go_from_the_right():
     assert [c["k"] for c in shown] == ["t", "n", "b"] and w["n"] >= 31 and not any(c.get("wrap") for c in shown)
 
 
+def test_before_a_column_is_lost_a_long_name_wraps_down_to_its_floor(app):
+    cols = [*COLS[:2], COLS[3], {"k": "s", "label": "SECTOR", "fmt": "text"}]
+    rows = [{**ROWS[0], "s": "Consumer Discretionary"}]
+    shown, w, gap = P.col_widths(cols, rows, 60, "t")                  # whole it needs 67; the name at 24 makes it fit
+    assert [c["k"] for c in shown] == ["t", "n", "b", "s"] and shown[1].get("wrap") and w["n"] == P.MIN_WRAP
+    assert not shown[3].get("wrap") and w["s"] == len("Consumer Discretionary")
+    lines = P.table_lines({"id": "x", "key": "t", "cols": cols, "rows": rows}, 62, app)  # its margins: 60 for columns
+    assert len(lines) == 3 and not any("…" in t for t in text(lines))  # header + the row on two lines, nothing cut
+
+
 SENTENCE = ("estimates being cut for the second quarter running while the price held near its high, the business "
             "and not the market")
 

@@ -121,6 +121,9 @@ table.tight th { min-width: calc(var(--w) + 6px); }
 .grid-table th.wr { min-width: 24ch; }
 .grid-table td.wr, table.squeeze td.tx { white-space: normal; overflow-wrap: anywhere; }
 table.squeeze th.tx { min-width: 6ch; }
+/* past .tight, before a whole column is lost (.soft): long text wraps down to 24ch — a name on two lines, every column kept */
+table.soft th.tx:not(.wr) { min-width: min(calc(var(--w) + 6px), 24ch); }
+table.soft td.tx { white-space: normal; overflow-wrap: anywhere; }
 table.natural :is(td, th).tx.wr { width: auto !important; }
 table.natural td.wr { max-width: 0; overflow: hidden; }
 .grid-table .gone { display: none; }
