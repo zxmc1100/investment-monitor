@@ -156,6 +156,15 @@ PAYLOAD_B = {
 INF = float("inf")
 
 
+REGROW = [
+    {"name": "a", "y": [10, 21, 5, None, None]},
+    {"name": "b", "y": [None, 50, 65, None, None]},
+    {"name": "c", "y": [20, 32, None, 0, 5]},
+    {"name": "m", "kind": "markers", "y": [1, 2, 3, 4, 5]},
+    {"name": "band", "kind": "band", "lo": [None, -9, 9, 1, None], "hi": [None, 99, 9, 1, None]},
+]
+
+
 def _fmt_cases():
     vals = [
         0,
@@ -267,6 +276,10 @@ def _range_cases():
         "rebase": (
             ("ranges", "rebase", [{"name": "a", "y": [None, 2, 4]}, {"name": "b", "y": [None, None, 5]}]),
             lambda: R.rebase([{"name": "a", "y": [None, 2, 4]}, {"name": "b", "y": [None, None, 5]}]),
+        ),
+        "regrow": (
+            ("ranges", "regrow", REGROW),
+            lambda: R.regrow(REGROW),
         ),
         "expand": (
             (

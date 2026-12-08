@@ -22,6 +22,7 @@ from monitor.tui.ranges import (
     range_end,
     range_start,
     rebase,
+    regrow,
     slice_from,
     value_at,
     window_mwr,
@@ -995,6 +996,8 @@ def _chart_model(p: dict, ui, key, off: frozenset) -> dict | None:
         if mwr
         else window_roi(sliced["series"], inv, inception)
         if roi_win
+        else regrow(sliced["series"])
+        if p.get("growth") and rng != "ALL"
         else rebase(sliced["series"])
         if p.get("rebase")
         else sliced["series"]

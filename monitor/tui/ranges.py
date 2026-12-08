@@ -194,6 +194,40 @@ def rebase(series: list) -> list:
     return out
 
 
+def regrow(series: list) -> list:
+    """Cumulative-growth lines restarted at 0 on the first point (ranges.js regrow); a band spans the lines."""
+    is_line = lambda s: s.get("kind") not in ("band", "markers")  # noqa: E731
+    lines = []
+    for s in series:
+        if not is_line(s) or not s.get("y"):
+            lines.append(s)
+            continue
+        b, is_open, ys = None, True, []
+        for v in s["y"]:
+            if not _has(v):
+                if b is not None:
+                    is_open = False
+                ys.append(v)
+            elif not is_open:
+                ys.append(v)
+            else:
+                if b is None:
+                    b = 1 + v / 100
+                ys.append(((1 + v / 100) / b - 1) * 100)
+        lines.append({**s, "y": ys})
+    ls = [s for s in lines if is_line(s) and s.get("y")]
+    out = []
+    for s in lines:
+        if s.get("kind") != "band" or not s.get("lo"):
+            out.append(s)
+            continue
+        at = lambda k: [l["y"][k] for l in ls if _has(l["y"][k])]  # noqa: E731
+        lo = [min(at(k)) if _has(v) and at(k) else v for k, v in enumerate(s["lo"])]
+        hi = [max(at(k)) if _has(v) and at(k) else v for k, v in enumerate(s["hi"])]
+        out.append({**s, "lo": lo, "hi": hi})
+    return out
+
+
 # money at work under this share of the money put in is none (ranges.js CRUMB): a closed line after its exit, its ROI sent
 # to 0.01 pp, leaves a crumb where it holds nothing — a window there has no return, as POSITIONS says
 CRUMB = 1e-4

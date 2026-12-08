@@ -162,6 +162,31 @@ export function rebase(series) {
   });
 }
 
+// Cumulative-growth lines (%, compounded) restarted at 0 on the window's first point: per line the first stretch of values
+// becomes ((1 + y/100) / (1 + y0/100) - 1) * 100; after its first gap values stay as sent. A band's lo / hi become the
+// min / max of those lines over its shaded points, so a shade never stretches the axis past the lines shown.
+export function regrow(series) {
+  const has = (v) => v !== null && v !== undefined;
+  const isLine = (s) => s.kind !== "band" && s.kind !== "markers";
+  const lines = series.map((s) => {
+    if (!isLine(s) || !s.y) return s;
+    let b = null, open = true;
+    return { ...s, y: s.y.map((v) => {
+      if (!has(v)) { if (b !== null) open = false; return v; }
+      if (!open) return v;
+      b ??= 1 + v / 100;
+      return ((1 + v / 100) / b - 1) * 100;
+    }) };
+  });
+  const ls = lines.filter((s) => isLine(s) && s.y);
+  return lines.map((s) => {
+    if (s.kind !== "band" || !s.lo) return s;
+    const at = (k) => ls.map((l) => l.y[k]).filter(has);
+    const lo = s.lo.map((v, k) => (has(v) && at(k).length ? Math.min(...at(k)) : v));
+    return { ...s, lo, hi: s.hi.map((v, k) => (has(v) && at(k).length ? Math.max(...at(k)) : v)) };
+  });
+}
+
 // A series sent from x index `at` (OPT's future lines and bands, PORT's row lines: only their own points travel) padded
 // with nulls to the chart's `n` points — y, a band's lo / hi, a `twr`; one without `at` as it is. A line's own money sent
 // as its changes (`money`: [index, in, out] — PORT's row lines) becomes the dense `inv` / `cash` windowRoi and windowMwr

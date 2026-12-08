@@ -1,7 +1,7 @@
 // uPlot line/marker chart. Uses the global `uPlot` from the vendored IIFE build.
 import { esc } from "../dom.js";
 import { fmt, fmtDate, timeTicks } from "../fmt.js";
-import { chartModes, cutHorizon, defaultRange, expandAt, HORIZON_MONTHS, lastValue, legendRest, legendValue, MODE_TITLES, normalize, rangeEnd, rangeStart, rebase, sliceFrom, valueAt, windowMwr, windowRoi } from "../ranges.js";
+import { chartModes, cutHorizon, defaultRange, expandAt, HORIZON_MONTHS, lastValue, legendRest, legendValue, MODE_TITLES, normalize, rangeEnd, rangeStart, rebase, regrow, sliceFrom, valueAt, windowMwr, windowRoi } from "../ranges.js";
 
 const PALETTE = ["#ffa028", "#4fc3f7", "#e040fb", "#00e676", "#ffeb3b", "#ff7043", "#9575cd", "#26a69a", "#bdbdbd"];
 const ROLE = { primary: "#ffffff", buy: "#00e676", sell: "#ff3d3d" };
@@ -163,7 +163,8 @@ export function chart(body, p, ui) {
   const inv = mwr || roiWin ? p.inv.slice(sliced.start, sliced.start + sliced.x.length) : null;
   const x = sliced.x, series = twr ? normalize(sliced.series, sliced.start === 0)
     : mwr ? windowMwr(sliced.series, inv, x, from, inception)
-    : roiWin ? windowRoi(sliced.series, inv, inception) : p.rebase ? rebase(sliced.series) : sliced.series;
+    : roiWin ? windowRoi(sliced.series, inv, inception)
+    : p.growth && range !== "ALL" ? regrow(sliced.series) : p.rebase ? rebase(sliced.series) : sliced.series;
   const isoAt = (i) => new Date(x[i] * 1000).toISOString().slice(0, 10);
   const lines = series.filter((s) => s.kind !== "markers" && s.kind !== "band" && !s.nolegend);
   // at rest a chart with a past and a future reads today; a future alone (OPT's AHEAD) its horizon's end
