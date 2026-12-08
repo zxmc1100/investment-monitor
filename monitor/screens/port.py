@@ -12,6 +12,7 @@ import pandas as pd
 
 from monitor import config
 from monitor.data.buffer import cached_pay_dates
+from monitor.data.instruments import BENCHMARKS
 from monitor.portfolio import snapshot
 from monitor.portfolio.analytics import bench_live, daily_flows, live_step, twr_index, year_returns
 from monitor.portfolio.dividends import T2_HOMES
@@ -27,6 +28,7 @@ BENCH = (("S&P 500", "SPX"), ("Nasdaq 100", "NDX"), ("MSCI World", "MSCI W"),
          ("FTSE All-World", "FTSE AW"), ("Euro Stoxx 50", "STOXX50"), ("Emerging Markets", "EM"),
          ("Gold", "GOLD"), ("Bitcoin", "BTC"), ("Fixed Income", "BONDS"))
 HEADLINE = "MSCI World"      # SUMMARY's vs: your ROI against this benchmark's on the same cash (pp)
+VS = f"YOU vs {BENCHMARKS[HEADLINE][0].split('.')[0]}"    # named by its fund: "YOU vs IWDA"
 # each benchmark's colour on every chart (PORT, BOOKS): the slot it always had on PORT, after YOU (chart.js PALETTE)
 ROW_COLOR = "#ff4081"      # the POSITIONS cursor row's own line on the ROI chart (_rows): none of the benchmarks'
 BENCH_COLOR = {"SPX": "#4fc3f7", "NDX": "#e040fb", "MSCI W": "#00e676", "FTSE AW": "#ffeb3b", "STOXX50": "#ff7043",
@@ -42,8 +44,10 @@ HELP = [
      "proceeds and dividends received (after {taxed}) count as "
      "cash, so selling never reads as a loss. Bonus shares (Saveback) cost nothing, so their value "
      "is gain. Interest on cash is not included. Cumulative; ignores timing."},
-    {"h": "vs MSCI W", "vis": PUB, "body": "Your ROI less MSCI World's ROI on the same cash flows (the same "
-     "euros on the same days, the same order fee), in percentage points — the ROI chart's YOU and MSCI W lines today. "
+    {"h": f"{VS} (CASH-FLOW MATCHED)", "vis": PUB, "body": f"Your ROI less the ROI of {VS[7:]} (the MSCI World fund) "
+     "bought with the same cash flows (the same euros on the same days, the same order fee), in percentage points — "
+     "the ROI chart's YOU and MSCI W lines today. One fund's own P&L in POSITIONS is not this: it counts only the money "
+     "that went into that line, on its own dates. "
      "Above 0: your picks beat simply buying the world index fund with that money; below 0: they cost you."},
     {"h": "XIRR /YR", "vis": PUB, "body": "Money-weighted annual return on your dated cash flows "
      "(buys out; sells, dividends and today's value in). Rewards deploying early."},
@@ -229,7 +233,7 @@ def _summary(q: dict, d: dict) -> dict:
             "items": _tiers([_kpi("VALUE", value, "eur"),
                              _pair("DAY", q["day_pct"], "pct+:2", q["day_pnl"]),
                              _pair("TOTAL", a["simple_roi"], "pct+", a["total_pnl"]),          # ROI and total P&L
-                             _kpi(f"vs {dict(BENCH)[HEADLINE]}", _vs_headline(q, d), "pp+", PUB)],
+                             _kpi(VS, _vs_headline(q, d), "pp+", PUB)],
                             [_pair("YTD", cur.get("growth"), "pct+", cur.get("gain")),
                              _kpi("YTD TWR", cur.get("twr"), "pct+", PUB),
                              _kpi("XIRR /YR", a["mwr"] * 100 if a["mwr"] is not None else None, "pct+", PUB),
