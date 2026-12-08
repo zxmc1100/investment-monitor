@@ -207,11 +207,14 @@ test("legend: what each drawn feature stands for", () => {
   assert.deepEqual(featureKeys("osm-water", {}), []);
 });
 
-test("a zone's tip names it: its holder, else its own name; the kind in words", () => {
-  assert.deepEqual(zoneTip({ name: "Somaliland", kind: "self", claimants: '["SOM"]' }),
-    ["Somaliland", null, "SELF-RULED · IN / CLAIMED BY SOM"]);         // it said SELF-RULED / SELF
+test("a zone's tip names it: its holder, else its own name; the kind in words and from whom (the owner: 'HELD from what')", () => {
+  const nodes = { MLI: { name: "Mali" }, SOM: { name: "Somalia" }, COL: { name: "Colombia" } };
+  assert.deepEqual(zoneTip({ holder: "Azawad", kind: "held", claimants: ["MLI"] }, nodes), ["Azawad", null, "HELD FROM MALI"]);   // an array (MapLibre)
+  assert.deepEqual(zoneTip({ name: "Somaliland", kind: "self", claimants: '["SOM"]' }, nodes),
+    ["Somaliland", null, "SELF-RULED · CLAIMED BY SOMALIA"]);           // a JSON string too
+  assert.deepEqual(zoneTip({ holder: "ELN", kind: "presence", claimants: ["COL"] }, nodes), ["ELN", null, "ACTIVE IN COLOMBIA"]);
   assert.deepEqual(zoneTip({ holder: "Hezbollah", full: "Party of God", kind: "held" }), ["Hezbollah", "Party of God", "HELD"]);
-  assert.deepEqual(zoneTip({ kind: "contested" }), ["CONTESTED", null, "CONTESTED"]);
+  assert.deepEqual(zoneTip({ kind: "contested", claimants: ["XXX"] }), ["CONTESTED", null, "CONTESTED IN XXX"]);   // no name: its code
 });
 
 test("EXPOSURE's card names what makes up the share held, a fund with how much of it is there", async () => {
@@ -399,4 +402,12 @@ test("a name in the card's reach rows is a link to look at it: a country by its 
   assert.equal(goBox("Golan Heights", {}, fc), null);                                // no group's zone, no country
   assert.match(groupCard("Houthis", { features: [{ properties: { org: "Houthis", fc: 1, state: "YEM", kind: "held" } }] }, { IRN: { name: "Iran" } }, { inf: { IRN: [["proxy", ["Houthis"]]] } }),
     /PROXY OF<\/span><b><a class="go" data-go="IRN"[^>]*>Iran<\/a>/);
+});
+
+test("a hovered feature's list property reads the same as an array, a JSON string or nothing (base partners, claimants)", async () => {
+  const { asList } = await import("../../web/app/render/map.js");
+  assert.deepEqual(asList(["UN", "FRA"]), ["UN", "FRA"]);
+  assert.deepEqual(asList('["UN","FRA"]'), ["UN", "FRA"]);
+  assert.deepEqual(asList(undefined), []);
+  assert.deepEqual(asList("TUR"), []);
 });

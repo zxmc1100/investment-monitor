@@ -514,11 +514,20 @@ export function style(world, src, tilesV) {
 
 const KIND = { held: "HELD", self: "SELF-RULED", contested: "CONTESTED", presence: "ACTIVE", buffer: "BUFFER ZONE" };
 
-// a zone's hover tip: [its holder, else its own name · UCDP's full name · the kind in words and who claims it]
-export function zoneTip(a) {
-  const claim = (() => { try { return JSON.parse(a.claimants ?? "[]").join(" "); } catch { return ""; } })();
+// how a kind names the country it lies in ("HELD FROM MALI": the owner asked "HELD from what")
+const KIND_IN = { held: "HELD FROM", self: "SELF-RULED · CLAIMED BY", contested: "CONTESTED IN", presence: "ACTIVE IN", buffer: "BUFFER ZONE IN" };
+// a zone's hover tip: [its holder, else its own name · UCDP's full name · the kind in words and whose ground it is].
+// claimants come as an array (MapLibre keeps it) or a JSON string. Pure.
+// a list property of a hovered feature: MapLibre hands an array, a stringified one or nothing. Pure.
+export function asList(v) {
+  if (Array.isArray(v)) return v;
+  try { const x = JSON.parse(v ?? "[]"); return Array.isArray(x) ? x : []; } catch { return []; }
+}
+export function zoneTip(a, nodes = {}) {
+  const claim = asList(a.claimants).map((c) => (nodes[c]?.name ?? c).toUpperCase()).join(" · ");
+  const kind = KIND[a.kind] ?? a.kind?.toUpperCase();
   return [a.holder || a.name || (a.kind === "contested" ? "CONTESTED" : "SELF-RULED"), a.full || null,
-    [KIND[a.kind] ?? a.kind?.toUpperCase(), claim && `IN / CLAIMED BY ${claim}`].filter(Boolean).join(" · ")];
+    claim ? `${KIND_IN[a.kind] ?? `${kind} · IN`} ${claim}` : kind];
 }
 const UNIT = { presence: ["MUNICIPALITY", "MUNICIPALITIES"], ucdp: ["DISTRICT", "DISTRICTS"], town: ["TOWN", "TOWNS"] };
 const towns = (a) => (a.towns ? `${a.towns} ${UNIT[a.src === "ucdp" ? "ucdp" : a.kind === "presence" ? "presence" : "town"][a.towns > 1 ? 1 : 0]}` : "");
@@ -1049,7 +1058,7 @@ async function create(p, ui) {
   m.map.on("mousemove", "areas-fill", (e) => {   // who holds it, by which source, as of when
     const a = e.features?.[0]?.properties;
     if (!a) return;
-    const [title, full, kind] = zoneTip(a), word = m.wordOf?.(a.org ?? a.holder ?? a.name);   // + what its colour stands for
+    const [title, full, kind] = zoneTip(a, m.p?.nodes), word = m.wordOf?.(a.org ?? a.holder ?? a.name);   // + what its colour stands for
     m.tip.innerHTML = `<b>${esc(title)}</b>` + (full ? `<span>${esc(full)}</span>` : "") + `<span>${esc(kind)}</span>`
       + (word ? `<span>${esc(word)}</span>` : "");
     m.tip.style.left = `${e.point.x + 14}px`;
@@ -1065,7 +1074,7 @@ async function create(p, ui) {
     const b = e.features?.[0]?.properties;
     if (!b) return;
     const nm = (q) => m.p.nodes?.[q]?.name ?? q;
-    const with_ = (() => { try { return JSON.parse(b.partners ?? "[]"); } catch { return []; } })();
+    const with_ = asList(b.partners);
     m.tip.innerHTML = `<b>${esc(b.name)}</b><span>${esc([`${nm(b.op)} IN ${nm(b.host)}`.toUpperCase(), b.staff].filter(Boolean).join(" · "))}</span>`
       + (with_.length ? `<span>${esc(`WITH ${with_.map(nm).join(", ")}`.toUpperCase())}</span>` : "") + `<small>${esc(b.note ?? "")}</small>`;
     m.tip.style.left = `${e.point.x + 14}px`;
