@@ -313,6 +313,13 @@ def pick_sort(cols: list, sort_key, old, new):
     return b[i]["k"] if i is not None and i < len(b) else sort_key
 
 
+def view_sort(view: dict, sort: list) -> list:
+    """render/table.js viewSort: another view keeps the sort while it has that column, else sorts by its own."""
+    if any(c.get("k") == sort[0] for c in view.get("cols") or []):
+        return sort
+    return list(view.get("sort") or [view.get("key"), "asc"])
+
+
 def table_lines(p: dict, w: int, ui) -> list:
     st = ui.table_state(p)
     src, context = followed(p, ui.follow_key(p))

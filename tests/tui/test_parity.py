@@ -58,6 +58,9 @@ TRADE_EXIT = {"side": "SELL", "shares": 3.0, "amount": 300.0, "pps": 100.0, "hel
               "gain": -60.0}
 GAP_B = {"name": "SPX", "y": [None, 0.0, 1.2, -0.8, 0.5, 2.1, 1.7, 3.3, 2.9, 4.4, 3.8, 5.6, 6.1, None, 5.2, 7.0]}
 GAP_A = {"name": "YOU", "y": [0.0, 0.3, 1.5, -0.2, 0.9, 2.0, 2.4, 3.1, None, 4.9, 4.1, 6.3, 6.0, 7.7, 6.6, 8.1]}
+PERIOD_COLS = [{"k": "nm"}, {"k": "w1e", "pick": "1W"}, {"k": "w1p", "pick": "1W"}, {"k": "m1e", "pick": "1M"},
+               {"k": "m1p", "pick": "1M"}]
+SORT_VIEW = {"key": "a", "sort": ["v", "desc"], "cols": [{"k": "a"}, {"k": "v"}]}
 CTX = {
     "screens": SCREENS,
     "params": {"SEC": ["ACME.DE", "GLOBEX.F"], "LAB": ["EDGE1"]},
@@ -466,6 +469,20 @@ def _misc_cases():
             ("table", "textShares", TABLE_COLS, TABLE_ROWS),
             lambda: {k: round(v * 1000) / 10 for k, v in P.text_shares(TABLE_COLS, TABLE_ROWS).items()},
         ),
+        # a period's twin column; views of one panel: the sort stays while the view has its column, else its own
+        "pick sort": (("table", "pickSort", PERIOD_COLS, "w1e", "1W", "1M"),
+                      lambda: P.pick_sort(PERIOD_COLS, "w1e", "1W", "1M")),
+        "pick sort other": (("table", "pickSort", PERIOD_COLS, "nm", "1W", "1M"),
+                            lambda: P.pick_sort(PERIOD_COLS, "nm", "1W", "1M")),
+        "view sort keeps": (("table", "viewSort", SORT_VIEW, ["a", "desc"]), lambda: P.view_sort(SORT_VIEW, ["a", "desc"])),
+        "view sort own": (("table", "viewSort", SORT_VIEW, ["_o", "asc"]), lambda: P.view_sort(SORT_VIEW, ["_o", "asc"])),
+        "view sort key": (("table", "viewSort", {"key": "a", "cols": [{"k": "a"}]}, ["v", "desc"]),
+                          lambda: P.view_sort({"key": "a", "cols": [{"k": "a"}]}, ["v", "desc"])),
+        "view sort chart": (("table", "viewSort", {"type": "chart"}, ["v", "desc"]),
+                            lambda: P.view_sort({"type": "chart"}, ["v", "desc"])),
+        # a hash naming an aka word (route()): its screen
+        "aka of": (("cmd", "akaOf", "OLD", CTX), lambda: C._aka_of("OLD", CTX)),
+        "aka of none": (("cmd", "akaOf", "PORT", CTX), lambda: C._aka_of("PORT", CTX)),
         "cursor": (
             ("table", "startCursor", TABLE_ROWS, "tkr", "GLOBEX.F", None),
             lambda: P.start_cursor(TABLE_ROWS, "tkr", "GLOBEX.F", None),

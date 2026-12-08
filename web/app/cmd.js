@@ -142,7 +142,7 @@ export function parse(input, ctx) {
 
 // The live screen a word is another name for (a Screen's `aka`: word → the panel it opens on); it wins over a screen
 // of that id.
-const akaOf = (word, ctx) => (ctx.screens ?? []).find((s) => s.status === "live" && Object.hasOwn(s.aka ?? {}, word));
+export const akaOf = (word, ctx) => (ctx.screens ?? []).find((s) => s.status === "live" && Object.hasOwn(s.aka ?? {}, word));
 
 // An unparametrized screen by id: live → open it, otherwise SOON.
 function screenOf(id, ctx) {

@@ -347,10 +347,14 @@ class App:
             return
         key = C.key_of(sid, param)
         if focus:
-            (self.tables.get(focus) or {}).pop("pick", None)
+            self.tables.pop(focus, None)  # its panel as a fresh open shows it: default view, sort, cursor
             self.gen += 1  # another view under the same id: no kept chart of the old one
+            self.reveal_panel = focus  # one column: scrolled to
         if key == self.key:
-            self.focus = focus or self.focus
+            if focus:
+                self.focus = focus
+                if str(self.max) != str((self.panel(focus) or {}).get("n")):
+                    self.max = None  # another panel maximized: down
             return
         if self.key and not via_back:
             self.back = C.push_back(self.back, self.key)
@@ -519,10 +523,11 @@ class App:
         return next((p for p in self.panels() if p["id"] == pid), None)
 
     def table_state(self, p: dict) -> dict:
+        v = (p.get("views") or {}).get(p.get("pick")) or p  # a panel with views: its default view's sort
         return self.tables.setdefault(
             p["id"],
             {
-                "sort": list(p.get("sort") or [p.get("key"), "asc"]),
+                "sort": list(v.get("sort") or [v.get("key"), "asc"]),
                 "cursor": None,
                 "show_closed": False,
                 "rows": [],
@@ -1847,6 +1852,8 @@ class App:
         p = self.panel(pid)
         st = self.table_state(p)
         st["sort"] = [P.pick_sort(p.get("cols") or [], st["sort"][0], self.pick_of(p), k), st["sort"][1]]
+        if p.get("views"):
+            st["sort"] = P.view_sort(P.view_of(p, k), st["sort"])
         st["pick"] = k
         self.gen += 1  # another view draws other data under the same id: no kept chart of the old one
         self.link_period(pid, k)

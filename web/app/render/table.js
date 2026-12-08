@@ -59,6 +59,10 @@ export function pickSort(cols, sortKey, from, to) {
   return i >= 0 && now[i] ? now[i].k : sortKey;
 }
 
+// Another view of a panel (one table state for all): the sort stays while the view has that column, else its own. Pure.
+export const viewSort = (view, sort) => ((view.cols ?? []).some((c) => c.k === sort[0]) ? sort
+  : [...(view.sort ?? [view.key, "asc"])]);
+
 // Two or more text columns share the width the numbers leave in proportion to the longest text
 // each holds (header and sort mark included, plus ~2ch of padding) — equal shares would clip a long
 // RULE while a short STATE sits half empty. {k: percent} for the text columns; {} for one. Pure.

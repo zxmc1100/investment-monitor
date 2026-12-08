@@ -1090,19 +1090,61 @@ def test_a_fit_table_never_scrolls_or_cuts_its_rows_come_in_pages(app):
     assert A.P.page_of(40, 26, 26) == {"per": 26, "pages": 2, "page": 1}   # render/table.js pageOf
 
 
-def test_an_aka_word_opens_its_screen_on_its_panel_in_the_default_view(app):
-    """app.js route(): an aka word (cmd.parse `focus`) puts the cursor on that panel and drops the view it kept."""
+def test_an_aka_word_opens_its_screen_on_its_panel_as_a_fresh_open(app):
+    """app.js route(): an aka word (cmd.parse `focus`) puts the cursor on that panel and drops all it kept there (view,
+    sort, cursor); on the screen already, a maximized other panel comes down."""
     next(s for s in app.reg["screens"] if s["id"] == "OPT")["aka"] = {"OLD": "portfolios"}
-    app.table_state({"id": "portfolios"})["pick"] = "X"
+    kept = {"pick": "X", "sort": ["id", "desc"], "cursor": "EQUAL"}
+    fresh = {"pick": None, "sort": ["id", "asc"], "cursor": "HRP"}      # the panel's own sort and cursor hint
+    state = lambda: {k: app.tables["portfolios"].get(k) for k in kept}
+    app.table_state({"id": "portfolios"}).update(kept)
     app.run("OLD")
-    assert app.id == "OPT" and app.focus == "portfolios" and "pick" not in app.tables["portfolios"]
-    app.focus, app.tables["portfolios"]["pick"] = "frontier", "X"
-    app.run("old")                                        # already there: the same
-    assert app.focus == "portfolios" and "pick" not in app.tables["portfolios"]
-    app.tables["portfolios"]["pick"] = "X"
+    app.draw()
+    assert app.id == "OPT" and app.focus == "portfolios" and state() == fresh
+    app.tables["portfolios"].update(kept)
+    app.maximize(1)                                         # another panel maximized
+    app.run("old")                                          # already there: the same, and that panel down
+    app.draw()
+    assert app.focus == "portfolios" and state() == fresh and app.max is None
+    app.maximize(2)
+    app.run("OLD")
+    assert app.max == 2                                     # its own panel maximized: stays
+    app.maximize(2)
+    app.table_state({"id": "portfolios"}).update(kept)
     app.run("PORT")
-    app.run("OPT")                                        # by its own id: as ever, the view kept
-    assert app.focus is None and app.tables["portfolios"]["pick"] == "X"
+    app.run("OPT")                                          # by its own id: as ever, all kept
+    app.draw()
+    assert app.focus is None and state() == kept
+
+
+def test_an_aka_word_scrolls_to_its_panel_in_one_column(app):
+    next(s for s in app.reg["screens"] if s["id"] == "OPT")["aka"] = {"OLD": "path"}
+    app.size = (60, 14)
+    app.run("OLD")
+    app.draw()
+    _x, y, _w, _h = app.rects["path"]
+    assert y > 0 and app.scroll <= y < app.scroll + app.grid_h
+
+
+def test_a_view_without_the_sort_column_sorts_by_its_own(app):
+    """app.js setPick (render/table.js viewSort): views of one panel share its table state; a view whose columns lack
+    the sort column brings its own `sort` — and the state starts from the default view's, never the container's."""
+    def view(sort, cols, rows):
+        return {"id": "plan", "n": 9, "span": 12, "type": "table", "title": "PLAN", "key": "a", "sort": sort,
+                "cols": [{"k": c, "label": c.upper()} for c in cols], "rows": rows}
+    app.payload["panels"].append({"id": "plan", "n": 9, "span": 12, "vis": "pub", "picks": ["LIST", "COST"],
+                                  "pick": "LIST", "views": {
+        "LIST": view(["_o", "asc"], ["a"], [{"a": "x", "_o": 2}, {"a": "y", "_o": 1}]),
+        "COST": view(["v", "desc"], ["a", "v"], [{"a": "x", "v": 1}, {"a": "y", "v": 3}, {"a": "z", "v": 2}])}})
+    order = lambda: [r["a"] for r in app.tables["plan"]["rows"]]
+    app.draw()
+    assert app.tables["plan"]["sort"] == ["_o", "asc"] and order() == ["y", "x"]
+    app.set_pick("plan", "COST")
+    app.draw()
+    assert app.tables["plan"]["sort"] == ["v", "desc"] and order() == ["y", "z", "x"]
+    app.set_pick("plan", "LIST")
+    app.draw()
+    assert app.tables["plan"]["sort"] == ["_o", "asc"] and order() == ["y", "x"]
 
 
 def test_on_a_book_every_trade_call_names_it(app, api):

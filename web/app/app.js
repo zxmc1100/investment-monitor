@@ -2,7 +2,7 @@
 import { badge, noticeText, summary } from "./alerts.js";
 import * as api from "./api.js";
 import { buildBadges, buildRequest, buildsFromJobs, mergeBuilds, trackBuild } from "./build.js";
-import { enterText, fillsBar, helpRows, localOnlyMsg, parse, privateAt, splitRegistry, staticNotice, verbItems } from "./cmd.js";
+import { akaOf, enterText, fillsBar, helpRows, localOnlyMsg, parse, privateAt, splitRegistry, staticNotice, verbItems } from "./cmd.js";
 import { changed } from "./diff.js";
 import { $, esc } from "./dom.js";
 import { fmtClock, fmtDate, fmtStamp } from "./fmt.js";
@@ -10,7 +10,7 @@ import { rank } from "./fuzzy.js";
 import { ASK_MS, bindKeys, NAV_PAGE } from "./keys.js";
 import { askFull, framed, listen, switchTo } from "./peer.js";
 import { chartModes } from "./ranges.js";
-import { followsLater, pickCols, pickSort } from "./render/table.js";
+import { followsLater, pickCols, pickSort, viewSort } from "./render/table.js";
 import { renderPanel, viewOf } from "./render/index.js";
 import { changesHash, hashOf, keyOf, popBack, pushBack, routeOf } from "./route.js";
 import { fitHidden, metaBadges } from "./status.js";
@@ -111,10 +111,16 @@ function route() {
   if (S.ask) cancelAsk();                          // a question belongs to the screen it was asked on
   const viaBack = S.backNav;                       // this hash change is an Esc-back: don't push
   S.backNav = false;
-  const r = routeOf(location.hash);
-  const open = S.open?.id === r.id ? S.open.focus : null;
+  let r = routeOf(location.hash);
+  let open = S.open?.id === r.id ? S.open.focus : null;
   S.open = null;
-  if (open) delete S.tables[open]?.pick;           // the panel an aka word opens on shows its default view
+  const home = akaOf(r.id, S.reg);                 // an aka word in the hash (a bookmark): its screen on its panel
+  if (home) {
+    open = home.aka[r.id];
+    r = { id: home.id, param: null };
+    history.replaceState(null, "", hashOf(r));
+  }
+  if (open) delete S.tables[open];                 // the panel an aka word opens on: as a fresh open (view, sort, cursor)
   const scr = S.reg.screens.find((s) => s.id === r.id);
   if (scr && !scr.param) r.param = null;
   const priv = !scr && S.reg.private.some((p) => p.id === r.id);       // a private screen in the snapshot
@@ -128,7 +134,12 @@ function route() {
   }
   const key = keyOf(r);
   if (key === S.key) {
-    if (open) { S.focus = open; if (S.payload) show(S.payload); else decorate(); }   // show: its views again
+    if (open) {
+      S.focus = open;
+      if (String(S.max) !== String(S.payload?.panels.find((q) => q.id === open)?.n)) S.max = null;   // another: down
+      S.resetScroll = true;                        // render scrolls to it
+      if (S.payload) show(S.payload); else decorate();                // show: its views again
+    }
     return;
   }
   if (S.key && !viaBack) S.back = pushBack(S.back, hashOf({ id: S.id, param: S.param }));
@@ -274,6 +285,7 @@ function ui(pid) {
     setPick(id, k) {
       const p = S.payload?.panels.find((q) => q.id === id), t = ui(id).tableState(p);
       if (p.cols) t.sort = [pickSort(p.cols, t.sort[0], t.pick ?? p.pick, k), t.sort[1]];   // a table's columns
+      if (p.views) t.sort = viewSort(viewOf(p, k), t.sort);
       t.pick = k;
       if (p.views) S.payload.panels[S.payload.panels.indexOf(p)] = viewOf(p, k);    // another view: a plain panel again
       rerender(id);
@@ -488,12 +500,14 @@ function render() {
     + `<span class="dim hint">↑↓ row · Shift+←→ sort · Tab panel · Alt+n max · F1 help</span>`;
   $("#strip").querySelectorAll("[data-run]").forEach((el) => el.addEventListener("click", () => run(el.dataset.run)));
   const grid = $("#grid"), top = S.resetScroll ? 0 : grid.scrollTop;   // keep scroll on refresh, reset on screen change
+  const reveal = S.resetScroll && S.focus;          // an aka word's panel (one column: maybe far down)
   S.resetScroll = false;
   const refocus = keepFocus();
   grid.replaceChildren(...p.panels.map((panel) => renderPanel(panel, ui(panel.id))));
   followsLater(p.panels).forEach(rerender);         // their table now has its cursor
   fitRows(grid);
   grid.scrollTop = top;
+  if (reveal) grid.querySelector(`.panel[data-id="${CSS.escape(reveal)}"]`)?.scrollIntoView({ block: "nearest" });
   decorate();
   refocus();
 }
