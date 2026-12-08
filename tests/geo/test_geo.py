@@ -1498,3 +1498,12 @@ def test_a_backed_breakaway_names_its_backer_on_its_node():
     nodes = screen._nodes({"nodes": {"CYN": {"name": "N. Cyprus", "align": "NONE", "blocs": []},
                                      "CYP": {"name": "Cyprus", "align": "WESTERN", "blocs": ["EU"]}}}, {})
     assert nodes["CYN"]["bk"] == "TUR" and nodes["CYP"].get("bk") is None
+
+
+def test_the_tui_names_a_breakaways_backer_both_ways():
+    """N. Cyprus BACKED BY Turkey on its row, Turkey IT BACKS N. Cyprus on its own (web map.js withBacks)."""
+    from monitor.tui.panels import reach_lines
+    p = {"reach": {}, "nodes": {"TUR": {"name": "Turkey"}, "CYN": {"name": "N. Cyprus", "bk": "TUR"}, "CYP": {"name": "Cyprus"}}}
+    assert reach_lines(p, "CYN") == ["CYN BACKED BY: Turkey"]
+    assert reach_lines(p, "TUR") == ["TUR IT BACKS: N. Cyprus"]
+    assert reach_lines(p, "CYP") == []

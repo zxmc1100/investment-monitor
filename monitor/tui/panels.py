@@ -807,8 +807,8 @@ def paste_lines(p: dict, w: int, ui) -> list:
     return out
 
 
-TIE_WORD = {"allied": "ALLIED", "reported": "REPORTED TIE", "alleged": "ALLEGED TIE"}      # web map.js reachWord / onWord
-ON_WORD = {"partners": "PARTNER OF", "treaty ally": "TREATY ALLY OF"}
+TIE_WORD = {"allied": "ALLIED", "reported": "REPORTED TIE", "alleged": "ALLEGED TIE", "backs": "IT BACKS"}      # web map.js reachWord / onWord
+ON_WORD = {"partners": "PARTNER OF", "treaty ally": "TREATY ALLY OF", "backs": "BACKED BY"}
 
 
 def reach_lines(p: dict, cur) -> list[str]:
@@ -819,6 +819,10 @@ def reach_lines(p: dict, cur) -> list[str]:
         return []
     nm = lambda q: (nodes.get(q) or {}).get("name") or q
     kinds: dict[str, list] = {}
+    if backs := [iso for iso, n in nodes.items() if n.get("bk") == cur]:      # breakaways it backs (zones: the browser)
+        kinds[TIE_WORD["backs"]] = backs
+    if bk := nodes[cur].get("bk"):
+        kinds[ON_WORD["backs"]] = [bk]
     for kind, targets in (r.get("inf") or {}).get(cur, []):
         kinds.setdefault(TIE_WORD.get(kind, kind.upper()), []).extend(targets)
     for a, b, kind in r.get("ties") or []:
