@@ -416,3 +416,21 @@ def test_bars_with_losses_scale_by_size_and_draw_a_loss_red():
     a, b, c = (ln[-1] for ln in P._bar_rows("q", rows, 30, Ui(), False, False))
     halves = lambda x: 2 * x[0].count("▄") + x[0].count("▖")  # noqa: E731
     assert halves(b) == 2 * halves(a) > 0 and b[1] == DN and c[1] == "#26c6da" and a[1] == AMBER
+
+
+def test_regrow_restarts_growth_lines_at_zero():
+    from monitor.tui.ranges import regrow
+
+    out = regrow([
+        {"y": [10, 21, 5, None, None]}, {"y": [None, 50, 65, None, None]}, {"y": [20, 32, None, 0, 5]},
+        {"y": [-100, -50, 0, None, None]},
+        {"kind": "band", "lo": [None, -9, 9, 1, None], "hi": [None, 99, 9, 1, None]},
+    ])  # fmt: skip
+    want = [
+        [0, 10, -4.545454545454545, None, None], [None, 0, 10, None, None], [0, 10, None, 0, 5],
+        [-100, -50, 0, None, None],  # a total loss has no base: as sent
+    ]  # fmt: skip
+    for s, w in zip(out, want):
+        assert all((x is None) == (y is None) and (x is None or abs(x - y) < 1e-9) for x, y in zip(s["y"], w))
+    assert all(abs(a - b) < 1e-9 for a, b in zip(out[4]["lo"][1:4], [-50, -4.545454545454545, 0]))
+    assert all(abs(a - b) < 1e-9 for a, b in zip(out[4]["hi"][1:4], [10, 10, 0]))

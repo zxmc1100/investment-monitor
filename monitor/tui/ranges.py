@@ -213,7 +213,7 @@ def regrow(series: list) -> list:
             else:
                 if b is None:
                     b = 1 + v / 100
-                ys.append(((1 + v / 100) / b - 1) * 100)
+                ys.append(((1 + v / 100) / b - 1) * 100 if b > 0 else v)  # a total loss has no base: as sent
         lines.append({**s, "y": ys})
     ls = [s for s in lines if is_line(s) and s.get("y")]
     out = []

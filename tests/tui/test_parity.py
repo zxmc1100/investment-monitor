@@ -160,6 +160,7 @@ REGROW = [
     {"name": "a", "y": [10, 21, 5, None, None]},
     {"name": "b", "y": [None, 50, 65, None, None]},
     {"name": "c", "y": [20, 32, None, 0, 5]},
+    {"name": "z", "y": [-100, -50, 0, None, None]},
     {"name": "m", "kind": "markers", "y": [1, 2, 3, 4, 5]},
     {"name": "band", "kind": "band", "lo": [None, -9, 9, 1, None], "hi": [None, 99, 9, 1, None]},
 ]

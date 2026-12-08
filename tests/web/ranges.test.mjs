@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canNorm, chartModes, cutHorizon, defaultRange, expandAt, HORIZON_MONTHS, legendRest, legendValue, lastValue, normalize, rangeEnd, rangeStart, sliceFrom, valueAt, windowMwr, windowRoi } from "../../web/app/ranges.js";
+import { canNorm, chartModes, cutHorizon, defaultRange, expandAt, HORIZON_MONTHS, legendRest, legendValue, lastValue, normalize, rangeEnd, rangeStart, regrow, sliceFrom, valueAt, windowMwr, windowRoi } from "../../web/app/ranges.js";
 
 const DAY = 86400;
 const END = Date.UTC(2026, 5, 30) / 1000;                 // 2026-06-30
@@ -197,4 +197,19 @@ test("a chart opens on the range its panel names, if it offers it; else ALL", ()
   assert.equal(defaultRange({ ranges: ["1M", "ALL"], range: "YTD" }), "ALL");
   assert.equal(defaultRange({ ranges: ["1M", "ALL"] }), "ALL");
   assert.equal(defaultRange({}), "ALL");
+});
+
+test("regrow restarts growth lines at 0 and spans the band over them", () => {
+  const near = (a, b) => assert.equal(a.length, b.length) || a.forEach((v, i) => v === null ? assert.equal(b[i], null) : assert.ok(Math.abs(v - b[i]) < 1e-9, `${v} vs ${b[i]}`));
+  const out = regrow([
+    { y: [10, 21, 5, null, null] }, { y: [null, 50, 65, null, null] }, { y: [20, 32, null, 0, 5] },
+    { y: [-100, -50, 0, null, null] },
+    { kind: "band", lo: [null, -9, 9, 1, null], hi: [null, 99, 9, 1, null] },
+  ]);
+  near(out[0].y, [0, 10, -4.545454545454546, null, null]);
+  near(out[1].y, [null, 0, 10, null, null]);
+  near(out[2].y, [0, 10, null, 0, 5]);
+  near(out[3].y, [-100, -50, 0, null, null]);
+  near(out[4].lo, [null, -50, -4.545454545454545, 0, null]);
+  near(out[4].hi, [null, 10, 10, 0, null]);
 });

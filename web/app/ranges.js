@@ -175,7 +175,7 @@ export function regrow(series) {
       if (!has(v)) { if (b !== null) open = false; return v; }
       if (!open) return v;
       b ??= 1 + v / 100;
-      return ((1 + v / 100) / b - 1) * 100;
+      return b > 0 ? ((1 + v / 100) / b - 1) * 100 : v;                    // a total loss has no base: as sent
     }) };
   });
   const ls = lines.filter((s) => isLine(s) && s.y);
