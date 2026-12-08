@@ -117,3 +117,9 @@ test("pages break where the rows' measured heights fill the room — a wrapped r
   assert.equal(pageAt([0, 2, 4, 5], 5), 3);
   assert.equal(pageAt([0, 2, 4, 5], -1), 0);
 });
+
+test("a text column is never narrower than its header and the sort arrow: HORIZON over 6M, 1Y, 3Y is not cut", async () => {
+  const { colWidths } = await import("../../web/app/render/table.js");
+  const cols = [{ k: "h", label: "HORIZON", fmt: "text" }, { k: "n", label: "N", fmt: "num:0" }];
+  assert.deepEqual(colWidths(cols, [{ h: "6M", n: 12345 }]), { h: 9, n: 6 });   // "12,345"; a number's header grows its column itself
+});

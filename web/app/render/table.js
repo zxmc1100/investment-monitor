@@ -94,7 +94,7 @@ export function colWidths(cols, rows) {
   const out = {};
   for (const c of cols) {
     if (c.fmt === "spark") continue;
-    let n = 0;
+    let n = isTextCol(c) ? (c.label ?? "").length + 2 : 0;   // a text header clips: it and its sort arrow fit (a number's grows)
     for (const r of rows) if (r && Object.hasOwn(r, c.k)) n = Math.max(n, fmt(r[c.k], cellFmt(r, c)).text.length);
     out[c.k] = n;
   }
