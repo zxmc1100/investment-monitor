@@ -220,14 +220,15 @@ def fetch_info(ticker: str) -> dict | None:
             "kind": "EQUITY", "sectors": None}
 
 
-def _close_frame(raw: pd.DataFrame, tickers: list[str]) -> pd.DataFrame:
-    """Close prices as one column per Yahoo ticker, tz-naive, whatever yfinance's shape."""
+def _close_frame(raw: pd.DataFrame, tickers: list[str], field: str = "Close") -> pd.DataFrame:
+    """Close prices (or another `field`) as one column per Yahoo ticker, tz-naive, whatever yfinance's shape."""
     if raw is None or raw.empty:
         return pd.DataFrame()
     if isinstance(raw.columns, pd.MultiIndex):
-        close = raw["Close"] if "Close" in raw.columns.get_level_values(0) else pd.DataFrame()
+        close = raw[field] if field in raw.columns.get_level_values(0) else pd.DataFrame()
     else:
-        close = raw[["Close"]].rename(columns={"Close": tickers[0]}) if "Close" in raw else raw
+        close = raw[[field]].rename(columns={field: tickers[0]}) if field in raw else (raw if field == "Close"
+                                                                                       else pd.DataFrame())
     if isinstance(close, pd.Series):
         close = close.to_frame(name=tickers[0])
     if close.index.tz is not None:
@@ -277,7 +278,7 @@ def fill_missing_sessions(close: pd.DataFrame, adjusted: bool, today: date | Non
     skipped put back. Yahoo once had no 7 Oct 2026 bar for any European line while its hourly bars were
     there: the day before was carried flat through every chart and DAY% covered two sessions. A recent
     weekday a line has no bar for (`_session_holes`) is asked again — those lines
-    only, one call — with yfinance's repair, which rebuilds a missing bar from the finer ones. Only empty
+    only — rebuilt from the finer bars (`_rebuilt`: the day's last hourly close). Only empty
     cells are filled; a bar Yahoo sent is never replaced. A holiday has no finer bars, so nothing is
     invented. Every answer is remembered for the process (`_ASKED`) — the quote loop runs every minute and
     each plain answer lacks the bar again while Yahoo's gap lasts; a failed or throttled answer changes
@@ -298,9 +299,7 @@ def fill_missing_sessions(close: pd.DataFrame, adjusted: bool, today: date | Non
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            raw = yf.download(list(ask), period="1mo", interval="1d", auto_adjust=adjusted, repair=True,
-                              progress=False)
-        fixed = _close_frame(raw, list(ask))
+            fixed = _rebuilt(list(ask), adjusted)
     except Exception:
         return out
     for col, days in ask.items():
@@ -316,6 +315,25 @@ def fill_missing_sessions(close: pd.DataFrame, adjusted: bool, today: date | Non
             if value is not None:
                 out = _put(out, close, d, col, value)
     return out
+
+
+def _rebuilt(cols: list[str], adjusted: bool) -> pd.DataFrame:
+    """Each day's last hourly close for `cols` — the bar yfinance's repair=True rebuilt, without the scikit-learn
+    step newer yfinance versions import there (not a dependency of ours: a fresh install's repair failed every
+    time). Adjusted: scaled by the line's Adj Close / Close of the nearest daily session, the next one first."""
+    hourly = _close_frame(yf.download(cols, period="1mo", interval="1h", auto_adjust=False, progress=False), cols)
+    if hourly.empty:
+        return hourly
+    days = hourly.groupby(hourly.index.normalize()).last()
+    if not adjusted:
+        return days
+    raw = yf.download(cols, period="1mo", interval="1d", auto_adjust=False, progress=False)
+    ratio = _close_frame(raw, cols, "Adj Close") / _close_frame(raw, cols)
+    if ratio.empty:
+        return pd.DataFrame()                          # no ratio, no adjusted bar: asked again next time
+    ratio.index = ratio.index.normalize()
+    ratio = ratio.reindex(ratio.index.union(days.index)).bfill().ffill().reindex(days.index)
+    return days * ratio.reindex(columns=days.columns)
 
 
 def _session_date(when) -> str | None:

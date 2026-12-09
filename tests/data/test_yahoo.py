@@ -313,14 +313,14 @@ def _multi(close: pd.DataFrame) -> pd.DataFrame:
 
 @pytest.fixture
 def repair(monkeypatch):
-    """yf.download: `plain` for an ordinary call, `fixed` (or a raise) for a repair=True one; records calls."""
+    """yf.download: `fixed` (or a raise) for the rebuild's hourly call, `plain` for any daily one; records calls."""
     monkeypatch.setattr(Y, "_ASKED", {})
     calls = []
 
     def install(fixed, plain=None, live=None):
         def dl(tickers, **kw):
             calls.append((list(tickers) if not isinstance(tickers, str) else [tickers], kw))
-            answer = fixed if kw.get("repair") else plain
+            answer = fixed if kw.get("interval") == "1h" else plain
             if isinstance(answer, Exception):
                 raise answer
             return answer
@@ -333,23 +333,38 @@ def repair(monkeypatch):
 def test_a_skipped_session_is_rebuilt_and_only_empty_cells_are_filled(repair):
     """Yahoo's daily answer once had no bar for one session of every European line while its hourly bars
     were there: the day before was carried flat through the ROI chart and DAY% covered two days. The holed
-    lines alone are asked again with yfinance's repair (it rebuilds a bar from the finer ones); only the
-    empty cells take its values — a bar Yahoo did send is never replaced."""
+    lines alone are asked again for their hourly bars (the day's last close rebuilds it); only the empty cells
+    take those values — a bar Yahoo did send is never replaced."""
     close = _closes({"AAA.F": [10, 11, 12, np.nan, 14], "BBB.F": [5, 5, 5, 6, 6]})
     calls = repair(_multi(_closes({"AAA.F": [10, 11, 99, 13, 14]})))
     out = Y.fill_missing_sessions(close, adjusted=False, today=TODAY)
     assert out.loc["2026-10-07", "AAA.F"] == 13.0 and out.loc["2026-10-06", "AAA.F"] == 12.0
     assert list(out["BBB.F"]) == [5, 5, 5, 6, 6]
     assert [c[0] for c in calls] == [["AAA.F"]]
-    assert calls[0][1]["repair"] is True and calls[0][1]["auto_adjust"] is False
+    assert calls[0][1]["interval"] == "1h" and calls[0][1]["auto_adjust"] is False
+    assert not any(c[1].get("repair") for c in calls)    # yfinance's repair imports scikit-learn: never asked for
 
 
 def test_a_session_missing_from_every_line_gets_its_row_back(repair):
+    """Adjusted closes: the hourly bar is a raw price, scaled like yfinance's own repair by the line's Adj Close /
+    Close of the next session (BBB paid out after it: its older closes are adjusted down)."""
     close = _closes({"AAA.F": [10, 11, 12, 14], "BBB.F": [5, 5, 5, 6]}, days=DAYS[:3] + DAYS[4:])
-    repair(_multi(_closes({"AAA.F": [10, 11, 12, 13, 14], "BBB.F": [5, 5, 5, 5.5, 6]})))
+    daily = pd.concat({"Close": _closes({"AAA.F": [10, 11, 12, 14], "BBB.F": [10, 10, 10, 12]}, days=DAYS[:3] + DAYS[4:]),
+                       "Adj Close": _closes({"AAA.F": [10, 11, 12, 14], "BBB.F": [5, 5, 5, 6]}, days=DAYS[:3] + DAYS[4:])},
+                      axis=1)
+    repair(_multi(_closes({"AAA.F": [10, 11, 12, 13, 14], "BBB.F": [10, 10, 10, 11, 12]})), plain=daily)
     out = Y.fill_missing_sessions(close, adjusted=True, today=TODAY)
     assert list(out.index.strftime("%Y-%m-%d")) == DAYS
     assert out.loc["2026-10-07"].tolist() == [13.0, 5.5]
+
+
+def test_the_rebuilt_bar_is_the_days_last_hourly_close(repair):
+    hours = pd.to_datetime(["2026-10-06 16:00", "2026-10-07 09:00", "2026-10-07 16:00", "2026-10-08 09:00"]).tz_localize(
+        "Europe/Berlin")
+    hourly = pd.DataFrame({"AAA.F": [12.0, 12.5, 13.0, 13.5]}, index=hours)
+    repair(_multi(hourly))
+    out = Y.fill_missing_sessions(_closes({"AAA.F": [10, 11, 12, np.nan, 14]}), adjusted=False, today=TODAY)
+    assert out.loc["2026-10-07", "AAA.F"] == 13.0
 
 
 def test_no_gap_no_extra_call(repair):

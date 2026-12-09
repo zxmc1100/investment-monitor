@@ -170,15 +170,16 @@ def test_a_session_yahoo_skipped_is_valued_at_its_rebuilt_close(monkeypatch):
     monkeypatch.setattr(Y, "_ASKED", {})
     skipped = pd.Timestamp("2026-10-07")
 
-    def dl(tickers, start=None, auto_adjust=True, progress=False, repair=False, **kw):
+    def dl(tickers, start=None, auto_adjust=True, progress=False, interval=None, **kw):
         tickers = [tickers] if isinstance(tickers, str) else list(tickers)
         known = [t for t in tickers if t in PRICES]
         if not known:
             return pd.DataFrame()
         idx = pd.bdate_range("2026-09-01", "2026-10-08")
-        idx = idx if repair else idx.drop(skipped)
-        data = {("Close", t): [PRICES[t] * (1.1 if d == skipped else 1.0) for d in idx] for t in known}
-        return pd.DataFrame(data, index=idx, columns=pd.MultiIndex.from_product([["Close"], known]))
+        idx = idx if interval == "1h" else idx.drop(skipped)          # the hourly bars hold the skipped session
+        data = {(f, t): [PRICES[t] * (1.1 if d == skipped else 1.0) for d in idx] for f in ("Close", "Adj Close")
+                for t in known}
+        return pd.DataFrame(data, index=idx, columns=pd.MultiIndex.from_product([["Close", "Adj Close"], known]))
     monkeypatch.setattr(pa.yf, "download", dl)
     buys = [_txn("2026-09-01", "AAA.F", "buy", 10.0, 100.0), _txn("2026-09-01", "BBB.F", "buy", 20.0, 50.0)]
     with time_machine.travel("2026-10-08 10:00:00+02:00", tick=False):

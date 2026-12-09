@@ -131,9 +131,10 @@ def test_day_move_is_against_a_session_yahoo_skipped_rebuilt(monkeypatch):
     idx = pd.bdate_range("2026-09-14", "2026-10-08")
     skipped = pd.Timestamp("2026-10-07")
 
-    def dl(tickers, repair=False, **kw):
-        days = idx if repair else idx.drop(skipped)
-        close = [100.0] * (len(days) - 2) + ([105.0, 110.0] if repair else [100.0, 110.0])
+    def dl(tickers, interval=None, **kw):
+        hourly = interval == "1h"                                      # the hourly bars hold the skipped session
+        days = idx if hourly else idx.drop(skipped)
+        close = [100.0] * (len(days) - 2) + ([105.0, 110.0] if hourly else [100.0, 110.0])
         frame = {("Close", "AAA.F"): close, ("Volume", "AAA.F"): [1000.0] * len(days)}
         return pd.DataFrame(frame, index=days)
     monkeypatch.setattr("yfinance.download", dl)
