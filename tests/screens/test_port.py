@@ -658,8 +658,7 @@ def test_a_windows_money_weighted_return_is_the_ytd_kpi(frozen, tmp_path):
 
 
 def test_the_headline_is_you_vs_iwda_cash_flow_matched(frozen, tmp_path, monkeypatch):
-    """A big KPI beside TOTAL, named by the fund (the owner: "YOU vs IWDA (cash-flow matched)", IWDA = his
-    alternative): your ROI less IWDA's — the MSCI World benchmark line — on the same cash flows (pp) — the ROI chart's two lines at
+    """A big KPI beside TOTAL, named by the fund ("YOU vs IWDA (cash-flow matched)"): your ROI less IWDA's — the MSCI World benchmark line — on the same cash flows (pp) — the ROI chart's two lines at
     today, the live point included: the world index fund is the alternative every pick is measured against."""
     _live_up(monkeypatch)
     pl = port.assemble(_parts(tmp_path), dict(META))
