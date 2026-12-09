@@ -75,6 +75,10 @@ class Api:
     def screen(self, sid, param=None):
         return self._json(self._path("/api/screen", sid, param))
 
+    def geo_raster(self, w: int, h: int, fit=None):
+        """GEO's countries and zones on a w × h pixel grid, boxed to `fit`'s country (server: geo/raster.py)."""
+        return self._json(f"/api/geo/raster?w={int(w)}&h={int(h)}" + (f"&fit={_q(fit)}" if fit else ""), timeout=60.0)
+
     def ensure(self, sid, param=None):
         return self._json(self._path("/api/ensure", sid, param), "POST")
 

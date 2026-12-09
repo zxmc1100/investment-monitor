@@ -368,6 +368,7 @@ class FakeApi:
         self.calls = []
         self.events = None
         self.fail_next = None
+        self.raster = ApiError(404, "NOT FOUND")       # GEO's pixel grid: an answer or the error it raises
         self.undo = {"what": "ADD BUY", "ready": True, "at": "2026-03-10T11:22:33"}
 
     def _record(self, name, *args):
@@ -398,6 +399,12 @@ class FakeApi:
 
     def ensure(self, sid, param=None):
         return {"jobs": [], "live": {}}
+
+    def geo_raster(self, w, h, fit=None):
+        self._record("geo_raster", w, h, fit)
+        if isinstance(self.raster, Exception):
+            raise self.raster
+        return self.raster
 
     def alerts(self):
         return {"active": [{"id": "a1", "down": True}]}

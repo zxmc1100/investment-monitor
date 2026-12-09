@@ -1265,3 +1265,13 @@ def test_watch_alone_takes_the_cursors_ticker_row(app, api):
     typed(app, ":watch")
     press(app, "enter")
     assert ("lookup", t) in api.calls                     # resolved like a typed WATCH <TICKER>
+
+
+def test_a_map_raster_is_asked_once_and_a_failure_is_not_retried(app, api):
+    assert app.map_raster("UKR", 40, 16) is None and app.map_raster("UKR", 40, 16) is None   # the fake answers 404
+    assert [c for c in api.calls if c[0] == "geo_raster"] == [("geo_raster", 40, 16, "UKR")]
+    api.raster = {"w": 40, "h": 16, "c": [], "z": []}
+    app.dirty = False
+    assert app.map_raster(None, 40, 16) == api.raster and app.dirty                 # sync here: the answer is kept at once
+    assert app.map_raster(None, 40, 16) == api.raster
+    assert len([c for c in api.calls if c[0] == "geo_raster"]) == 2

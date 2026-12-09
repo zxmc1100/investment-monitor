@@ -52,6 +52,7 @@ CHORD_FIRST = ("g", "z", "d", "Z", "ctrl-w")
 NOTICE_S = 5.0
 TRADES_IDS = ("TRADES", "BOOK")  # TRADES, and a book's (BOOK <NAME>: the same screen on that book's file)
 FLASH_S = 1.2
+RASTERS_KEPT = 16  # GEO map grids kept (a box per country and panel size)
 LOOKUP_S, PREVIEW_S = 0.2, 0.5
 MAX_IMPORT = 8 * 1024 * 1024
 BAR_W = 36
@@ -198,6 +199,8 @@ class App:
         self.legend_at: dict = {}  # {panel: the legend line j k picked}
         self.cross: dict = {}
         self.sel: dict = {}
+        self.rasters: dict = {}  # GEO's pixel grids {(fit, w, h): answer | None (failed: not asked again)}, newest last
+        self.raster_asked: set = set()
         self.forms: dict = {}
         self.field = None
         self.focus = self.max = None
@@ -254,6 +257,24 @@ class App:
             self.drain()
         else:  # a daemon: :q never waits for a request the server is sitting on
             threading.Thread(target=work, daemon=True).start()
+
+    def map_raster(self, fit, w: int, h: int):
+        """GEO's pixel grid for the map panel: the kept answer, else None while the one request for it runs (a failed one
+        is kept as None — the list alone — and not asked again until it falls out of the RASTERS_KEPT newest)."""
+        key = (fit, w, h)
+        if key not in self.rasters and key not in self.raster_asked:
+            self.raster_asked.add(key)
+
+            def keep(r):
+                self.rasters[key] = r
+                while len(self.rasters) > RASTERS_KEPT:
+                    old = next(iter(self.rasters))
+                    del self.rasters[old]
+                    self.raster_asked.discard(old)
+                self.dirty = True
+
+            self.bg(lambda: self.api.geo_raster(w, h, fit), keep, lambda _e: keep(None))
+        return self.rasters.get(key)
 
     def post(self, fn) -> None:
         self.q.put(fn)

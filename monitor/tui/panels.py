@@ -9,6 +9,7 @@ from itertools import accumulate
 
 from monitor.tui.cmd import sort_by, sort_rows
 from monitor.tui.fmt import fmt, fmt_date, js_str
+from monitor.tui.geo import pixel, view_paint
 from monitor.tui.plot import GAP_FMT, LEAD, MARK, chart_raster, color_of, scatter_raster
 from monitor.tui.ranges import (
     chart_modes,
@@ -838,7 +839,51 @@ def reach_lines(p: dict, cur) -> list[str]:
     return out
 
 
+MAP_MIN_W = 20  # narrower: the list alone
+
+
+def _runs_out(rows: list) -> list:
+    """The server's run-length rows ([[index, run], …]) as rows of indexes."""
+    return [[i for i, n in row for _ in range(n)] for row in rows]
+
+
+def map_picture(p: dict, view: str, cur, g: dict) -> list:
+    """The server's pixel grid in half blocks (▀: the upper pixel's colour on the lower's), coloured as the browser's."""
+    isos, zones, mc = g.get("isos") or [], g.get("zones") or [], g.get("mc") or {}
+    fill = view_paint(view, p.get("nodes") or {})["fill"]
+    cs, zs = _runs_out(g.get("c") or []), _runs_out(g.get("z") or [])
+    colour = [[pixel(view, fill, cur, mc, isos[c] if c >= 0 else None, zones[z] if z >= 0 else None) for c, z in zip(cr, zr)]
+              for cr, zr in zip(cs, zs)]
+    out = []
+    for top, bottom in zip(colour[0::2], colour[1::2]):
+        segs: list = []
+        for fg, bg in zip(top, bottom):
+            if segs and segs[-1][1] == fg and segs[-1][2] == bg:
+                segs[-1] = seg(segs[-1][0] + "▀", fg, bg)
+            else:
+                segs.append(seg("▀", fg, bg))
+        out.append(line(*segs))
+    return out
+
+
 def map_lines(p: dict, w: int, ui) -> list:
+    """GEO's map: a picture of the server's pixel grid (geo/raster.py), boxed to the cursor's country, coloured as the
+    browser's (tui/geo.py), above what paints it; the list alone while the picture is on its way, or when it cannot come
+    (a narrow panel, an older server)."""
+    out = map_text(p, w, ui)
+    if w < MAP_MIN_W:
+        return out
+    view, cur = ui.pick_of(p) or p.get("pick"), ui.follow_key(p)
+    rows = max(6, min(30, w // 5))
+    g = ui.map_raster(cur, w, 2 * rows)
+    if not g:
+        return out
+    note = "  · political colours: the browser paints trade" if view in ("TRADE", "TRADE WAR") else ""
+    head = line(seg(f" {view} · {cur or 'WORLD'}", AMBER, bold=True), seg(note, DIM))
+    return [head, *map_picture(p, view, cur, g), *out[1:]]
+
+
+def map_text(p: dict, w: int, ui) -> list:
     """GEO's map in text: the chosen view's countries ranked (web render/map.js paints them), the cursor's first;
     CONTROL lists the areas held against a claim, SHIPPING the chokepoints, TRADE the cursor's markets and suppliers
     and the countries that have it among their three largest suppliers (the browser paints every reporter's share)."""

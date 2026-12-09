@@ -543,3 +543,56 @@ def test_a_banner_too_long_wraps_never_cut(app):
     lines = text(P.banner_lines({"type": "banner", "text": msg, "context": {"text": "AS OF TODAY"}}, 40, app))
     assert len(lines) > 2 and not any("…" in t for t in lines)
     assert " ".join(" ".join(lines).split()) == f"{msg} AS OF TODAY"
+
+
+# ── GEO's map: a picture above its list ───────────────────────────────────────────────────────────
+from monitor.tui import geo as G  # noqa: E402
+
+MAP = {"id": "map", "type": "map", "pick": "CONTROL", "follows": "countries",
+       "nodes": {"AAA": {"name": "Aland", "deaths": 10}, "BBB": {"name": "Bland"}}, "areas": [], "chokepoints": []}
+
+
+def _grid(w, h):
+    """AAA on the left half, the sea on the right; a held zone on the top-left pixel."""
+    half = w // 2
+    return {"w": w, "h": h, "box": [0, 0, 1, 1], "isos": ["BBB", "AAA"], "mc": {"AAA": 3, "BBB": 1},
+            "c": [[[1, half], [-1, w - half]] for _ in range(h)],
+            "zones": [{"kind": "held", "hmc": 5, "fc": None, "state": "BBB"}],
+            "z": [[[0, 1], [-1, w - 1]]] + [[[-1, w]] for _ in range(h - 1)]}
+
+
+def test_the_map_draws_its_picture_above_the_list(app):
+    asked = []
+    app.follow_key = lambda q: "AAA"
+    app.map_raster = lambda fit, w, h: asked.append((fit, w, h)) or _grid(w, h)
+    out = P.map_lines(MAP, 40, app)
+    assert asked == [("AAA", 40, 16)]                                         # 8 rows of two pixels
+    assert text(out)[0].startswith(" CONTROL · AAA")
+    pic = out[1:9]
+    assert all(P.seg_w(ln) == 40 and set("".join(s[0] for s in ln)) == {"▀"} for ln in pic)
+    first = pic[0][0]
+    assert first[1] == G.MC[5] and first[2] == G.ACCENT[3]                    # the zone on top, AAA (the cursor) below
+    assert pic[1][-1][1] == G.SEA and pic[1][-1][2] == G.SEA                  # the sea
+    assert text(out)[9:] == text(_list_only(MAP, 40, app))[1:]               # today's list follows, its head gone
+    app.map_raster = lambda fit, w, h: _grid(w, h)
+    war = P.map_lines({**MAP, "pick": "WAR"}, 40, app)
+    assert war[2][0][1] == G.hexof(G.view_paint("WAR", MAP["nodes"])["fill"]["AAA"])   # a data view's colours
+
+
+def _list_only(p, w, app):
+    app.map_raster = lambda *a: None
+    return P.map_lines(p, w, app)
+
+
+def test_without_a_picture_the_map_is_todays_list(app):
+    app.follow_key = lambda q: "AAA"
+    out = text(_list_only(MAP, 40, app))
+    assert out[0] == " CONTROL  · the browser draws this map; here, what paints it"
+
+
+def test_a_narrow_map_asks_for_no_picture(app):
+    asked = []
+    app.follow_key = lambda q: "AAA"
+    app.map_raster = lambda *a: asked.append(a) or _grid(18, 12)
+    P.map_lines(MAP, 18, app)
+    assert asked == []

@@ -304,6 +304,9 @@ def test_the_tui_lists_every_view(tmp_path):
 
         def follow_key(self, p):
             return "UKR"
+
+        def map_raster(self, *a):          # no picture: the list alone
+            return None
     ui = Ui()
     for ui.view in m["picks"]:
         lines = panels.map_lines(m, 80, ui)
@@ -324,6 +327,9 @@ def test_the_tuis_exposure_names_the_cursors_lines_a_fund_with_how_much_of_it_is
 
         def follow_key(self, p):
             return "ITA"
+
+        def map_raster(self, *a):          # no picture: the list alone
+            return None
     text = ["".join(s[0] for s in ln) for ln in panels.map_lines(m, 100, Ui())]
     i = next(k for k, t in enumerate(text) if t.startswith(" ITA"))
     assert "Alpha Bank" in text[i + 1] and "6.0 %" in text[i + 1]
@@ -1491,6 +1497,9 @@ def test_the_tuis_control_says_what_the_cursors_country_reaches_and_what_reaches
 
         def follow_key(self, p):
             return self.cur
+
+        def map_raster(self, *a):          # no picture: the list alone
+            return None
     ui = Ui()
     text = "\n".join("".join(s[0] for s in ln) for ln in panels.map_lines(m, 100, ui))
     assert "SDN ALLIED: Eritrea" in text and "SDN INFLUENCE OF: Saudi Arabia" in text
