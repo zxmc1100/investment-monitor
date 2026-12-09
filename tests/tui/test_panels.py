@@ -545,54 +545,62 @@ def test_a_banner_too_long_wraps_never_cut(app):
     assert " ".join(" ".join(lines).split()) == f"{msg} AS OF TODAY"
 
 
-# ── GEO's map: a picture above its list ───────────────────────────────────────────────────────────
+# ── GEO's map: the picture fills the panel, a card closes it (web render/map.js) ─────────────────
 from monitor.tui import geo as G  # noqa: E402
+from monitor.tui.term import blend  # noqa: E402
 
-MAP = {"id": "map", "type": "map", "pick": "CONTROL", "follows": "countries",
-       "nodes": {"AAA": {"name": "Aland", "deaths": 10}, "BBB": {"name": "Bland"}}, "areas": [], "chokepoints": []}
+MAP = {"id": "map", "type": "map", "pick": "CONTROL", "follows": "countries", "ties": [], "reach": {},
+       "nodes": {"AAA": {"name": "Aland", "deaths": 10}, "BBB": {"name": "Bland"}},
+       "areas": [{"kind": "held", "holder": "CCC", "label": "CCC", "claimants": ["AAA"]},
+                 {"kind": "held", "holder": "CCC", "label": "CCC", "claimants": ["AAA"]},
+                 {"kind": "contested", "label": "Grey zone", "claimants": ["AAA"]},
+                 {"kind": "held", "holder": "DDD", "label": "DDD", "claimants": ["BBB"]}], "chokepoints": []}
 
 
 def _grid(w, h):
-    """AAA on the left half, the sea on the right; a held zone on the top-left pixel."""
+    """AAA (the cursor) on the left half, the sea on the right; another's armed group on the top-left pixel."""
     half = w // 2
     return {"w": w, "h": h, "box": [0, 0, 1, 1], "isos": ["BBB", "AAA"], "mc": {"AAA": 3, "BBB": 1},
             "c": [[[1, half], [-1, w - half]] for _ in range(h)],
-            "zones": [{"kind": "held", "hmc": 5, "fc": None, "state": "BBB"}],
+            "zones": [{"kind": "held", "hmc": None, "fc": 0, "state": None, "claimants": ["BBB"], "g": "G", "backer": None}],
             "z": [[[0, 1], [-1, w - 1]]] + [[[-1, w]] for _ in range(h - 1)]}
 
 
-def test_the_map_draws_its_picture_above_the_list(app):
+def test_the_map_fills_its_panel_and_a_card_closes_it(app):
     asked = []
     app.follow_key = lambda q: "AAA"
     app.map_raster = lambda fit, w, h: asked.append((fit, w, h)) or _grid(w, h)
-    out = P.map_lines(MAP, 40, app)
-    assert asked == [("AAA", 40, 16)]                                         # 8 rows of two pixels
-    assert text(out)[0].startswith(" CONTROL · AAA")
-    pic = out[1:9]
-    assert all(P.seg_w(ln) == 40 and set("".join(s[0] for s in ln)) == {"▀"} for ln in pic)
-    first = pic[0][0]
-    assert first[1] == G.MC[5] and first[2] == G.ACCENT[3]                    # the zone on top, AAA (the cursor) below
-    assert pic[1][-1][1] == G.SEA and pic[1][-1][2] == G.SEA                  # the sea
-    assert text(out)[9:] == text(_list_only(MAP, 40, app))[1:]               # today's list follows, its head gone
-    app.map_raster = lambda fit, w, h: _grid(w, h)
-    war = P.map_lines({**MAP, "pick": "WAR"}, 40, app)
-    assert war[2][0][1] == G.hexof(G.view_paint("WAR", MAP["nodes"])["fill"]["AAA"])   # a data view's colours
+    v = Canvas(64, 20)
+    P.draw_map(v, MAP, app)
+    rows = ["".join(r) for r in v.ch]
+    card = [r for r in rows if "▀" not in r]
+    assert len(card) == 2 and asked == [("AAA", 64, 2 * 18)]                     # the picture takes all but the card
+    assert all(r == "▀" * 64 for r in rows[:18])
+    assert "■ ALAND" in card[0] and "ARMED GROUP · SELF-RULED" in card[0]        # the legend: what was drawn
+    assert "BLAND" not in card[0]
+    assert card[1].startswith(" AAA GROUND IT DOES NOT HOLD: held by CCC (2) · Grey zone")
+    accent = blend(G.ACCENT[3], 0.92, G.SEA)
+    fg, bg, _ = v.st[0][0]
+    assert bg == accent and fg == blend(G.factions_beside(G.ACCENT[3])[0], 0.22, accent)   # another's group: faint
+    assert v.st[1][63][:2] == (G.SEA, G.SEA)
 
 
-def _list_only(p, w, app):
-    app.map_raster = lambda *a: None
-    return P.map_lines(p, w, app)
-
-
-def test_without_a_picture_the_map_is_todays_list(app):
+def test_without_a_grid_the_map_says_so_and_keeps_its_card(app):
     app.follow_key = lambda q: "AAA"
-    out = text(_list_only(MAP, 40, app))
-    assert out[0] == " CONTROL  · the browser draws this map; here, what paints it"
+    app.map_raster = lambda *a: None
+    v = Canvas(64, 12)
+    P.draw_map(v, MAP, app)
+    rows = ["".join(r) for r in v.ch]
+    assert rows[0].startswith(" NO MAP YET") and rows[-1].startswith(" AAA GROUND IT DOES NOT HOLD")
 
 
 def test_a_narrow_map_asks_for_no_picture(app):
     asked = []
     app.follow_key = lambda q: "AAA"
     app.map_raster = lambda *a: asked.append(a) or _grid(18, 12)
-    P.map_lines(MAP, 18, app)
+    P.draw_map(Canvas(18, 12), MAP, app)
     assert asked == []
+
+
+def test_the_map_is_drawn_like_a_chart_and_takes_the_spare_height():
+    assert P.panel_lines(MAP, 40, None) is None and "map" in P.GROWS

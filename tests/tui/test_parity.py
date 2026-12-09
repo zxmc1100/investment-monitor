@@ -816,6 +816,37 @@ def _map_cases():
     views = ("WAR", "TENSION", "SANCTIONS", "TARIFFS", "EXPOSURE", "MINERALS", "ENERGY", "BLOCS", "CONTROL", "SHIPPING")
     out = {f"viewPaint {v}": (("map", "viewPaint", v, nodes), lambda v=v: G.view_paint(v, nodes)) for v in views}
     out["viewPaint empty"] = (("map", "viewPaint", "SANCTIONS", {"EEE": {}}), lambda: G.view_paint("SANCTIONS", {"EEE": {}}))
+    # CONTROL around the cursor (map.js focus and the zone helpers): ties, reach, a territory, groups and their backers
+    n = {"RUS": {"name": "Russia", "blocs": ["UNION", "CSTO"]}, "BLR": {"name": "Belarus", "blocs": ["UNION", "CSTO"]},
+         "KAZ": {"name": "Kazakhstan", "blocs": ["CSTO"]}, "USA": {"name": "USA", "blocs": ["NATO"]},
+         "DEU": {"name": "Germany", "blocs": ["EU", "NATO"]}, "JPN": {"name": "Japan", "blocs": ["MNNA"]},
+         "IRN": {"name": "Iran"}, "LBN": {"name": "Lebanon"}, "YEM": {"name": "Yemen"}, "CYP": {"name": "Cyprus"},
+         "CYN": {"name": "N. Cyprus", "bk": "TUR"}, "TUR": {"name": "Turkey", "blocs": ["NATO"]},
+         "DNK": {"name": "Denmark", "blocs": ["EU", "NATO"]}, "GRL": {"name": "Greenland", "sov": "DNK"}, "SDN": {"name": "Sudan"}}
+    ties = [["UNION", "Union State", None], ["EU", "European Union", None], ["NATO", "NATO", None], ["CSTO", "CSTO", None],
+            ["MNNA", "US major non-NATO allies", "USA"]]
+    reach = {"inf": {"IRN": [["proxy", ["Hezbollah", "Houthis", "LBN"]], ["influence", ["YEM"]]], "RUS": [["partners", ["SDN"]]]},
+             "ties": [["IRN", "RUS", "reported"], ["SDN", "RUS", "allied"]]}
+    mc = {"RUS": 1, "IRN": 4, "USA": 3, "DNK": 2, "TUR": 5}
+    zones = [{"holder": "Hezbollah", "claimants": ["LBN"], "kind": "held", "fc": 2, "state": None},
+             {"holder": "Houthis", "claimants": ["YEM"], "kind": "held", "fc": 3, "state": None},
+             {"org": "RSF", "holder": "RSF", "claimants": ["SDN"], "kind": "held", "fc": 6, "state": None},
+             {"name": "Abkhazia", "claimants": ["GEO"], "kind": "self", "fc": 1, "backer": "RUS", "state": None},
+             {"holder": "RUS", "claimants": ["UKR"], "kind": "held", "hmc": 1, "fc": None, "state": "RUS"},
+             {"name": "N. Cyprus", "claimants": ["CYP"], "kind": "self", "fc": 4, "backer": "TUR", "state": None}]
+    fc = {"features": [{"properties": z} for z in zones]}
+    for cur in ("RUS", "USA", "JPN", "IRN", "SDN", "DNK", "XXX"):
+        out[f"focus {cur}"] = (("map", "focus", cur, n, ties, mc, reach), lambda c=cur: G.focus(c, n, ties, mc, reach))
+    for iso in ("SDN", "LBN", "UKR", "GEO"):
+        out[f"groupsOn {iso}"] = (("map", "groupsOn", fc, iso), lambda i=iso: G.groups_on(zones, i))
+    for accent in ("#d0703a", "#8a55b3", "#c0392b"):
+        out[f"factionsBeside {accent}"] = (("map", "factionsBeside", accent), lambda a=accent: G.factions_beside(a))
+    f_rus = G.focus("RUS", n, ties, mc, reach)
+    out["besideGroups RUS"] = (("map", "besideGroups", f_rus, "RUS", fc, mc), lambda: G.beside_groups(f_rus, "RUS", zones, mc))
+    out["besideGroups none"] = (("map", "besideGroups", None, "RUS", fc, mc), lambda: G.beside_groups(None, "RUS", zones, mc))
+    out["withBacks"] = (("map", "withBacks", reach, n, fc), lambda: G.with_backs(reach, n, zones))
+    out["withBacks nothing"] = (("map", "withBacks", reach, {"A": {"name": "A"}}, {"features": []}),
+                                lambda: G.with_backs(reach, {"A": {"name": "A"}}, []))
     return out
 
 

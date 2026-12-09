@@ -73,7 +73,9 @@ def _zones(feats) -> dict:
         g = shape(f["geometry"])
         if not _polygonal(g):
             continue
-        props.append({k: p.get(k) for k in ("kind", "hmc", "fc", "state")})
+        g_ = next((p[k] for k in ("org", "holder", "name") if p.get(k) is not None), "")   # map.js GKEY: the group
+        props.append({**{k: p.get(k) for k in ("kind", "hmc", "fc", "state")}, "claimants": p.get("claimants") or [],
+                      "g": g_, "backer": p.get("backer")})
         geoms.append(shapely.simplify(g, TOL, preserve_topology=True))
     shapely.prepare(geoms)
     return {"props": props, "geoms": geoms, "tree": shapely.STRtree(geoms)}

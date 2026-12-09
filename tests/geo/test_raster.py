@@ -27,8 +27,8 @@ def files(tmp_path):
     ])), encoding="utf-8")
     areas = tmp_path / "areas.geojson"
     areas.write_text(json.dumps(_fc([
-        ({"kind": "held", "hmc": 5, "state": "AAA", "name": "x"}, {"type": "Polygon", "coordinates": _box(2, 2, 4, 4)}),
-        ({"kind": "presence", "fc": 7, "name": "g"}, {"type": "Polygon", "coordinates": _box(6, 6, 8, 8)}),
+        ({"kind": "held", "hmc": 5, "state": "AAA", "name": "x", "claimants": ["BBB"]}, {"type": "Polygon", "coordinates": _box(2, 2, 4, 4)}),
+        ({"kind": "presence", "fc": 7, "name": "g", "org": "Grp", "backer": "BBB"}, {"type": "Polygon", "coordinates": _box(6, 6, 8, 8)}),
         ({"kind": "front"}, {"type": "LineString", "coordinates": [[0, 5], [10, 5]]}),
     ])), encoding="utf-8")
     return world, areas, tmp_path / "missing.geojson"
@@ -93,9 +93,10 @@ def test_zones_paint_over_countries_and_fronts_are_left_out(files):
     world, areas, _ = files
     g = raster.grid(200, 100, fit="AAA", world_file=world, areas_file=areas)
     z = g["zones"][at(g, "z", 3, 3)]
-    assert z == {"kind": "held", "hmc": 5, "fc": None, "state": "AAA"}
+    assert z == {"kind": "held", "hmc": 5, "fc": None, "state": "AAA", "claimants": ["BBB"], "g": "x", "backer": None}
     assert iso_at(g, 3, 3) == "AAA"                               # the country under it is still known
-    assert g["zones"][at(g, "z", 7, 7)] == {"kind": "presence", "hmc": None, "fc": 7, "state": None}
+    assert g["zones"][at(g, "z", 7, 7)] == {"kind": "presence", "hmc": None, "fc": 7, "state": None, "claimants": [],
+                                            "g": "Grp", "backer": "BBB"}      # g: org, else holder, else name (map.js GKEY)
     assert at(g, "z", 5, 5) == -1 and all(z["kind"] != "front" for z in g["zones"])
 
 

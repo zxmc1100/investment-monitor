@@ -9,7 +9,7 @@ from itertools import accumulate
 
 from monitor.tui.cmd import sort_by, sort_rows
 from monitor.tui.fmt import fmt, fmt_date, js_str
-from monitor.tui.geo import pixel, view_paint
+from monitor.tui.geo import legend as map_legend, paint_ctx, pixel
 from monitor.tui.plot import GAP_FMT, LEAD, MARK, chart_raster, color_of, scatter_raster
 from monitor.tui.ranges import (
     chart_modes,
@@ -60,7 +60,7 @@ from monitor.tui.trades import form_status, paste_summary
 
 COLS = 12
 NARROW = 100  # cells: below it every panel takes the whole width (terminal.css @media)
-GROWS = {"chart", "scatter"}  # app.js fitRows: a heatmap is fixed rows — grown, only blank lines
+GROWS = {"chart", "scatter", "map"}  # app.js fitRows: a heatmap is fixed rows — grown, only blank lines
 LO_BELOW = 60  # a `lo` column gives way in a panel narrower than this (@container 420px)
 SPARK_W, MIN_TEXT = 8, 6
 WRAP_AT, MIN_WRAP = 60, 24  # render/table.js WRAP_AT: a text column longer wraps (a sentence); terminal.css th.wr 24ch
@@ -839,131 +839,137 @@ def reach_lines(p: dict, cur) -> list[str]:
     return out
 
 
-MAP_MIN_W = 20  # narrower: the list alone
+MAP_MIN_W = 20       # narrower: the card alone
+MAP_MIN = 10         # rows the map keeps in the grid (like CHART_MIN)
+MAP_MAX_W = 400      # the server's widest grid
+CARD_MAX = 6         # card lines under the picture (legend + the cursor's), the rest counted
 
 
-def _runs_out(rows: list) -> list:
-    """The server's run-length rows ([[index, run], …]) as rows of indexes."""
-    return [[i for i, n in row for _ in range(n)] for row in rows]
+def _wrapped(text: str, w: int, fg: str) -> list:
+    """A card line wrapped at words within the panel (never "…"), the continuation indented."""
+    parts = wrap(text, max(8, w - 2))
+    rest = wrap(" ".join(parts[1:]), max(8, w - 4)) if len(parts) > 1 else []
+    return [line(seg(" " + parts[0], fg)), *[line(seg("   " + q, fg)) for q in rest]]
 
 
-def map_picture(p: dict, view: str, cur, g: dict) -> list:
-    """The server's pixel grid in half blocks (▀: the upper pixel's colour on the lower's), coloured as the browser's."""
-    isos, zones, mc = g.get("isos") or [], g.get("zones") or [], g.get("mc") or {}
-    fill = view_paint(view, p.get("nodes") or {})["fill"]
-    cs, zs = _runs_out(g.get("c") or []), _runs_out(g.get("z") or [])
-    colour = [[pixel(view, fill, cur, mc, isos[c] if c >= 0 else None, zones[z] if z >= 0 else None) for c, z in zip(cr, zr)]
-              for cr, zr in zip(cs, zs)]
-    out = []
-    for top, bottom in zip(colour[0::2], colour[1::2]):
-        segs: list = []
-        for fg, bg in zip(top, bottom):
-            if segs and segs[-1][1] == fg and segs[-1][2] == bg:
-                segs[-1] = seg(segs[-1][0] + "▀", fg, bg)
-            else:
-                segs.append(seg("▀", fg, bg))
-        out.append(line(*segs))
-    return out
+def _ground(p: dict, cur) -> str | None:
+    """The ground the cursor's country does not hold (web map.js card): who holds it, counted."""
+    seen: dict = {}
+    for a in p.get("areas") or []:
+        if cur not in (a.get("claimants") or []):
+            continue
+        holder = a.get("holder") or (a.get("label") if a.get("kind") != "self" else None)   # the payload drops it when the label says it
+        who = (holder or "contested" if a.get("kind") == "contested" else f"{'active:' if a.get('kind') == 'presence' else 'held by'} {holder or 'self-rule'}"
+               + (f", backed by {a['backer']}" if a.get("backer") else ""))
+        seen[who] = seen.get(who, 0) + 1
+    if not seen:
+        return None
+    return f"{cur} GROUND IT DOES NOT HOLD: " + " · ".join(f"{k} ({n})" if n > 1 else k for k, n in seen.items())
 
 
 def map_lines(p: dict, w: int, ui) -> list:
-    """GEO's map: a picture of the server's pixel grid (geo/raster.py), boxed to the cursor's country, coloured as the
-    browser's (tui/geo.py), above what paints it; the list alone while the picture is on its way, or when it cannot come
-    (a narrow panel, an older server)."""
-    out = map_text(p, w, ui)
-    if w < MAP_MIN_W:
-        return out
-    view, cur = ui.pick_of(p) or p.get("pick"), ui.follow_key(p)
-    rows = max(6, min(30, w // 5))
-    g = ui.map_raster(cur, w, 2 * rows)
-    if not g:
-        return out
-    note = "  · political colours: the browser paints trade" if view in ("TRADE", "TRADE WAR") else ""
-    head = line(seg(f" {view} · {cur or 'WORLD'}", AMBER, bold=True), seg(note, DIM))
-    return [head, *map_picture(p, view, cur, g), *out[1:]]
-
-
-def map_text(p: dict, w: int, ui) -> list:
-    """GEO's map in text: the chosen view's countries ranked (web render/map.js paints them), the cursor's first;
-    CONTROL lists the areas held against a claim, SHIPPING the chokepoints, TRADE the cursor's markets and suppliers
-    and the countries that have it among their three largest suppliers (the browser paints every reporter's share)."""
+    """The card under GEO's map: the cursor's country's own lines for the view (web map.js card) — CONTROL what it
+    reaches and the ground it does not hold, TRADE / TRADE WAR its record, SHIPPING its ports, a data view its value."""
     view = ui.pick_of(p) or p.get("pick")
-    nodes = p.get("nodes") or {}
-    out = [line(seg(f" {view}", AMBER, bold=True), seg("  · the browser draws this map; here, what paints it", DIM))]
+    nodes, cur = p.get("nodes") or {}, ui.follow_key(p)
+    n = nodes.get(cur) or {}
+    texts: list = []                         # (text, colour)
     if view == "CONTROL":
-        for text in reach_lines(p, ui.follow_key(p)):    # what the cursor's country reaches, what reaches it (web map.js card)
-            out.append(line(seg(" " + clip(text, w - 1), AMBER)))
-        for a in p.get("areas") or []:
-            holder = a.get("holder") or (a.get("label") if a.get("kind") != "self" else None)   # the payload drops it when the label says it
-            who = (holder or "contested" if a.get("kind") == "contested" else f"{'active:' if a.get('kind') == 'presence' else 'held by'} {holder or 'self-rule'}"
-                   + (f", backed by {a['backer']}" if a.get("backer") else ""))
-            out.append(line(seg(" " + clip(f"{', '.join(a.get('claimants') or []) or '—':<4} {who}", w - 2), TEXT)))
-        return out
-    if view == "TRADE":
-        cur = ui.follow_key(p)
-        n = nodes.get(cur) or {}
-        pairs = lambda xs: " · ".join(f"{q} {s:.1f} %" for q, s in xs or []) or "not reported"
-        out.append(line(seg(" " + clip(f"{cur or '—'} EXPORTS {n.get('ty') or ''} → {pairs(n.get('tx'))}", w - 1), AMBER)))
-        out.append(line(seg(" " + clip(f"{cur or '—'} IMPORTS ← {pairs(n.get('tm'))}", w - 1), AMBER)))
-        deps = sorted(((s, iso, x) for iso, x in nodes.items() for q, s in x.get("tm") or [] if q == cur), reverse=True)
-        for s, iso, x in deps:
-            out.append(line(seg(" " + clip(f"{iso} {x['name']:<24} {s:>5.1f} % of its imports from {cur}", w - 1), TEXT)))
-        return out
-    if view == "TRADE WAR":                  # the browser paints every imposer; here the cursor's own record
-        cur = ui.follow_key(p)
-        n = nodes.get(cur) or {}
+        texts += [(t, AMBER) for t in reach_lines(p, cur)]
+        if ground := _ground(p, cur):
+            texts.append((ground, TEXT))
+    elif view == "TRADE":
+        pairs = lambda xs: " · ".join(f"{q} {s:.1f} %" for q, s in xs or []) or "not reported"   # noqa: E731
+        texts += [(f"{cur or '—'} EXPORTS {n.get('ty') or ''} → {pairs(n.get('tx'))}", AMBER),
+                  (f"{cur or '—'} IMPORTS ← {pairs(n.get('tm'))}", AMBER)]
+    elif view == "TRADE WAR":
         on, mine = (n.get("tw") or [None, None])
         who = " · ".join(f"{q} {k}" for q, k in n.get("twho") or []) or "—"
-        out.append(line(seg(" " + clip(f"{cur or '—'}: {on or 0} WTO TRADE-DEFENCE MEASURES ON ITS GOODS SINCE 1995 · {who}", w - 1), AMBER)))
-        out.append(line(seg(" " + clip(f"ITS OWN: {mine or 0} · RETALIATES VS US: "
-                                       + (f"{n['ret'][0]} OF {n['ret'][1]} IN FORCE (ITA)" if n.get("ret") else "—"), w - 1), TEXT)))
-        for iso, x in sorted(nodes.items(), key=lambda kv: -((kv[1].get("tw") or [0])[0] or 0)):
-            if (x.get("tw") or [0])[0]:
-                out.append(line(seg(" " + clip(f"{iso} {x['name']:<24} {x['tw'][0]:>5} on its goods · {x['tw'][1] or 0:>5} its own", w - 1), TEXT)))
-        return out
-    if view == "SHIPPING":
-        for c in sorted(p.get("chokepoints") or [], key=lambda c: -(c.get("day7") or 0)):
-            chg = c.get("chg")
-            out.append(line(seg(" " + clip(f"{c['name']:<28} {fmt(c.get('day7'), 'num:1')[0]:>7}/day ", w - 12), TEXT),
-                            seg(fmt(chg, "pct+:1")[0], UP if (chg or 0) >= 0 else DN)))
-        cur = ui.follow_key(p)
-        for name, n in (nodes.get(cur) or {}).get("ports") or []:      # the cursor's busiest ports (PortWatch)
-            out.append(line(seg(" " + clip(f"{cur} port {name:<26} {n:>8,} vessels", w - 1), AMBER)))
-        return out
-    key = {"WAR": "deaths", "TENSION": "gpr", "SANCTIONS": "regimes", "TARIFFS": "tar", "EXPOSURE": "held", "BLOCS": "align",
-           "MINERALS": "min", "ENERGY": "en"}.get(view)
-    names = p.get("mineral_names") or []
-
-    def val(n):
+        texts += [(f"{cur or '—'}: {on or 0} WTO TRADE-DEFENCE MEASURES ON ITS GOODS SINCE 1995 · {who}", AMBER),
+                  (f"ITS OWN: {mine or 0} · RETALIATES VS US: "
+                   + (f"{n['ret'][0]} OF {n['ret'][1]} IN FORCE (ITA)" if n.get("ret") else "—"), TEXT)]
+    elif view == "SHIPPING":
+        texts += [(f"{cur} port {name} · {k:,} vessels", AMBER) for name, k in n.get("ports") or []]   # PortWatch
+    elif cur in nodes:
+        key = {"WAR": "deaths", "TENSION": "gpr", "SANCTIONS": "regimes", "TARIFFS": "tar", "EXPOSURE": "held", "BLOCS": "align",
+               "MINERALS": "min", "ENERGY": "en"}.get(view)
+        names = p.get("mineral_names") or []
         v = n.get(key)
         if key == "min":                     # the largest world share of any one mineral (web map.js viewPaint)
-            return max((m[1] for m in v), default=None) if v else None
-        if key == "en":                      # the fossil share of its power capacity (web map.js viewPaint)
-            return v[0] if v else None
-        if key == "tar":                     # US tariff headings naming it (web map.js viewPaint)
-            return (v or [None])[0]
-        if key == "regimes":                 # EU regimes + US OFAC programs (web map.js viewPaint)
-            return len(n.get("regimes") or []) + len(n.get("us") or []) or None
-        return len(v) or None if isinstance(v, list) else v
-    rows = [(iso, n) for iso, n in nodes.items() if val(n) not in (None, "NONE")]
-    rows.sort(key=lambda r: (str(val(r[1])) if key == "align" else -float(val(r[1]))))
-    cur = ui.follow_key(p)
-    if cur in nodes:
-        rows = [(cur, nodes[cur])] + [r for r in rows if r[0] != cur]
-    for iso, n in rows:
-        v = val(n)
-        text = v if key == "align" else fmt(v, "int" if key in ("deaths", "regimes", "tar") else "num:1")[0]
+            v = max((m[1] for m in v), default=None) if v else None
+        elif key in ("en", "tar"):           # the fossil share of its power / US tariff headings naming it
+            v = v[0] if v else None
+        elif key == "regimes":               # EU regimes + US OFAC programs
+            v = len(n.get("regimes") or []) + len(n.get("us") or []) or None
+        text = (v or "—") if key == "align" else fmt(v, "int" if key in ("deaths", "regimes", "tar") else "num:1")[0]
         tail = (" · ".join(f"{names[i] if i < len(names) else '?'} #{r}" for i, _, r in (n.get("min") or [])[:3])
                 if key == "min" else f"% fossil of {n['en'][1]} GW · " + " ".join(f"{f} {gw}" for f, gw in n["en"][2])
                 if key == "en" and n.get("en") else "" if key == "en" else " ".join(n.get("blocs") or []))
-        out.append(line(seg(" " + clip(f"{iso} {n['name']:<24} {text:>10}  {tail}", w - 1),
-                            AMBER if iso == cur else TEXT)))
-        if key == "held" and iso == cur:     # what makes up the share (web map.js card), a fund with how much of it is there
+        texts.append((f"{cur} {n.get('name') or ''}  {text}  {tail}".rstrip(), AMBER))
+        if key == "held":                    # what makes up the share, a fund with how much of it is there
             for nm, pct, there in n.get("hp") or []:
-                out.append(line(seg(" " + clip(f"    {nm:<28} {pct:>5.1f} %", w - 1), AMBER)))
-                if there is not None:
-                    out.append(line(seg(" " + clip(f"      ↳ ETF · {there:.1f} % of it is in {n['name']}", w - 1), DIM)))
-    return out
+                texts.append((f"   {nm} {pct:.1f} %" + (f" · ETF, {there:.1f} % of it in {n.get('name')}" if there is not None else ""), TEXT))
+    return [ln for text, fg in texts for ln in _wrapped(text, w, fg)]
+
+
+def _legend_line(rows: list, w: int) -> Line:
+    """■ swatches of what was drawn, whole items only; what does not fit counted (+N)."""
+    segs, used = [seg(" ")], 1
+    for i, (label, colour) in enumerate(rows):
+        item = tw(label) + 4
+        rest = len(rows) - i - 1
+        if used + item + (len(f"+{rest}") + 1 if rest else 0) > w:
+            segs.append(seg(f"+{len(rows) - i}", DIM))
+            break
+        segs += [seg("■ ", colour), seg(label + "  ", DIM)]
+        used += item
+    return line(*segs)
+
+
+def _picture(p: dict, view: str, cur, g: dict) -> tuple:
+    """(rows of (text, fg, bg) runs, legend rows) for the server's grid: ▀ = the upper pixel on the lower one."""
+    isos, zones = g.get("isos") or [], g.get("zones") or []
+    ctx = paint_ctx(view, p, cur, g.get("mc") or {}, zones)
+    runs = lambda rows: [[i for i, k in row for _ in range(k)] for row in rows]   # noqa: E731
+    colour = [[pixel(ctx, isos[c] if c >= 0 else None, zones[z] if z >= 0 else None) for c, z in zip(cr, zr)]
+              for cr, zr in zip(runs(g.get("c") or []), runs(g.get("z") or []))]
+    out = []
+    for top, bottom in zip(colour[0::2], colour[1::2]):
+        row: list = []
+        for fg, bg in zip(top, bottom):
+            if row and row[-1][1] == fg and row[-1][2] == bg:
+                row[-1] = (row[-1][0] + "▀", fg, bg)
+            else:
+                row.append(("▀", fg, bg))
+        out.append(row)
+    return out, map_legend(ctx)
+
+
+def draw_map(v: Canvas, p: dict, ui) -> None:
+    """GEO's map (web render/map.js): the server's pixel grid (geo/raster.py) boxed to the cursor's country, filling
+    the panel, coloured as the browser colours it (tui/geo.py), a card under it — the legend of what was drawn, then the
+    cursor's own lines."""
+    view, cur = ui.pick_of(p) or p.get("pick"), ui.follow_key(p)
+    info = map_lines(p, v.w, ui)
+    room = max(0, min(CARD_MAX - 1, v.h // 3 - 1))
+    if len(info) > room:
+        info = [*info[: max(0, room - 1)], line(seg(f" +{len(info) - max(0, room - 1)} LINES · z MAXIMIZES", DIM))][:room]
+    rows = v.h - 1 - len(info)
+    g = ui.map_raster(cur, min(v.w, MAP_MAX_W), 2 * rows) if v.w >= MAP_MIN_W and rows >= 3 else None
+    legend: list = []
+    if g:
+        memo = ("map", p.get("id"), ui.gen, tuple(g.get("box") or ()), g.get("w"), g.get("h"), view, js_str(cur))
+        if memo not in ui.memo:
+            ui.memo[memo] = _picture(p, view, cur, g)
+        pic, legend = ui.memo[memo]
+        for y, row in enumerate(pic[:rows]):
+            x = 0
+            for text, fg, bg in row:
+                v.put(x, y, text, style(fg, bg))
+                x += len(text)
+    elif v.w >= MAP_MIN_W:
+        v.put(1, 0, "NO MAP YET", style(DIM))
+    paint_lines(v.view(0, rows, v.w, v.h - rows), [_legend_line(legend, v.w), *info], ui, p.get("id"))
 
 
 LINES = {
@@ -982,7 +988,7 @@ LINES = {
 
 def panel_lines(p: dict, w: int, ui) -> list | None:
     """A flow panel's lines; None for a chart or a scatter; a line saying so for a type this client does not know."""
-    if p.get("type") in ("chart", "scatter"):
+    if p.get("type") in ("chart", "scatter", "map"):
         return None
     render = LINES.get(p.get("type"))
     if render is None:
@@ -1398,6 +1404,8 @@ def layout(panels: list, w: int, room: int, ui) -> tuple:
             needs[pid] = head + len(lines[pid])
         elif p.get("type") == "scatter":
             needs[pid] = head + SCATTER_MIN + 1
+        elif p.get("type") == "map":
+            needs[pid] = head + MAP_MIN
         else:
             needs[pid] = head + CHART_MIN + 1 + (1 if p.get("ranges") or p.get("horizons") or p.get("inv") else 0)
         if p.get("fit") and cols > 1:  # terminal.css .panel.fit: its neighbours set the row; it shows what fits
@@ -1549,6 +1557,9 @@ def draw_panel(v: Canvas, p: dict, lines: list | None, ui, windowed: bool = Fals
         return
     if p.get("type") == "scatter":
         draw_scatter(body, p, ui)
+        return
+    if p.get("type") == "map":
+        draw_map(body, p, ui)
         return
     if p.get("type") in BANDED:
         lines = band(lines or [], body.h)

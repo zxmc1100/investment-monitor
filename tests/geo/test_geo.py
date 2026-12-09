@@ -309,10 +309,10 @@ def test_the_tui_lists_every_view(tmp_path):
             return None
     ui = Ui()
     for ui.view in m["picks"]:
-        lines = panels.map_lines(m, 80, ui)
-        assert lines and all(isinstance(ln, list) for ln in lines)
+        lines = panels.map_lines(m, 80, ui)                                   # the card: may be empty
+        assert isinstance(lines, list) and all(isinstance(ln, list) for ln in lines)
     ui.view = "BLOCS"
-    assert panels.LINES["map"](m, 80, ui)[1][0][0].startswith(" UKR")          # the cursor's country first
+    assert panels.LINES["map"](m, 80, ui)[0][0][0].startswith(" UKR")          # the cursor's own line
 
 
 
@@ -333,8 +333,7 @@ def test_the_tuis_exposure_names_the_cursors_lines_a_fund_with_how_much_of_it_is
     text = ["".join(s[0] for s in ln) for ln in panels.map_lines(m, 100, Ui())]
     i = next(k for k, t in enumerate(text) if t.startswith(" ITA"))
     assert "Alpha Bank" in text[i + 1] and "6.0 %" in text[i + 1]
-    assert "World Index ETF" in text[i + 2] and "0.5 %" in text[i + 2]
-    assert "ETF · 1.0 % of it is in Italy" in text[i + 3]
+    assert "World Index ETF" in text[i + 2] and "0.5 % · ETF, 1.0 % of it in Italy" in text[i + 2]
     assert not any("Bravo" in t for t in text)                                   # only the cursor's lines
 
 def _xlsx(sheets: dict[str, list[list]]) -> bytes:
