@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -329,6 +329,12 @@ def create_app(engine: Engine | None = None, *, web_dir: Path = config.WEB_DIR,
             return Response(status_code=204)
         return Response(data, media_type="application/x-protobuf",
                         headers={"Content-Encoding": "gzip", "Cache-Control": "max-age=604800"})   # the URL carries ?v=
+
+    @app.get("/api/geo/raster")
+    def geo_raster(w: int = Query(..., ge=1, le=400), h: int = Query(..., ge=1, le=200), fit: str | None = None):
+        """GEO's countries and zones on a w × h pixel grid (the TUI's map): run-length rows, boxed to `fit`'s country."""
+        from monitor.geo import raster
+        return JSONResponse(raster.grid(w, h, fit), headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/geo/{name}")
     def geo_file(name: str):
