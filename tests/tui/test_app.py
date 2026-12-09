@@ -1275,3 +1275,23 @@ def test_a_map_raster_is_asked_once_and_a_failure_is_not_retried(app, api):
     assert app.map_raster(None, 40, 16) == api.raster and app.dirty                 # sync here: the answer is kept at once
     assert app.map_raster(None, 40, 16) == api.raster
     assert len([c for c in api.calls if c[0] == "geo_raster"]) == 2
+
+
+def test_a_new_maps_picture_keeps_the_last_one_of_its_size_until_it_lands(app, api):
+    """No jump on every cursor move: while a country's grid is on its way, the last grid of that size stands in."""
+    import threading
+    api.raster = {"w": 40, "h": 16, "c": [], "z": [], "box": [0, 0, 1, 1]}
+    first = app.map_raster("AAA", 40, 16)
+    assert first == api.raster
+    gate, answer = threading.Event(), {"w": 40, "h": 16, "c": [], "z": [], "box": [2, 2, 3, 3]}
+    api.geo_raster = lambda w, h, fit=None: gate.wait(5) and answer
+    app.sync = False
+    assert app.map_raster("BBB", 40, 16) == first                              # on its way: the last one of 40 × 16
+    assert app.map_raster("BBB", 80, 16) is None                               # no picture of that size yet
+    gate.set()
+    for _ in range(100):
+        app.drain()
+        if app.map_raster("BBB", 40, 16) == answer:
+            break
+        threading.Event().wait(0.01)
+    assert app.map_raster("BBB", 40, 16) == answer

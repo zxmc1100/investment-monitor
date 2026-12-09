@@ -25,6 +25,7 @@ TOL = 0.01                              # ° the shapes are simplified by (a pix
 ZONE_KINDS = {"held", "presence", "contested", "self", "buffer"}   # fronts are lines: no ground
 
 _lock = threading.Lock()
+_paint_lock = threading.Lock()           # GEOS readies a prepared shape on first use unlocked: two at once crashed the process
 _kept: dict = {}                         # path → (mtime, shapes)
 
 
@@ -133,8 +134,11 @@ def grid(w: int, h: int, fit: str | None = None, world_file: Path | None = None,
     xs = lon0 + (np.arange(w) + 0.5) * (lon1 - lon0) / w
     ys = lat1 - (np.arange(h) + 0.5) * (lat1 - lat0) / h
     gx, gy = np.meshgrid((xs + 180) % 360 - 180, ys)      # a box past 180° wraps round (Chukotka beside Russia)
-    c = _paint(cs, gx.ravel(), gy.ravel()).reshape(h, w)
-    z = _paint(zs, gx.ravel(), gy.ravel()).reshape(h, w)
+    with _paint_lock:
+        c = _paint(cs, gx.ravel(), gy.ravel()).reshape(h, w)
+        z = _paint(zs, gx.ravel(), gy.ravel()).reshape(h, w)
+    far = np.abs(xs - (lon0 + lon1) / 2) > 180          # a box wider than the world: the world once, sea beyond
+    c[:, far] = z[:, far] = -1
     seen = np.unique(z[z >= 0])                 # only the zones in the box travel, renumbered
     z = np.where(z >= 0, np.searchsorted(seen, z), -1)
     return {"w": w, "h": h, "box": [lon0, lat0, lon1, lat1], "isos": cs["isos"], "mc": cs["mc"], "c": _runs(c),

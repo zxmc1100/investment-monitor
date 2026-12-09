@@ -201,6 +201,7 @@ class App:
         self.sel: dict = {}
         self.rasters: dict = {}  # GEO's pixel grids {(fit, w, h): answer | None (failed: not asked again)}, newest last
         self.raster_asked: set = set()
+        self.raster_last: dict = {}  # {(w, h): the last grid that came} — stands in while a new country's is on its way
         self.forms: dict = {}
         self.field = None
         self.focus = self.max = None
@@ -259,14 +260,17 @@ class App:
             threading.Thread(target=work, daemon=True).start()
 
     def map_raster(self, fit, w: int, h: int):
-        """GEO's pixel grid for the map panel: the kept answer, else None while the one request for it runs (a failed one
-        is kept as None — the list alone — and not asked again until it falls out of the RASTERS_KEPT newest)."""
+        """GEO's pixel grid for the map panel: the kept answer, else — while the one request for it runs — the last grid of
+        that size (None before any). A failed one is kept as None (the list alone) and not asked again until it falls out
+        of the RASTERS_KEPT newest."""
         key = (fit, w, h)
         if key not in self.rasters and key not in self.raster_asked:
             self.raster_asked.add(key)
 
             def keep(r):
                 self.rasters[key] = r
+                if r:
+                    self.raster_last[(w, h)] = r
                 while len(self.rasters) > RASTERS_KEPT:
                     old = next(iter(self.rasters))
                     del self.rasters[old]
@@ -274,7 +278,7 @@ class App:
                 self.dirty = True
 
             self.bg(lambda: self.api.geo_raster(w, h, fit), keep, lambda _e: keep(None))
-        return self.rasters.get(key)
+        return self.rasters[key] if key in self.rasters else self.raster_last.get((w, h))   # no jump on a cursor move
 
     def post(self, fn) -> None:
         self.q.put(fn)

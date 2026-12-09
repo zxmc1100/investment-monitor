@@ -119,3 +119,36 @@ def test_a_box_past_180_wraps_round_to_the_other_side(tmp_path):
     g = raster.grid(80, 20, fit="EAS", world_file=w, areas_file=tmp_path / "none")
     assert g["box"][2] > 185
     assert iso_at(g, 185, 62) == "WES"                            # 185° E is 175° W
+
+
+def test_requests_paint_one_at_a_time(files, monkeypatch):
+    """GEOS readies a prepared shape on its first use without a lock: two requests painting fresh shapes at once crashed
+    the process (seen: SIGSEGV with 8 threads) — painting runs one request at a time."""
+    import threading
+    import time
+    world, areas, _ = files
+    raster.grid(10, 10, world_file=world, areas_file=areas)
+    seen, lk, real = {"now": 0, "most": 0}, threading.Lock(), raster.shapely.contains_xy
+
+    def slow(*a):
+        with lk:
+            seen["now"] += 1
+            seen["most"] = max(seen["most"], seen["now"])
+        time.sleep(0.01)
+        with lk:
+            seen["now"] -= 1
+        return real(*a)
+
+    monkeypatch.setattr(raster.shapely, "contains_xy", slow)
+    ts = [threading.Thread(target=raster.grid, args=(40, 20), kwargs={"fit": f, "world_file": world, "areas_file": areas})
+          for f in (None, "AAA", "BBB", "TNY")]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert seen["most"] == 1
+
+
+def test_a_wide_box_draws_the_world_once(files):
+    world, areas, _ = files
+    g = raster.grid(400, 20, world_file=world, areas_file=areas)
+    assert g["box"][2] > 365
+    assert iso_at(g, 5, 5) == "AAA" and iso_at(g, 365, 5) is None          # 365° = 5° again: sea, not a second AAA
