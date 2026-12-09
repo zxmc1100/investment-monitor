@@ -1864,6 +1864,8 @@ class App:
             st["sort"] = P.view_sort(P.view_of(p, k), st["sort"])
         st["pick"] = k
         self.gen += 1  # another view draws other data under the same id: no kept chart of the old one
+        if p.get("views"):
+            self.resorted(self.panel(pid), st)  # app.js setPick: another view opens on its first row, page 1
         self.link_period(pid, k)
 
     def pick_cycle(self) -> None:

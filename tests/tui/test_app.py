@@ -1170,6 +1170,21 @@ def test_a_view_without_the_sort_column_sorts_by_its_own(app):
     assert app.tables["plan"]["sort"] == ["_o", "asc"] and order() == ["y", "x"]
 
 
+def test_a_view_switch_shows_the_new_views_first_page(app):
+    """app.js setPick: another view of a panel opens on its first row (page 1) — the cursor once kept the old view's
+    row, and a view switch landed on page 2 (the owner, 2026-12-09: "back to 1 page by default every time")."""
+    def view(rows):
+        return {"id": "plan", "n": 9, "span": 12, "type": "table", "title": "PLAN", "key": "a", "sort": ["a", "asc"],
+                "cols": [{"k": "a", "label": "A"}], "rows": [{"a": a} for a in rows]}
+    app.payload["panels"].append({"id": "plan", "n": 9, "span": 12, "vis": "pub", "picks": ["ONE", "TWO"],
+                                  "pick": "ONE", "views": {"ONE": view(["a", "b", "z"]), "TWO": view(["b", "c", "z"])}})
+    app.draw()
+    app.set_cursor("plan", "z")
+    app.set_pick("plan", "TWO")
+    app.draw()
+    assert app.tables["plan"]["cursor"] == "b"
+
+
 def test_on_a_book_every_trade_call_names_it(app, api):
     """BOOK <NAME> (api.js useBook): the trades a book's screen reads and writes are that book's — elsewhere yours."""
     from monitor.tui.client import Api

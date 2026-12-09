@@ -33,3 +33,10 @@ def test_a_view_switch_redraws_followers():
     src = (WEB / "app" / "app.js").read_text(encoding="utf-8")
     body = re.search(r"\n    setPick\(id, k\) \{\n(.*?)\n    \},\n", src, re.S)
     assert body and "followers(id)" in body.group(1)
+
+
+def test_a_view_switch_opens_on_page_one():
+    """Another view of a panel opens on its first row, page 1 (the owner, 2026-12-09) — as a new sort does (`top`)."""
+    src = (WEB / "app" / "app.js").read_text(encoding="utf-8")
+    body = re.search(r"\n    setPick\(id, k\) \{\n(.*?)\n    \},\n", src, re.S)
+    assert body and "if (p.views) t.top = true;" in body.group(1)

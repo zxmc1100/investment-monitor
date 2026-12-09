@@ -294,6 +294,7 @@ function ui(pid) {
       const p = S.payload?.panels.find((q) => q.id === id), t = ui(id).tableState(p);
       if (p.cols) t.sort = [pickSort(p.cols, t.sort[0], t.pick ?? p.pick, k), t.sort[1]];   // a table's columns
       if (p.views) t.sort = viewSort(viewOf(p, k), t.sort);
+      if (p.views) t.top = true;                      // another view opens on its first row, page 1 (as a new sort)
       t.pick = k;
       if (p.views) S.payload.panels[S.payload.panels.indexOf(p)] = viewOf(p, k);    // another view: a plain panel again
       rerender(id);
