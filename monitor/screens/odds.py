@@ -264,4 +264,4 @@ def assemble(parts: dict, meta: dict) -> dict:
 
 
 SCREEN = Screen(id="ODDS", title="Prediction markets", fkey=None, status="live", public=False, tiers=("quote",),
-                deps=DEPS, compute=compute, assemble=assemble)
+                deps=DEPS, compute=compute, assemble=assemble, own_net=("quote",))   # its venues' own client, never Yahoo

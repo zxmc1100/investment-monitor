@@ -119,9 +119,9 @@ class Engine:
         return scr.cold(self.ctx) if scr.cold is not None else None
 
     @staticmethod
-    def _net(scr: Screen):
-        """The network lock a tier compute holds — none for an inline (local) screen."""
-        return contextlib.nullcontext() if scr.inline else _NET_LOCK
+    def _net(scr: Screen, tier: str):
+        """The Yahoo lock a tier compute holds — none for an inline (local) screen, nor a tier that never asks Yahoo."""
+        return contextlib.nullcontext() if scr.inline or tier in scr.own_net else _NET_LOCK
 
     def _compute_inline(self, sid: str, param: str | None, tiers: list[str], *, force: bool = False) -> None:
         """An inline screen's tiers, here and now, then assemble (and publish) it."""
@@ -148,7 +148,7 @@ class Engine:
                 self._spawn_build(key, scr, ("--scheduled",) if scheduled else ())
             part = scr.run(tier, replace(self.ctx, force=force), param)   # load: no network, no lock
         else:
-            with self._net(scr):
+            with self._net(scr, tier):
                 part = scr.run(tier, replace(self.ctx, force=force), param)
         self._put(key, tier, part, version)
         self.assemble(sid, param)
@@ -408,7 +408,7 @@ class Engine:
         scr, key = self.screens[sid], screen_key(sid, param)
         for tier in scr.tiers:
             version = scr.version(self.ctx)
-            with self._net(scr):
+            with self._net(scr, tier):
                 part = scr.run(tier, replace(self.ctx, force=force), param)
             self._put(key, tier, part, version)
         payload = self.assemble(sid, param)

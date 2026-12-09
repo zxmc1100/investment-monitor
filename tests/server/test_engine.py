@@ -353,3 +353,18 @@ def test_inputs_changed_with_a_settle_time_queues_the_others_once_after_the_burs
     time.sleep(0.5)
     assert eng.runner.wait_idle(5) and sorted(pcalls) == [("daily", False), ("quote", True)]
     eng.shutdown()
+
+
+def test_a_tier_that_never_asks_yahoo_runs_beside_a_network_compute(tmp_path, monkeypatch):
+    """GEO's first gather of its sources takes half an hour (its own HTTP client, never Yahoo): held under the Yahoo
+    lock it kept PORT, OPT and RISK waiting. A tier named in `own_net` runs outside that lock; the others still queue."""
+    from monitor.server import engine as E
+    scr, calls, _ = make_screen(tmp_path, monkeypatch, sid="MAP")
+    scr = dataclasses.replace(scr, tiers=("quote", "daily"), own_net=("daily",))
+    eng = Engine({"MAP": scr}, Store(tmp_path / "store"), Recorder(), ctx=Ctx(buffer_dir=tmp_path), workers=2)
+    with E._NET_LOCK:                                           # PORT's Yahoo compute is running
+        jobs = eng.refresh("MAP")
+        time.sleep(0.5)
+        assert ("daily", True) in calls and ("quote", True) not in calls
+    assert eng.runner.wait_idle(5) and ("quote", True) in calls
+    assert [j.tier for j in jobs] == ["quote", "daily"]

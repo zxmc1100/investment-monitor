@@ -137,6 +137,7 @@ class Screen:
     daily: bool = False                 # ... or once a day (each day a terminal tab is open)
     every_days: int = 1                 # a `daily` screen's build stays current this many days
     daily_h: float | None = None        # its daily tier's max age; None = config.DAILY_TTL_H
+    own_net: tuple[str, ...] = ()       # tiers that never ask Yahoo (their own HTTP client): run outside its lock
     # When its build last finished (epoch s): the schedule's clock. Default: `stamp` — give `built` when the
     # stamp also counts inputs you edit (an edit today is no build today).
     built: Callable[[Ctx], float | None] | None = None
