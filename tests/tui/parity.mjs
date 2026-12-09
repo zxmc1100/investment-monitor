@@ -17,8 +17,9 @@ import * as scatter from "../../web/app/render/scatter.js";
 import * as table from "../../web/app/render/table.js";
 import * as chart from "../../web/app/render/chart.js";
 import * as heatmap from "../../web/app/render/heatmap.js";
+import * as map from "../../web/app/render/map.js";
 
-const MODS = { fmt, ranges, scale, cmd, fuzzy, watch, route, tablesort, status, trades, ask, build, diff, scatter, table, chart, heatmap };
+const MODS = { fmt, ranges, scale, cmd, fuzzy, watch, route, tablesort, status, trades, ask, build, diff, scatter, table, chart, heatmap, map };
 const plain = (v) => (v instanceof Set ? [...v].sort() : v instanceof Map ? Object.fromEntries(v) : v);
 
 let input = "";

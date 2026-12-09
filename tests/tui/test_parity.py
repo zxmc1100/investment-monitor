@@ -13,6 +13,7 @@ import pytest
 from monitor.tui import app as A
 from monitor.tui import cmd as C
 from monitor.tui import fmt as F
+from monitor.tui import geo as G
 from monitor.tui import panels as P
 from monitor.tui import ranges as R
 from monitor.tui import trades as T
@@ -802,9 +803,25 @@ def _jsonable(v):
     )
 
 
+def _map_cases():
+    """map.js viewPaint: every view the TUI paints from the payload alone (TRADE / TRADE WAR need served files)."""
+    nodes = {
+        "AAA": {"align": "WESTERN", "deaths": 70000, "gpr": 88, "regimes": ["a", "b"], "us": ["x"], "held": 12.25,
+                "min": [[0, 31.5, 1], [3, 64, 1]], "en": [55, 20, [["coal", 10]]], "tar": [7, "1–25 %"]},
+        "BBB": {"align": "EASTERN", "deaths": 3, "gpr": 0, "regimes": [], "us": [], "held": 0.05, "min": [], "tar": [1]},
+        "CCC": {"align": "BOTH", "deaths": 0, "en": [0, 1, []]},
+        "DDD": {"align": "ODD"},
+        "EEE": {},
+    }
+    views = ("WAR", "TENSION", "SANCTIONS", "TARIFFS", "EXPOSURE", "MINERALS", "ENERGY", "BLOCS", "CONTROL", "SHIPPING")
+    out = {f"viewPaint {v}": (("map", "viewPaint", v, nodes), lambda v=v: G.view_paint(v, nodes)) for v in views}
+    out["viewPaint empty"] = (("map", "viewPaint", "SANCTIONS", {"EEE": {}}), lambda: G.view_paint("SANCTIONS", {"EEE": {}}))
+    return out
+
+
 @pytest.fixture(scope="module")
 def cases():
-    return {**_fmt_cases(), **_range_cases(), **_cmd_cases(), **_misc_cases(), **_trade_cases()}
+    return {**_fmt_cases(), **_range_cases(), **_cmd_cases(), **_misc_cases(), **_trade_cases(), **_map_cases()}
 
 
 @pytest.fixture(scope="module")
