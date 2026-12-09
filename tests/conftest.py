@@ -27,10 +27,11 @@ def _fixture_universe(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_lstc(monkeypatch):
+def _no_lstc(monkeypatch, tmp_path):
     """Lang & Schwarz (monitor.data.lstc) is never asked in a test: its one network call raises unless a test
-    scripts it."""
+    scripts it; yesterday's kept mids go to tmp."""
     from monitor.data import lstc
+    monkeypatch.setattr(lstc, "PREV_FILE", tmp_path / "lstc_prev.json")
 
     def offline(url, timeout=30):
         raise OSError("no network in tests")

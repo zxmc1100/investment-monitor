@@ -153,3 +153,18 @@ def test_yesterdays_file_is_downloaded_once_a_day(monkeypatch):
         got = lstc.day_moves({"DE000A0TEST1"}, datetime(2026, 6, 30, *hm, tzinfo=timezone.utc))
         assert got["DE000A0TEST1"]["prev"] == pytest.approx(40.0)
     assert sum("yesterday" in u for u in asked) == 1         # 8–27 MB a file: once per L&S day, not every refresh
+
+
+def test_yesterdays_mids_outlive_a_server_restart(monkeypatch):
+    """The service stops 15 min after the last tab: the next start would download the whole-day file again."""
+    q = lstc.URL_QUOTES.format
+    day = {q(day="", slot="120000"): QUOTES, q(day="yesterday", slot="215500"):
+           '"DE000A0TEST1";"39.9";"40.1";"1";"1";"2026-06-29 21:55:00.000"\n'}
+    asked = script(monkeypatch, day)
+    lstc.day_moves({"DE000A0TEST1"}, datetime(2026, 6, 30, 12, 0, tzinfo=timezone.utc))
+    monkeypatch.setattr(lstc, "_PREV", {})                    # a new process
+    got = lstc.day_moves({"DE000A0TEST1"}, datetime(2026, 6, 30, 12, 0, tzinfo=timezone.utc))
+    assert got["DE000A0TEST1"]["prev"] == pytest.approx(40.0) and sum("yesterday" in u for u in asked) == 1
+    monkeypatch.setattr(lstc, "_PREV", {})
+    lstc.day_moves({"DE000A0TEST1", "IE0000000003"}, datetime(2026, 6, 30, 12, 0, tzinfo=timezone.utc))
+    assert sum("yesterday" in u for u in asked) == 2          # a name not asked for then: asked again

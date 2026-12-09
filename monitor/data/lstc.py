@@ -23,6 +23,9 @@ from datetime import date, datetime, timedelta
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from monitor import config
+from monitor.data.files import write_text_atomic
+
 URL_LIST = "https://www.ls-tc.de/en/stock-filter?page={page}"
 URL_SEARCH = "https://www.ls-tc.de/_rpc/json/.lstc/instrument/search/main?q={q}&"
 URL_QUOTES = "https://www.ls-x.de/_rpc/json/.lstc/instrument/list/lstcpretrades{day}?time={slot}"
@@ -31,6 +34,7 @@ FIRST, LAST = "063000", "215500"               # the first and last quote slot o
 NEAR = 3                                       # slots tried 5 minutes apart past an unpublished newest file
 RECHECK_S = 3600                               # a "yesterday" of the wrong day is asked again after this
 _PREV: dict[str, tuple[dict, float]] = {}      # L&S day → (yesterday's mids, when asked): the one kept
+PREV_FILE = config.BUFFER_DIR / "lstc_prev.json"  # ... and on disk: a restarted server asks the file once a day
 
 
 def _get(url: str, timeout: float = 30) -> bytes:
@@ -183,11 +187,19 @@ def _previous(today: str | None, isins: set[str]) -> dict[str, float]:
     kept = _PREV.get(today or "")
     if kept and (kept[0] or time.monotonic() - kept[1] < RECHECK_S):
         return kept[0]
+    try:
+        disk = json.loads(PREV_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        disk = {}
+    if today and disk.get("day") == today and isins <= set(disk.get("asked") or ()):
+        return {i: m for i, m in disk["mids"].items() if i in isins}
     q, d = _newest("yesterday", LAST, isins)
     want = (date.fromisoformat(today) - timedelta(days=1)).isoformat() if today else None
     mids = {i: (b + a) / 2 for i, (b, a) in q.items()} if q and d == want else {}
     _PREV.clear()
     _PREV[today or ""] = (mids, time.monotonic())
+    if mids:
+        write_text_atomic(PREV_FILE, json.dumps({"day": today, "asked": sorted(isins), "mids": mids}))
     return mids
 
 
