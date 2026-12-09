@@ -35,8 +35,8 @@ def kv(p, pid):
 
 def test_panels_and_default_target(parts):
     p = opt.assemble(parts, dict(META))
-    assert [q["id"] for q in p["panels"]] == ["target", "weights", "portfolios", "frontier", "whatif", "verdict",
-                                              "ticket"]
+    assert [q["id"] for q in p["panels"]] == ["target", "weights", "portfolios", "verdict", "ticket", "frontier",
+                                              "whatif"]
     assert kv(p, "target")["TARGET"] == "HRP"
     hl = [c["k"] for c in panel(p, "weights")["cols"] if c.get("hl")]
     assert hl == ["hrp"]
@@ -81,7 +81,10 @@ def test_infeasible_target_shows_dash_and_empty_ticket(parts):
 def test_public_view_has_no_ticket_or_euros(parts):
     p = opt.assemble(parts, dict(META))
     pub = public_view(p)
-    assert [q["id"] for q in pub["panels"]] == ["target", "weights", "portfolios", "frontier", "whatif", "verdict"]
+    assert [q["id"] for q in pub["panels"]] == ["target", "weights", "portfolios", "verdict", "frontier", "whatif"]
+    from monitor.tui.panels import place
+    at = {q["id"]: (r, c) for q, r, c, _, _ in place(pub["panels"])}
+    assert at["verdict"] == (2, 0) and at["frontier"] == (3, 0) and at["whatif"] == (3, 7)   # TICKET's half: REBALANCE? takes the row
     s = json.dumps(pub)
     for r in panel(p, "ticket")["rows"]:
         assert str(r["now_eur"]) not in s
@@ -143,22 +146,24 @@ def test_help_fee_follows_settings(parts, monkeypatch):
 
 
 def test_panels_number_top_to_bottom_with_the_what_if(parts):
+    """REBALANCE? and TICKET read before the charts (the owner, 2026-12-09: "put 6 and 7 above the graphs"), numbered
+    in reading order; the charts' row takes the height left."""
     p = opt.assemble(parts, dict(META))
     assert [(q["id"], q["n"]) for q in p["panels"]] == [("target", 1), ("weights", 2), ("portfolios", 3),
-        ("frontier", 4), ("whatif", 5), ("verdict", 6), ("ticket", 7)]
+        ("verdict", 4), ("ticket", 5), ("frontier", 6), ("whatif", 7)]
     json.dumps(p, allow_nan=False)
     assert len(json.dumps(p)) < 300_000
 
 
 def test_the_screen_fits_four_rows_in_reading_order(parts):
-    """One window: TARGET over PORTFOLIOS beside WEIGHTS · the FRONTIER beside WHAT IF (AHEAD · FOLLOWED, one at a
-    time) · REBALANCE? beside TICKET — placed as the browser's grid (and the terminal client's) auto-places them,
+    """One window: TARGET over PORTFOLIOS beside WEIGHTS · REBALANCE? beside TICKET · the FRONTIER beside WHAT IF
+    (AHEAD · FOLLOWED, one at a time) — placed as the browser's grid (and the terminal client's) auto-places them,
     numbered in that order."""
     from monitor.tui.panels import place
     p = opt.assemble(parts, dict(META))
     at = {q["id"]: (r, c) for q, r, c, _, _ in place(p["panels"])}
-    assert at == {"target": (0, 0), "weights": (0, 5), "portfolios": (1, 0), "frontier": (2, 0), "whatif": (2, 7),
-                  "verdict": (3, 0), "ticket": (3, 5)}
+    assert at == {"target": (0, 0), "weights": (0, 5), "portfolios": (1, 0), "verdict": (2, 0), "ticket": (2, 5),
+                  "frontier": (3, 0), "whatif": (3, 7)}
 
 
 def test_what_if_is_one_panel_with_two_views_chosen_by_its_chips(parts):
@@ -168,7 +173,7 @@ def test_what_if_is_one_panel_with_two_views_chosen_by_its_chips(parts):
     wi = panel(p, "whatif")
     assert wi["picks"] == ["AHEAD", "FOLLOWED"] and wi["pick"] == "AHEAD"
     assert {v["title"] for v in wi["views"].values()} == {"WHAT IF → {key}"}
-    assert all((v["id"], v["n"], v["span"], v["follows"]) == ("whatif", 5, 5, "portfolios") for v in wi["views"].values())
+    assert all((v["id"], v["n"], v["span"], v["follows"]) == ("whatif", 7, 5, "portfolios") for v in wi["views"].values())
     assert set(wi) == {"id", "n", "span", "vis", "picks", "pick", "views"}          # who it is; the views hold the data
     pub = panel(public_view(p), "whatif")
     assert pub["picks"] == ["AHEAD", "FOLLOWED"] and set(pub["views"]) == {"AHEAD", "FOLLOWED"}
@@ -282,7 +287,7 @@ def test_a_what_if_failure_leaves_the_rest_of_opt(tmp_path, monkeypatch):
     views = panel(p, "whatif")["views"]
     assert {v["context"]["text"] for v in views.values()} == {"WHAT-IF UNAVAILABLE — ValueError"}
     assert "no history" not in json.dumps(p)                       # the message (a path, maybe) is logged, never shown
-    assert panel(p, "verdict")["rows"] == [] and panel(p, "ticket")["n"] == 7 and panel(p, "weights")["rows"]
+    assert panel(p, "verdict")["rows"] == [] and panel(p, "ticket")["n"] == 5 and panel(p, "weights")["rows"]
 
 
 def test_a_failed_what_if_keeps_the_last_good_one_marked_stale(tmp_path, monkeypatch):

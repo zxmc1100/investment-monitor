@@ -162,6 +162,13 @@ def _chart(p: dict, out: dict) -> dict | None:
 
 
 def _panel(p: dict) -> dict | None:
+    out = _panel_body(p)
+    if out is not None and isinstance(p.get("span_pub"), int) and not isinstance(p["span_pub"], bool):
+        out["span"] = p["span_pub"]                       # its row partner is private: it takes the row alone
+    return out
+
+
+def _panel_body(p: dict) -> dict | None:
     if not _pub(p):
         return None
     if isinstance(p.get("views"), dict):                  # views of one panel (OPT's WHAT IF): each redacted whole
