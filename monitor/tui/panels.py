@@ -843,6 +843,7 @@ MAP_MIN_W = 20       # narrower: the card alone
 MAP_MIN = 10         # rows the map keeps in the grid (like CHART_MIN)
 MAP_MAX_W = 400      # the server's widest grid
 CARD_MAX = 6         # card lines under the picture (legend + the cursor's), the rest counted
+LEGEND_MAX = 3       # legend lines, the rest counted
 
 
 def _wrapped(text: str, w: int, fg: str) -> list:
@@ -912,18 +913,22 @@ def map_lines(p: dict, w: int, ui) -> list:
     return [ln for text, fg in texts for ln in _wrapped(text, w, fg)]
 
 
-def _legend_line(rows: list, w: int) -> Line:
-    """■ swatches of what was drawn, whole items only; what does not fit counted (+N)."""
-    segs, used = [seg(" ")], 1
-    for i, (label, colour) in enumerate(rows):
-        item = tw(label) + 4
-        rest = len(rows) - i - 1
-        if used + item + (len(f"+{rest}") + 1 if rest else 0) > w:
-            segs.append(seg(f"+{len(rows) - i}", DIM))
-            break
-        segs += [seg("■ ", colour), seg(label + "  ", DIM)]
-        used += item
-    return line(*segs)
+def _legend_lines(rows: list, w: int, most: int) -> list:
+    """■ swatches of what was drawn, whole items wrapped onto at most `most` lines; what does not fit counted (+N)."""
+    width = lambda items: 1 + sum(tw(label) + 4 for label, _ in items)   # noqa: E731
+    packed: list = [[]]
+    for item in rows:
+        if packed[-1] and width([*packed[-1], item]) > w:
+            packed.append([])
+        packed[-1].append(item)
+    keep, hidden = packed[:most], sum(map(len, packed[most:]))
+    while hidden and keep[-1] and width(keep[-1]) + len(f"+{hidden}") > w:
+        keep[-1].pop()
+        hidden += 1
+    out = [line(seg(" "), *[x for label, colour in items for x in (seg("■ ", colour), seg(label + "  ", DIM))]) for items in keep]
+    if hidden:
+        out[-1].append(seg(f"+{hidden}", DIM))
+    return out
 
 
 def _picture(p: dict, view: str, cur, g: dict) -> tuple:
@@ -951,25 +956,29 @@ def draw_map(v: Canvas, p: dict, ui) -> None:
     cursor's own lines."""
     view, cur = ui.pick_of(p) or p.get("pick"), ui.follow_key(p)
     info = map_lines(p, v.w, ui)
-    room = max(0, min(CARD_MAX - 1, v.h // 3 - 1))
-    if len(info) > room:
-        info = [*info[: max(0, room - 1)], line(seg(f" +{len(info) - max(0, room - 1)} LINES · z MAXIMIZES", DIM))][:room]
-    rows = v.h - 1 - len(info)
+    budget = max(1, min(CARD_MAX, v.h // 3))       # the card: the legend first, then the cursor's lines
+    rows = v.h - 1 - min(len(info), budget - 1)
     g = ui.map_raster(cur, min(v.w, MAP_MAX_W), 2 * rows) if v.w >= MAP_MIN_W and rows >= 3 else None
-    legend: list = []
+    pic, legend = [], []
     if g:
         memo = ("map", p.get("id"), ui.gen, tuple(g.get("box") or ()), g.get("w"), g.get("h"), view, js_str(cur))
         if memo not in ui.memo:
             ui.memo[memo] = _picture(p, view, cur, g)
         pic, legend = ui.memo[memo]
-        for y, row in enumerate(pic[:rows]):
-            x = 0
-            for text, fg, bg in row:
-                v.put(x, y, text, style(fg, bg))
-                x += len(text)
-    elif v.w >= MAP_MIN_W:
+    leg = _legend_lines(legend, v.w, min(LEGEND_MAX, budget))
+    room = max(0, budget - len(leg))
+    if len(info) > room:
+        info = [*info[: max(0, room - 1)], line(seg(f" +{len(info) - max(0, room - 1)} LINES · z MAXIMIZES", DIM))][:room]
+    rows = v.h - len(leg) - len(info)
+    top = max(0, len(pic) - rows) // 2             # a longer legend: the picture gives way evenly, its country kept central
+    for y, row in enumerate(pic[top : top + rows]):
+        x = 0
+        for text, fg, bg in row:
+            v.put(x, y, text, style(fg, bg))
+            x += len(text)
+    if not g and v.w >= MAP_MIN_W:
         v.put(1, 0, "NO MAP YET", style(DIM))
-    paint_lines(v.view(0, rows, v.w, v.h - rows), [_legend_line(legend, v.w), *info], ui, p.get("id"))
+    paint_lines(v.view(0, rows, v.w, v.h - rows), [*leg, *info], ui, p.get("id"))
 
 
 LINES = {

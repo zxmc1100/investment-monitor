@@ -107,7 +107,7 @@ SHADE = [0.2, 0.6, 0.8]                  # a reach's kinds toward white, the fir
 TIE_WORD = {"allied": "ALLIED", "reported": "REPORTED TIE", "alleged": "ALLEGED TIE", "backs": "IT BACKS"}
 ON_WORD = {"partners": "PARTNER OF", "treaty ally": "TREATY ALLY OF", "backs": "BACKED BY"}
 DATA_VIEWS = set(METRIC) | {"BLOCS"}
-GROUP_SWATCH = "#8e6c3a"                 # map.js legendExtra: ARMED GROUP · SELF-RULED
+SEEN_OP = 0.5        # a zone drawn at least this strong is named in the legend (the picture has no labels); fainter: others'
 
 
 def reach_word(k: str) -> str:
@@ -273,7 +273,7 @@ def paint_ctx(view: str, p: dict, cur, mc: dict, zones: list) -> dict:
     nodes = p.get("nodes") or {}
     vp = view_paint(view, nodes)
     ctx = {"view": view, "fill": vp["fill"], "legend": vp["legend"], "mc": mc or {}, "cur": cur, "seen": set(), "f": None,
-           "nodes": nodes}
+           "nodes": nodes, "named": {}}
     if view == "CONTROL":
         f = focus(cur, nodes, p.get("ties") or [], mc, with_backs(p.get("reach"), nodes, zones))
         ctx["f"] = f
@@ -293,10 +293,11 @@ def _land(ctx: dict, iso) -> str:
 
 
 def _zone(ctx: dict, q: dict) -> tuple:
-    """(colour, opacity) of a zone on CONTROL (map.js paint: areas-fill)."""
+    """(colour, opacity, named) of a zone on CONTROL (map.js paint: areas-fill); named: the legend says what it is — with a
+    pick, only its own, what it reaches and another's group muted on its tints (another state's ground reads as its land)."""
     f, cur, g = ctx["f"], ctx["cur"], gkey(q)
     if not f:
-        return _zone_fill(q, WORLD_MC, FACTION), _zone_opacity(q, False)
+        return _zone_fill(q, WORLD_MC, FACTION), _zone_opacity(q, False), q.get("hmc") is None
     named = {**ctx["beside"], **f["zones"]}
     if q.get("state") == cur and q.get("kind") == "held":
         colour = f["held"]
@@ -304,14 +305,12 @@ def _zone(ctx: dict, q: dict) -> tuple:
         colour = named.get(g) or _zone_fill(q, MC, ctx["fac"])
     mine = q.get("state") == cur or cur in (q.get("claimants") or []) or (q.get("fc") is not None and g in ctx["groups"])
     if mine or g in f["zones"]:
-        op = _zone_opacity(q, True)
-    elif q.get("fc") is not None and g in ctx["beside"]:
-        op = 1.0
-    elif q.get("hmc") is not None:
-        op = 1.0
-    else:
-        op = 0.22 if q.get("fc") is not None else 0.0
-    return colour, op
+        return colour, _zone_opacity(q, True), True
+    if q.get("fc") is not None and g in ctx["beside"]:
+        return colour, 1.0, True
+    if q.get("hmc") is not None:
+        return colour, 1.0, False
+    return colour, 0.22 if q.get("fc") is not None else 0.0, False
 
 
 def pixel(ctx: dict, iso, zone: dict | None) -> str:
@@ -323,14 +322,23 @@ def pixel(ctx: dict, iso, zone: dict | None) -> str:
         under = blend(c, 0.92, SEA)
     if ctx["view"] != "CONTROL" or not zone:
         return under
-    colour, op = _zone(ctx, zone)
+    colour, op, named = _zone(ctx, zone)
     if op <= 0:
         return under
     ctx["seen"].add(colour)
-    kind = zone.get("kind")
-    ctx["seen"].add("buffer" if kind == "buffer" else "active" if kind == "presence"
-                    else "group" if zone.get("hmc") is None and zone.get("fc") is not None else "zone")
-    return colour if op >= 1 else blend(colour, op, under)
+    out = colour if op >= 1 else blend(colour, op, under)
+    if named and op >= SEEN_OP and not (ctx["f"] and zone.get("state") == ctx["cur"] and zone.get("kind") == "held"):   # its own: ITS GROUND BEYOND
+        drawn = ctx["named"].setdefault(zone_name(zone), {})
+        drawn[out] = drawn.get(out, 0) + 1
+    return out
+
+
+def zone_name(q: dict) -> str:
+    """A zone as the legend names it: its map label, a state's ground with the state, ACTIVE ground so marked."""
+    label = q.get("label") or gkey(q)
+    if q.get("hmc") is not None and q.get("state") and q["state"] not in label:
+        label = f"{label} ({q['state']})"
+    return f"{label} · ACTIVE" if q.get("kind") == "presence" else label
 
 
 def legend(ctx: dict) -> list:
@@ -347,8 +355,5 @@ def legend(ctx: dict) -> list:
         return [[label, hexof(c)] for label, c in rows]
     else:
         rows = []
-    if ctx["view"] == "CONTROL":
-        rows += [r for r, probe in ((["ARMED GROUP · SELF-RULED", GROUP_SWATCH], "group"),
-                                    (["ARMED GROUP ACTIVE (LIGHTER)", blend(FACTION[0], 0.45, MC[0])], "active"),
-                                    (["BUFFER ZONE", BUFFER], "buffer")) if probe in seen]
-    return rows
+    named = sorted(ctx["named"].items(), key=lambda kv: -sum(kv[1].values()))    # the largest first, in the colour on screen
+    return rows + [[name, max(drawn, key=drawn.get)] for name, drawn in named]

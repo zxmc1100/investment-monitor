@@ -72,10 +72,30 @@ def test_the_legend_keeps_only_what_was_drawn():
     for iso, z in (("IRN", None), ("LBY", LNA), ("LBN", HEZ)):
         G.pixel(ctx, iso, z)
     labels = [r[0] for r in G.legend(ctx)]
-    assert labels[0] == "IRAN" and "PROXY · 2" in labels and "ARMED GROUP · SELF-RULED" in labels
+    assert labels[0] == "IRAN" and "PROXY · 2" in labels and "Hezbollah" in labels    # a zone by its name: no labels on the picture
+    assert "LNA" not in labels and "ARMED GROUP · SELF-RULED" not in labels           # another's group, faint: not named
+    other = {"kind": "held", "hmc": 2, "fc": None, "state": "LBY", "claimants": ["SDN"], "g": "LBY", "backer": None, "label": "Kufra"}
+    G.pixel(ctx, "SDN", other)
+    assert "Kufra (LBY)" not in [r[0] for r in G.legend(ctx)]                       # another state's ground: its land colour, unnamed
     assert "ITS GROUND BEYOND ITS BORDER" not in labels and "BUFFER ZONE" not in labels
     war = G.paint_ctx("WAR", {"nodes": {"A": {"deaths": 5}, "B": {}}}, "A", {}, [])
     G.pixel(war, "A", None)
     assert [r[0] for r in G.legend(war)] == ["FEW DEATHS", "MOST"]                # a ramp's ends stay, NO DATA unseen
     G.pixel(war, "B", None)
     assert [r[0] for r in G.legend(war)][-1] == "NO DATA"
+
+
+def test_the_legend_names_zones_in_the_colour_drawn_the_largest_first():
+    big = {**HEZ, "g": "Big", "label": "Big Group", "claimants": ["IRN"]}
+    act = {**ACT, "label": "Jaish"}
+    egy = {"kind": "held", "hmc": 7, "fc": None, "state": "EGY", "claimants": ["IRN"], "g": "EGY", "backer": None, "label": "Halayib"}
+    ctx = G.paint_ctx("CONTROL", P, "IRN", MCS, [big, act, egy])
+    drawn = [G.pixel(ctx, "IRN", big) for _ in range(3)] + [G.pixel(ctx, "IRN", act), G.pixel(ctx, "IRN", egy), G.pixel(ctx, "IRN", egy)]
+    rows = G.legend(ctx)
+    named = [r for r in rows if r[0] in ("Big Group", "Halayib (EGY)", "Jaish · ACTIVE")]
+    assert [r[0] for r in named] == ["Big Group", "Halayib (EGY)", "Jaish · ACTIVE"]                   # by pixels drawn
+    assert [r[1] for r in named] == [drawn[0], drawn[4], drawn[3]]                                     # the colour on screen
+    world = G.paint_ctx("CONTROL", P, None, MCS, [big, egy])
+    G.pixel(world, "IRN", big)
+    G.pixel(world, "IRN", egy)
+    assert [r[0] for r in G.legend(world)] == ["Big Group"]       # the world view names its groups; a state's ground reads as its land

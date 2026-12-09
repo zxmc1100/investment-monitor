@@ -2,6 +2,7 @@
 
 import json
 
+import re
 from monitor.tui import panels as P
 from monitor.tui.plot import chart_raster, scatter_raster, spark, time_axis
 from monitor.tui.term import AMBER, CURSOR, DN, STRIPE, UP, Canvas
@@ -562,8 +563,10 @@ def _grid(w, h):
     half = w // 2
     return {"w": w, "h": h, "box": [0, 0, 1, 1], "isos": ["BBB", "AAA"], "mc": {"AAA": 3, "BBB": 1},
             "c": [[[1, half], [-1, w - half]] for _ in range(h)],
-            "zones": [{"kind": "held", "hmc": None, "fc": 0, "state": None, "claimants": ["BBB"], "g": "G", "backer": None}],
-            "z": [[[0, 1], [-1, w - 1]]] + [[[-1, w]] for _ in range(h - 1)]}
+            "zones": [{"kind": "held", "hmc": None, "fc": 0, "state": None, "claimants": ["BBB"], "g": "G", "backer": None, "label": "G"},
+                      {"kind": "held", "hmc": None, "fc": 3, "state": None, "claimants": ["AAA"], "g": "Ours", "backer": None,
+                       "label": "Our Front"}],
+            "z": [[[0, 1], [-1, w - 2], [1, 1]]] + [[[-1, w]] for _ in range(h - 1)]}
 
 
 def test_the_map_fills_its_panel_and_a_card_closes_it(app):
@@ -576,7 +579,8 @@ def test_the_map_fills_its_panel_and_a_card_closes_it(app):
     card = [r for r in rows if "▀" not in r]
     assert len(card) == 2 and asked == [("AAA", 64, 2 * 18)]                     # the picture takes all but the card
     assert all(r == "▀" * 64 for r in rows[:18])
-    assert "■ ALAND" in card[0] and "ARMED GROUP · SELF-RULED" in card[0]        # the legend: what was drawn
+    assert "■ ALAND" in card[0] and "■ Our Front" in card[0]                    # the legend: what was drawn, zones by name
+    assert "■ G " not in card[0] + " "                                           # another's group, faint: unnamed
     assert "BLAND" not in card[0]
     assert card[1].startswith(" AAA GROUND IT DOES NOT HOLD: held by CCC (2) · Grey zone")
     accent = blend(G.ACCENT[3], 0.92, G.SEA)
@@ -604,3 +608,28 @@ def test_a_narrow_map_asks_for_no_picture(app):
 
 def test_the_map_is_drawn_like_a_chart_and_takes_the_spare_height():
     assert P.panel_lines(MAP, 40, None) is None and "map" in P.GROWS
+
+
+def test_a_long_legend_wraps_whole_items_and_the_picture_gives_way_evenly(app):
+    m = {**MAP, "nodes": {"AAA": {"name": "Aland"}}}
+    zones = [{"kind": "held", "hmc": None, "fc": i % 10, "state": None, "claimants": ["AAA"], "g": f"Group {i}", "backer": None,
+              "label": f"Group number {i}"} for i in range(12)]
+
+    def grid(fit, w, h):
+        g = _grid(w, h)
+        g["zones"] = zones
+        g["z"] = [[[i % 12, 1] for i in range(w)] for _ in range(h)]
+        return g
+    app.follow_key = lambda q: "AAA"
+    app.map_raster = grid
+    v = Canvas(60, 30)
+    P.draw_map(v, m, app)
+    rows = ["".join(r) for r in v.ch]
+    pic = [r for r in rows if "▀" in r]
+    legend = [r for r in rows if "■" in r]
+    assert 2 <= len(legend) <= 3 and rows[len(pic):len(pic) + len(legend)] == legend   # under the picture, up to 3 lines
+    assert len(pic) == 30 - len(legend) - 1                                             # the picture gave the room
+    text = " ".join(legend)
+    shown = re.findall(r"■ Group number \d+", text)
+    assert len(shown) == text.count("Group number") and 0 < len(shown) < 12               # whole items only
+    assert text.split()[-1] == f"+{12 - len(shown)}"                                      # the rest counted
