@@ -135,11 +135,14 @@ class Screen:
     stamp: Callable[[Ctx], float | None] | None = None
     monthly: bool = False               # the server rebuilds it at each month's start (server/schedule.py)
     daily: bool = False                 # ... or once a day (each day a terminal tab is open)
+    every_days: int = 1                 # a `daily` screen's build stays current this many days
+    daily_h: float | None = None        # its daily tier's max age; None = config.DAILY_TTL_H
     # When its build last finished (epoch s): the schedule's clock. Default: `stamp` — give `built` when the
     # stamp also counts inputs you edit (an edit today is no build today).
     built: Callable[[Ctx], float | None] | None = None
     # A monthly screen's build is current once built on or after the rebuild day AND current(ctx) (e.g. its
-    # data holds a session of the new period — a holiday can push the first session past the rebuild day)
+    # data holds a session of the new period — a holiday can push the first session past the rebuild day);
+    # a daily one's while younger than every_days AND current(ctx) (False: due again, once a day)
     current: Callable[[Ctx], bool] | None = None
     needs_portfolio: bool = False       # without trades in ctx.portfolio_csv: a cold view (no_trades), no compute
     uses_inputs: bool = False           # reads the book or the settings: parts are stale when those change

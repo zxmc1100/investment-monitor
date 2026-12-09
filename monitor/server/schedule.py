@@ -1,6 +1,7 @@
 """Month-start (and daily) rebuilds.
 
-A `daily` screen is rebuilt like a monthly one whose rebuild day is every day: once a day while a tab is open.
+A `daily` screen is rebuilt like a monthly one whose rebuild day is every day: once a day while a tab is open —
+or once its build is `every_days` old (7 = weekly), sooner when its `current` says False.
 The clock is the screen's `built` (when its last build finished), else its `stamp`.
 
 While at least one terminal tab holds the event stream open, a screen flagged `monthly` (none in the
@@ -23,7 +24,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
@@ -99,7 +100,7 @@ class BuildSchedule:
         if built is None:                                 # never built: the first build is a REFRESH
             return False
         today = now.date()
-        day = today if scr.daily else rebuild_day(today)
+        day = today - timedelta(days=max(scr.every_days, 1) - 1) if scr.daily else rebuild_day(today)
         if today < day:
             return False
         if datetime.fromtimestamp(built).date() >= day and (scr.current is None or scr.current(self.engine.ctx)):

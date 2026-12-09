@@ -473,4 +473,5 @@ def assemble(parts: dict, meta: dict) -> dict:
 
 
 SCREEN = Screen(id="GEO", title="World", fkey=None, status="live", public=False, tiers=("quote", "daily"),
-                deps=DEPS, compute=compute, assemble=assemble, uses_inputs=True)
+                deps=DEPS, compute=compute, assemble=assemble, uses_inputs=True,
+                daily_h=24 * 7)   # sources gathered once a week (light on the machine); REFRESH any time

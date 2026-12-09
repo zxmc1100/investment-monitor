@@ -282,7 +282,8 @@ class Engine:
             if stamp is not None and stamp > datetime.fromisoformat(info["at"]).timestamp():
                 due.append(tier)                           # its input (an artifact) is newer
                 continue
-            limit = None if scr.inline else MAX_AGE_S.get(tier)
+            limit = None if scr.inline else (scr.daily_h * 3600 if tier == "daily" and scr.daily_h
+                                             else MAX_AGE_S.get(tier))
             if limit is not None and (now - datetime.fromisoformat(info["at"])).total_seconds() >= limit * DUE_SLACK:
                 due.append(tier)
         return due

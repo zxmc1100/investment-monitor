@@ -3,7 +3,7 @@ month's rebuild day (its second business day) is rebuilt — once a day at most,
 first manual build."""
 import dataclasses
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from monitor.screens.base import Ctx
 from monitor.server.engine import Engine
@@ -221,6 +221,39 @@ def test_a_daily_screen_is_rebuilt_once_a_day_by_its_built_clock(tmp_path, monke
     run.all[-1].state = "done"
     now[0] = NOW[0] = datetime(2026, 11, 5, 9, 0)
     assert sch.tick() == []                                   # never built: its first BUILD is yours
+
+
+def test_a_weekly_screen_waits_its_days_unless_it_says_it_is_not_current(tmp_path, monkeypatch):
+    """`every_days` 7: a build stays current for a week; `current` False (a record window, a freeze due) makes it
+    due again the next day the schedule looks — still once a day."""
+    eng, _, now, art = _setup(tmp_path, monkeypatch, built=datetime(2026, 11, 2, 22, 0))
+    need = [False]
+    eng.screens["MODEL"] = dataclasses.replace(eng.screens["MODEL"], monthly=False, daily=True, every_days=7,
+                                               current=lambda ctx: not need[0])
+    eng.runner = run = FakeRunner()
+    sch = BuildSchedule(eng, tmp_path / "schedule.json", clock=lambda: now[0])
+    now[0] = NOW[0] = datetime(2026, 11, 8, 9, 0)
+    assert sch.tick() == []                                   # 6 days old: current
+    need[0] = True
+    assert sch.tick() == ["MODEL"]                            # it asks for a run
+    run.all[-1].state = "done"
+    assert sch.tick() == []                                   # once a day
+    need[0] = False
+    os.utime(art, (now[0].timestamp(), now[0].timestamp()))
+    now[0] = NOW[0] = datetime(2026, 11, 14, 9, 0)
+    assert sch.tick() == []                                   # 6 days after that run
+    now[0] = NOW[0] = datetime(2026, 11, 15, 9, 0)
+    assert sch.tick() == ["MODEL"]                            # a week: again
+
+
+def test_a_screen_may_keep_its_daily_tier_longer(tmp_path, monkeypatch):
+    scr, _, _ = make_screen(tmp_path, monkeypatch, sid="MAP")
+    scr = dataclasses.replace(scr, tiers=("daily",), daily_h=24 * 7)
+    eng = Engine({"MAP": scr}, Store(tmp_path / "store"), Recorder(), ctx=Ctx(buffer_dir=tmp_path), workers=0)
+    eng.store.put_part("MAP", "daily", {"x": 1}, scr.version(eng.ctx))
+    at = datetime.fromisoformat(eng.store.part_info("MAP", "daily")["at"])
+    assert eng.due_tiers("MAP", now=at + timedelta(days=3)) == []          # the core's 12 h would have run it
+    assert eng.due_tiers("MAP", now=at + timedelta(days=7)) == ["daily"]
 
 
 def test_the_server_runs_the_schedule_for_a_daily_screen(tmp_path, monkeypatch):
