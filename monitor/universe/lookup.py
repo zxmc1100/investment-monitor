@@ -84,7 +84,7 @@ def _load(root: Path) -> pd.DataFrame:
     except (OSError, ValueError, KeyError) as e:
         if meta is None or not {"isin", "ticker", "name", "country"} <= set(meta.columns):
             log.warning("TR universe unavailable under %s (%s): lookup is empty", root, e)
-            return pd.DataFrame(columns=COLS)
+            return pd.DataFrame(columns=COLS).astype({"live": bool})   # df[df.live] must pick rows, never columns
         log.info("TR universe files absent under %s: using universe_meta.csv", root)
         m = meta.dropna(subset=["isin", "ticker", "name"]).drop_duplicates("isin")
         uni = m[["isin", "name", "country"]].astype(str)

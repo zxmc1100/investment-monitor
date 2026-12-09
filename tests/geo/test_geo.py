@@ -494,6 +494,16 @@ def test_the_universe_view_lists_a_countrys_names_most_traded_first_within_its_b
     assert v["rows_by_key"]["FRA"]["rows"] == [{"tkr": "F.PA", "name": "One", "sector": None, "turn": None, "_i": 0}]
 
 
+def test_a_fresh_download_without_a_universe_lists_no_names(monkeypatch, tmp_path):
+    """A new install has no universe file: the lookup's frame is empty, its `live` column of no rows is typed object —
+    and df[that] picked COLUMNS (none), so the sort by turnover raised KeyError and GEO's quote tier failed."""
+    from monitor.screens import geo as screen
+    empty = screen.lookup.load_universe(tmp_path)                 # no universe file there
+    assert screen.lookup.search("SAP", root=tmp_path) == []
+    monkeypatch.setattr(screen.lookup, "load_universe", lambda: empty)
+    assert screen._universe() == {"universe": {}, "universe_audit": {"records": 0, "unplaced": {}, "elsewhere": []}}
+
+
 def test_every_broker_name_is_placed_on_a_country_or_named_in_sources(monkeypatch, tmp_path):
     import pandas as pd
     from monitor.screens import geo as screen
